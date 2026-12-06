@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Pacenote Rally</string>
+
+    <!-- Menu -->
+    <string name="menu_tagline">One of you drives. The other reads the road.</string>
+    <string name="menu_play_split">Play on this device</string>
+    <string name="menu_host">Host on Wi-Fi</string>
+    <string name="menu_join">Join on Wi-Fi</string>
+    <string name="menu_split_hint">On one device the screen is shared: driver on the left, navigator on the right. No peeking.</string>
+    <string name="stage_meta">%1$s, %2$s</string>
+    <string name="stage_km">%1$s km</string>
+    <string name="light_dusk">dusk</string>
+    <string name="light_night">night</string>
+    <string name="light_fog">fog</string>
+    <string name="best_time">Best %1$s</string>
+    <string name="best_none">No time yet</string>
+
+    <!-- Hosting and joining -->
+    <string name="host_title">Hosting on Wi-Fi</string>
+    <string name="host_waiting">Waiting for the other phone. On it, choose Join on Wi-Fi.</string>
+    <string name="host_address">If it doesn\'t find this phone, enter %1$s there.</string>
+    <string name="host_no_wifi">This phone isn\'t on a local network. Put both phones on the same Wi-Fi, then host again.</string>
+    <string name="host_connected">Other phone connected.</string>
+    <string name="host_failed">Couldn\'t start hosting on this phone. Close other copies of the game and try again.</string>
+    <string name="join_title">Join on Wi-Fi</string>
+    <string name="join_searching">Looking for a host on this network.</string>
+    <string name="join_found">Hosts on this network</string>
+    <string name="join_address_hint">Host address, like 192.168.1.20</string>
+    <string name="join_connect">Connect</string>
+    <string name="join_connecting">Connecting to %1$s.</string>
+    <string name="join_failed">Couldn\'t reach %1$s. Check that both phones are on the same Wi-Fi and the host is waiting.</string>
+    <string name="join_address_empty">Enter the address shown on the host\'s screen.</string>
+    <string name="client_title">Connected</string>
+    <string name="client_waiting">The host picks the stage and starts the run.</string>
+    <string name="role_drive">You drive</string>
+    <string name="role_navigate">You navigate</string>
+    <string name="lobby_start">Start stage</string>
+    <string name="lobby_leave">Leave</string>
+    <string name="lobby_back">Back</string>
+
+    <!-- Lost connection -->
+    <string name="lost_dropped">Lost the connection to the other phone.</string>
+    <string name="lost_no_answer">The other phone stopped answering.</string>
+    <string name="lost_version">The other phone has a different version of the game. Update both, then try again.</string>
+    <string name="lost_left">The other player left.</string>
+
+    <!-- Pause -->
+    <string name="pause_title">Paused</string>
+    <string name="pause_resume">Resume</string>
+    <string name="pause_restart">Restart stage</string>
+    <string name="back_to_lobby">Back to lobby</string>
+    <string name="back_to_menu">Back to menu</string>
+
+    <!-- Stage summary -->
+    <string name="outcome_finished">Stage complete</string>
+    <string name="outcome_time_up">Out of time</string>
+    <string name="outcome_wrecked">Car wrecked</string>
+    <string name="summary_fail_time">The clock ran out %1$d%% of the way through.</string>
+    <string name="summary_fail_wreck">The car gave up %1$d%% of the way through.</string>
+    <string name="summary_new_best">New best time</string>
+    <string name="summary_best">Best so far %1$s</string>
+    <string name="summary_checkpoint">Checkpoint %1$d</string>
+    <string name="summary_penalties">Penalties</string>
+    <string name="summary_impacts">Impacts</string>
+    <string name="summary_damage">Damage</string>
+    <string name="summary_medal_times">Medals</string>
+    <string name="summary_medal_values">%1$s gold, %2$s silver, %3$s bronze</string>
+    <string name="summary_seconds">+%1$d s</string>
+    <string name="summary_none">None</string>
+    <string name="summary_percent">%1$d%%</string>
+    <string name="medal_gold">Gold medal</string>
+    <string name="medal_silver">Silver medal</string>
+    <string name="medal_bronze">Bronze medal</string>
+    <string name="medal_none">No medal</string>
+    <string name="summary_retry">Run it again</string>
+    <string name="summary_next">Next stage</string>
+
+    <!-- Drawn on the game screen -->
+    <string name="game_view">Rally stage</string>
+    <string name="hud_kmh">km/h</string>
+    <string name="hud_gear">Gear</string>
+    <string name="hud_damage">Damage</string>
+    <string name="hud_checkpoint_of">Checkpoint %1$d of %2$d</string>
+    <string name="hud_finish">Finish</string>
+    <string name="hud_checkpoint_bonus">Checkpoint %1$d, +%2$d s</string>
+    <string name="hud_penalty">Wrong way, +%1$d s</string>
+    <string name="hud_go">Go</string>
+    <string name="pad_brake">Brake</string>
+    <string name="pad_gas">Gas</string>
+    <string name="callout_left">Left</string>
+    <string name="callout_right">Right</string>
+    <string name="callout_caution">Caution</string>
+    <string name="callout_brake">Brake</string>
+    <string name="nav_flare">Flare</string>
+    <string name="nav_flare_wait">%1$d s</string>
+    <string name="nav_sight">Driver sees to here</string>
+    <string name="nav_hairpin">Hairpin</string>
+    <string name="nav_metres">%1$d m</string>
+</resources>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A roadbook tulip: you are the dot, the road bends hard right. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M44,74 L44,56 Q44,44 56,44 L66,44"
+        android:strokeWidth="7"
+        android:strokeColor="#F3EBDD"
+        android:strokeLineCap="square"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M64,33 L78,44 L64,55 Z"
+        android:fillColor="#F5A800" />
+    <path
+        android:pathData="M44,74 m-6,0 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0"
+        android:fillColor="#F3EBDD" />
+</vector>

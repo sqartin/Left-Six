@@ -172,6 +172,15 @@ class TrackBuilderTest {
     }
 
     @Test
+    fun `a turn note knows how long the turn is so a map can label its apex`() {
+        val track = builder().straight(100f).right(40f, 90f).straight(100f).finish().build(1)
+        val note = track.notes.first { it.kind == NoteKind.TURN }
+
+        assertEquals(40f * PI.toFloat() / 2f, note.length, 0.01f)
+        assertEquals(0f, track.notes.first { it.kind == NoteKind.FINISH }.length, 0f)
+    }
+
+    @Test
     fun `long turns are called long`() {
         val track = builder().straight(50f).left(45f, 130f).straight(50f).finish().build(1)
 

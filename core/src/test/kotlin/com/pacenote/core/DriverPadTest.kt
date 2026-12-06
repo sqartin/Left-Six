@@ -25,6 +25,19 @@ class DriverPadTest {
     }
 
     @Test
+    fun `zone boundaries can follow where the on-screen pads are drawn`() {
+        // Small pads hugging each edge: the two outer zones are narrow, the inner two take the rest.
+        pad.setSplits(steer = 220f, middle = 500f, pedals = 780f)
+
+        assertEquals(Zone.LEFT, pad.zoneAt(219f))
+        assertEquals(Zone.RIGHT, pad.zoneAt(220f))
+        assertEquals(Zone.RIGHT, pad.zoneAt(499f))
+        assertEquals(Zone.BRAKE, pad.zoneAt(500f))
+        assertEquals(Zone.BRAKE, pad.zoneAt(779f))
+        assertEquals(Zone.GAS, pad.zoneAt(780f))
+    }
+
+    @Test
     fun `a thumb on each side steers and accelerates together`() {
         assertTrue(pad.pointerDown(0, 150f, 300f))
         assertTrue(pad.pointerDown(1, 850f, 300f))
@@ -117,5 +130,20 @@ class DriverPadTest {
         assertEquals(0f, pad.input.steer, 0f)
         assertFalse(pad.input.throttle)
         assertFalse(pad.isPressed(Zone.GAS))
+    }
+
+    @Test
+    fun `a key can hold a zone without touching the screen`() {
+        val pad = DriverPad()
+
+        pad.press(id = 1000, zone = Zone.RIGHT)
+        pad.press(id = 1001, zone = Zone.GAS)
+
+        assertEquals(1f, pad.input.steer, 0f)
+        assertTrue(pad.input.throttle)
+
+        pad.pointerUp(1000)
+        assertEquals(0f, pad.input.steer, 0f)
+        assertTrue(pad.input.throttle)
     }
 }

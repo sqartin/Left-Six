@@ -18,6 +18,8 @@ data class PaceNote(
     val long: Boolean = false,
     /** One-based checkpoint number. */
     val number: Int = 0,
+    /** Metres of road a turn takes up; zero for everything else. */
+    val length: Float = 0f,
 ) {
     val text: String
         get() = when (kind) {
@@ -53,10 +55,11 @@ data class PaceNote(
 
         fun forTurn(s: Float, dir: Side, radius: Float, angleDeg: Float): PaceNote {
             val grade = gradeFor(radius)
+            val length = radius * Math.toRadians(angleDeg.toDouble()).toFloat()
             return if (grade == 1 && angleDeg >= 140f) {
-                PaceNote(s, NoteKind.HAIRPIN, dir, grade, angleDeg)
+                PaceNote(s, NoteKind.HAIRPIN, dir, grade, angleDeg, length = length)
             } else {
-                PaceNote(s, NoteKind.TURN, dir, grade, angleDeg, long = angleDeg >= 110f)
+                PaceNote(s, NoteKind.TURN, dir, grade, angleDeg, long = angleDeg >= 110f, length = length)
             }
         }
     }

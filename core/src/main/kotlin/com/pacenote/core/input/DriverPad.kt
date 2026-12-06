@@ -27,16 +27,35 @@ class DriverPad {
     private val ids = IntArray(MAX_POINTERS) { NONE }
     private val zones = arrayOfNulls<Zone>(MAX_POINTERS)
 
+    private var steerSplit = 0f
+    private var middleSplit = 0f
+    private var pedalSplit = 0f
+
+    /** Sets the driver's region and cuts it into four equal columns. */
     fun setRegion(left: Float, top: Float, right: Float, bottom: Float) {
         this.left = left
         this.top = top
         this.right = right
         this.bottom = bottom
+        val quarter = (right - left) / 4f
+        setSplits(left + quarter, left + 2f * quarter, left + 3f * quarter)
     }
 
-    fun zoneAt(x: Float): Zone {
-        val t = ((x - left) / (right - left)).coerceIn(0f, 0.9999f)
-        return Zone.entries[(t * 4f).toInt()]
+    /**
+     * Moves the three column boundaries (as x positions) so each zone contains the pad drawn
+     * for it. The zones still tile the whole region.
+     */
+    fun setSplits(steer: Float, middle: Float, pedals: Float) {
+        steerSplit = steer
+        middleSplit = middle
+        pedalSplit = pedals
+    }
+
+    fun zoneAt(x: Float): Zone = when {
+        x < steerSplit -> Zone.LEFT
+        x < middleSplit -> Zone.RIGHT
+        x < pedalSplit -> Zone.BRAKE
+        else -> Zone.GAS
     }
 
     /** Returns false, and ignores the touch, if it did not start inside the driver's region. */
@@ -48,6 +67,15 @@ class DriverPad {
         zones[slot] = zoneAt(x)
         refresh()
         return true
+    }
+
+    /** Holds [zone] down under [id] without a touch position, for keys. Release with [pointerUp]. */
+    fun press(id: Int, zone: Zone) {
+        val slot = slotOf(id).takeIf { it >= 0 } ?: slotOf(NONE)
+        if (slot < 0) return
+        ids[slot] = id
+        zones[slot] = zone
+        refresh()
     }
 
     fun pointerMove(id: Int, x: Float, @Suppress("UNUSED_PARAMETER") y: Float) {

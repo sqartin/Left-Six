@@ -48,11 +48,11 @@ object HazardModels {
         // The root end is the one out in the verge: the box always reaches past the road edge on its blocked side.
         val rootSign = if (h.lat < 0f) 1f else -1f   // hazard on the left (lat < 0) has its far end at +y
         val a = -h.halfWidth; val c = h.halfWidth
-        b.prism(0f, 0f, a, r * (if (rootSign < 0f) 1f else 0.72f), c, r * (if (rootSign > 0f) 1f else 0.72f), 8)
+        b.prism(0f, 0f, a + 0.03f, r * (if (rootSign < 0f) 1f else 0.72f), c - 0.03f, r * (if (rootSign > 0f) 1f else 0.72f), 8)
         // Pale cut/broken ends.
         b.color = 0xc9ad7a
-        b.prism(0f, 0f, c - 0.02f, r * 0.55f, c + 0.0f, r * 0.55f, 6)
-        b.prism(0f, 0f, a - 0.0f, r * 0.55f, a + 0.02f, r * 0.55f, 6)
+        b.prism(0f, 0f, c - 0.03f, r * 0.55f, c, r * 0.5f, 6)
+        b.prism(0f, 0f, a, r * 0.5f, a + 0.03f, r * 0.55f, 6)
         b.pop()
         // Stubs of branches, so it reads as a tree and not a pipe.
         b.color = 0x4f3c2a
@@ -64,7 +64,7 @@ object HazardModels {
         }
         // A few leaves still on it.
         b.color = 0x3f6a30
-        b.blob(0f, rootSign * -h.halfWidth * 0.55f, r * 2.1f, r * 0.9f, 0.9f, 0.55f, 0.25f, 5 + h.id)
+        b.blob(0f, rootSign * -h.halfWidth * 0.55f, r * 2.1f, r * 0.78f, 0.9f, 0.55f, 0.25f, 5 + h.id)
     }
 
     /** A striped boom on posts: one half of a gate. */

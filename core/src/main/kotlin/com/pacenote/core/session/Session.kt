@@ -213,6 +213,8 @@ class Session private constructor(
         if (mode == Mode.CLIENT) {
             send(Message.Request(Ask.NEXT))
         } else {
+            // Checked before the stage is changed, or the lobby choice would move on without the run.
+            if (link != null && !(peerConnected && peerPresent)) return
             setup = defaults((stageIndex + 1) % Stages.all.size, setup.hostRole, setup.car)
             restart()
         }
@@ -340,6 +342,9 @@ class Session private constructor(
                     setup = sane(message.setup)
                     seed = message.seed
                     beginRun()
+                } else if (drives) {
+                    // The host is asking again, so it may never have heard the first answer.
+                    send(Message.Ready)
                 }
             }
             is Message.Request -> when (message.what) {

@@ -104,7 +104,9 @@ class RemoteRun(
 
     fun apply(s: Snapshot) {
         val last = latest
-        if (last != null && s.tick <= last.tick) return
+        // A paused run does not tick, so the snapshot that says it has paused (or been resumed
+        // before its next step) carries the tick already seen and must still get through.
+        if (last != null && (s.tick < last.tick || (s.tick == last.tick && s.paused == last.paused))) return
         if (!plausible(s)) {
             rejected++
             return
@@ -170,7 +172,8 @@ class RemoteRun(
         } else if (older == newer) {
             // Nothing newer has arrived: coast on what the car was doing, but not for long.
             val a = buffer[older]!!
-            val t = (at - arrived[older]).coerceAtMost(MAX_COAST)
+            // A paused car is known to be standing where it was; there is nothing to coast on.
+            val t = if (a.paused) 0f else (at - arrived[older]).coerceAtMost(MAX_COAST)
             show(a.x + a.vx * t, a.y + a.vy * t, a.heading + a.yawRate * t, a)
         } else {
             val a = buffer[older]!!

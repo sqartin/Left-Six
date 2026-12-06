@@ -520,6 +520,42 @@ class RemoteRunTest {
     }
 
     @Test
+    fun `a pause is believed even though a paused run sends the tick it sent before`() {
+        val s = stage()
+        val real = StageRun(s, 1)
+        val remote = RemoteRun(s, 1)
+        val moving = snapshotAt(real, 200f, tick = 50, speed = 20f)
+        remote.apply(moving)
+        remote.advance(frame)
+
+        remote.apply(moving.copy(paused = true))
+        remote.advance(frame)
+        assertTrue(remote.paused)
+
+        // Resumed and paused again before the next step: still the same tick.
+        remote.apply(moving.copy(paused = false))
+        remote.advance(frame)
+        assertFalse(remote.paused)
+        assertEquals(0, remote.rejected)
+    }
+
+    @Test
+    fun `a paused car is shown where it stopped, not coasting on`() {
+        val s = stage()
+        val real = StageRun(s, 1)
+        val remote = RemoteRun(s, 1)
+        for (i in 1..6) {
+            remote.apply(snapshotAt(real, 200f + i, tick = i * 6, speed = 20f))
+            remote.advance(0.05f)
+        }
+
+        remote.apply(snapshotAt(real, 206f, tick = 36, speed = 20f).copy(paused = true))
+        repeat(120) { remote.advance(frame) }
+
+        assertEquals(206f, remote.carS, 0.05f)
+    }
+
+    @Test
     fun `snapshots that cannot be real are refused and counted`() {
         val s = stage { animal(ahead = 500f, kind = com.pacenote.core.track.AnimalKind.SHEEP); straight(3000f) }
         val real = StageRun(s, 1)

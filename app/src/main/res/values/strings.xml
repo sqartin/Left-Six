@@ -195,8 +195,11 @@
     <string name="set_camera">Camera</string>
     <string name="graphics_reduced">Lighter, for slower phones</string>
     <string name="graphics_full">Full</string>
-    <string name="camera_bonnet">Bonnet</string>
-    <string name="camera_chase">Behind the car</string>
+    <string-array name="cameras">
+        <item>Behind the car</item>
+        <item>Bonnet</item>
+        <item>Driver\'s seat</item>
+    </string-array>
     <string name="dev_blurb">For trying things out: both seats side by side on this one device.</string>
     <string name="dev_both">Play both seats here</string>
 

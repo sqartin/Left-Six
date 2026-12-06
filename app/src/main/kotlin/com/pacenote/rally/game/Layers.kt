@@ -7,7 +7,8 @@ import com.pacenote.core.sim.GameEvent
 /** The 3D view of the stage that sits under the driver's instruments. */
 interface WorldLayer {
     val view: View
-    var bonnetCamera: Boolean
+    /** Which camera: 0 behind the car, 1 on the bonnet, 2 in the driver's seat. */
+    var camera: Int
 
     /** Hands the renderer the car and the world as they are this frame. */
     fun show(run: RunView, dt: Float)

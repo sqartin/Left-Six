@@ -16,6 +16,7 @@ import com.pacenote.core.sim.EventType
 import com.pacenote.core.sim.GameEvent
 import com.pacenote.rally.MainActivity
 import com.pacenote.rally.R
+import com.pacenote.rally.data.Prefs
 import com.pacenote.rally.game.GameView
 import com.pacenote.rally.game.WorldLayer
 import android.widget.FrameLayout
@@ -49,7 +50,7 @@ class GameScreen(activity: MainActivity, private val world: WorldLayer? = null) 
         game.onGameEvent = ::onEvent
         game.onArranged = ::placeWorld
         if (world != null && session?.drives == true) {
-            world.bonnetCamera = activity.prefs.bonnetCamera
+            world.camera = activity.prefs.camera
             worldHolder.addView(world.view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         }
         val leaveLabel = if (online) R.string.back_to_lobby else R.string.back_to_menu
@@ -84,8 +85,8 @@ class GameScreen(activity: MainActivity, private val world: WorldLayer? = null) 
 
     private fun toggleCamera() {
         val layer = world ?: return
-        layer.bonnetCamera = !layer.bonnetCamera
-        activity.prefs.bonnetCamera = layer.bonnetCamera
+        layer.camera = (layer.camera + 1) % Prefs.CAMERAS
+        activity.prefs.camera = layer.camera
         tap()
     }
 

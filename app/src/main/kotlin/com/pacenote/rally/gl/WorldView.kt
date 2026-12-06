@@ -34,14 +34,15 @@ class WorldView(context: Context, quality: Float, paint: Int) : WorldLayer {
     private var pendingDt = 0f
     private var pendingShake = 0f
     private var hasFrame = false
-    @Volatile private var camera = CameraMode.CHASE
+    @Volatile private var mode = CameraMode.CHASE
 
     override val view: View get() = surface
 
-    override var bonnetCamera: Boolean
-        get() = camera == CameraMode.HOOD
+    override var camera: Int
+        get() = mode.ordinal
         set(value) {
-            camera = if (value) CameraMode.HOOD else CameraMode.CHASE
+            // A renderer without the asked-for camera shows the chase camera instead.
+            mode = CameraMode.entries.getOrElse(value) { CameraMode.CHASE }
         }
 
     init {
@@ -98,7 +99,7 @@ class WorldView(context: Context, quality: Float, paint: Int) : WorldLayer {
                 renderer.setRun(run)
                 builtFor = run
             }
-            renderer.cameraMode = camera
+            renderer.cameraMode = mode
             if (kick > 0f) renderer.shake(kick)
             renderer.draw(drawing, dt.coerceAtMost(0.1f))
         }

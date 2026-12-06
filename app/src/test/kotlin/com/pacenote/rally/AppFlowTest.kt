@@ -266,13 +266,13 @@ class AppFlowTest {
         tap(activity.getString(R.string.menu_settings))
         snap("settings")
         val p = activity.prefs
-        val was = listOf(p.engineLevel, p.effectsLevel, p.voice, p.haptics, p.reducedGraphics, p.bonnetCamera)
+        val was = listOf(p.engineLevel, p.effectsLevel, p.voice, p.haptics, p.reducedGraphics, p.camera)
 
         for (row in listOf(R.string.set_engine, R.string.set_effects, R.string.set_voice, R.string.set_haptics, R.string.set_graphics, R.string.set_camera)) {
             arrow(activity.getString(row))
         }
 
-        val now = listOf(p.engineLevel, p.effectsLevel, p.voice, p.haptics, p.reducedGraphics, p.bonnetCamera)
+        val now = listOf(p.engineLevel, p.effectsLevel, p.voice, p.haptics, p.reducedGraphics, p.camera)
         for (i in was.indices) assertNotEquals("setting $i did not change", was[i], now[i])
         assertFalse(activity.feedback!!.enabled)
     }

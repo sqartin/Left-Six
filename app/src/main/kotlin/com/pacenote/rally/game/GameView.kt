@@ -8,16 +8,22 @@ import android.util.AttributeSet
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import com.pacenote.core.game.CabinAction
 import com.pacenote.core.game.Callout
 import com.pacenote.core.game.DriverInput
 import com.pacenote.core.game.Phase
 import com.pacenote.core.input.DriverPad.Zone
 import com.pacenote.core.input.NavigatorPad.Action
 import com.pacenote.core.session.Session
+import com.pacenote.core.sim.GameEvent
 
 /**
- * The game screen. Draws the driver's view, the navigator's view, or both side by side on a
- * shared device, and turns touches into driving input and callouts.
+ * Everything flat on the game screen: the driver's instruments and controls, the navigator's
+ * tablet, or both side by side on one device. It turns touches into driving input, callouts
+ * and cabin chores.
+ *
+ * The driver's side is left clear: the 3D world is a separate view underneath, placed to fill
+ * [driverArea].
  *
  * It does not run the game: whoever owns it calls [advance] once a frame, which steps the
  * [Session] and asks for a redraw. That keeps the loop in one place and lets tests drive it.
@@ -35,16 +41,22 @@ class GameView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
     /** Called when the pause button or key is pressed. */
     var onPauseRequested: (() -> Unit)? = null
 
-    /** Buzzes and beeps; left null in tests. */
-    var feedback: Feedback? = null
+    /** Called when the camera button or key is pressed. */
+    var onCameraRequested: (() -> Unit)? = null
+
+    /** Every game event, once, as it happens: for sound, speech and the buzz in the hand. */
+    var onGameEvent: ((GameEvent) -> Unit)? = null
+
+    /** Called when where the driver's view goes has changed. */
+    var onArranged: (() -> Unit)? = null
 
     private val type = Type(context)
     private val words = Words(context)
-    private val driver = DriverRenderer()
     val hud = DriverHud(type, words)
     val navigator = NavigatorRenderer(type, words)
 
-    private val driverArea = RectF()
+    /** Where the 3D view shows through; empty on a navigator's phone. */
+    val driverArea = RectF()
     private val navigatorArea = RectF()
     private val divider = Paint().apply { color = Ink.RULE }
     private val idle = DriverInput()
@@ -78,9 +90,8 @@ class GameView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
         s.update(dt, if (steering) hud.pad.input else idle)
         for (i in s.events.indices) {
             val event = s.events[i]
-            driver.onEvent(event)
             hud.onEvent(event)
-            feedback?.onEvent(event, s.drives)
+            onGameEvent?.invoke(event)
         }
         pendingDt += dt
         invalidate()
@@ -116,15 +127,18 @@ class GameView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
         }
         if (!driverArea.isEmpty) hud.layout(driverArea)
         if (!navigatorArea.isEmpty) navigator.layout(navigatorArea)
+        onArranged?.invoke()
     }
 
     override fun onDraw(canvas: Canvas) {
-        canvas.drawColor(Ink.ASPHALT)
-        val run = session?.run ?: return
+        val run = session?.run
+        if (run == null) {
+            canvas.drawColor(Ink.ASPHALT)
+            return
+        }
         val dt = pendingDt
         pendingDt = 0f
         if (showsDriver) {
-            driver.draw(canvas, driverArea, run, dt)
             hud.draw(canvas, driverArea, run, dt, showPause = true)
         }
         if (showsNavigator) {
@@ -160,8 +174,21 @@ class GameView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
             onPauseRequested?.invoke()
             return
         }
-        if (showsDriver && hud.pad.pointerDown(id, x, y)) return
-        if (showsNavigator) navigator.pad.actionAt(x, y)?.let(::act)
+        if (showsDriver && hud.cameraRect.contains(x, y)) {
+            onCameraRequested?.invoke()
+            return
+        }
+        if (showsNavigator && navigatorArea.contains(x, y)) {
+            val job = navigator.cabinAt(x, y)
+            if (job != null) chore(job) else navigator.pad.actionAt(x, y)?.let(::act)
+            return
+        }
+        if (showsDriver) hud.pad.pointerDown(id, x, y)
+    }
+
+    private fun chore(action: CabinAction) {
+        navigator.onCabinTap(action)
+        session?.cabin(action)
     }
 
     private fun act(action: Action) {
@@ -183,8 +210,17 @@ class GameView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
             if (showsNavigator && event.repeatCount == 0) act(action)
             return true
         }
+        val job = choreFor(keyCode)
+        if (job != null) {
+            if (showsNavigator && event.repeatCount == 0) chore(job)
+            return true
+        }
         if (keyCode == KeyEvent.KEYCODE_P) {
             onPauseRequested?.invoke()
+            return true
+        }
+        if (keyCode == KeyEvent.KEYCODE_C) {
+            if (event.repeatCount == 0) onCameraRequested?.invoke()
             return true
         }
         return super.onKeyDown(keyCode, event)
@@ -200,7 +236,17 @@ class GameView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
         KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_A -> Zone.LEFT
         KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_D -> Zone.RIGHT
         KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_W -> Zone.GAS
-        KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_S, KeyEvent.KEYCODE_SPACE -> Zone.BRAKE
+        KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_S -> Zone.BRAKE
+        KeyEvent.KEYCODE_SPACE -> Zone.HANDBRAKE
+        else -> null
+    }
+
+    private fun choreFor(keyCode: Int): CabinAction? = when (keyCode) {
+        KeyEvent.KEYCODE_1 -> CabinAction.WIPERS
+        KeyEvent.KEYCODE_2 -> CabinAction.DOOR
+        KeyEvent.KEYCODE_3 -> CabinAction.HORN
+        KeyEvent.KEYCODE_4 -> CabinAction.TABLET
+        KeyEvent.KEYCODE_5 -> CabinAction.CLUTTER
         else -> null
     }
 

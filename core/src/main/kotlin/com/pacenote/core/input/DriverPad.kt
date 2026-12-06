@@ -57,6 +57,13 @@ class DriverPad {
         steerRange = w * 0.1f
     }
 
+    /** Moves the boundaries so each zone contains the pad drawn for it. The zones still tile the region. */
+    fun setSplits(steer: Float, pedals: Float, hand: Float) {
+        steerSplit = steer
+        pedalSplit = pedals
+        handSplit = hand
+    }
+
     fun zoneAt(x: Float, y: Float): Zone = when {
         x < steerSplit -> Zone.STEER
         x >= pedalSplit -> Zone.GAS

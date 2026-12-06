@@ -46,6 +46,9 @@ class Tulip {
             NoteKind.FORK -> fork(canvas, note, ink)
             NoteKind.CHECKPOINT -> checkpoint(canvas)
             NoteKind.FINISH -> finish(canvas)
+            NoteKind.NARROW -> narrow(canvas, ink)
+            NoteKind.SURFACE -> surface(canvas)
+            NoteKind.ANIMALS -> animals(canvas)
         }
     }
 
@@ -167,6 +170,40 @@ class Tulip {
             fill.color = if ((row + col) % 2 == 0) Ink.HEADLAMP else Ink.RULE
             canvas.drawRect(x(0.17f + col * cell), y(0.39f + row * cell), x(0.17f + (col + 1) * cell), y(0.39f + (row + 1) * cell), fill)
         }
+    }
+
+    private fun narrow(canvas: Canvas, ink: Int) {
+        stroke.color = Ink.DUST
+        stroke.strokeWidth = (size * 0.03f).coerceAtLeast(1f)
+        for (side in intArrayOf(-1, 1)) {
+            path.rewind()
+            path.moveTo(x(0.5f + side * 0.32f), y(0.86f))
+            path.lineTo(x(0.5f + side * 0.32f), y(0.6f))
+            path.lineTo(x(0.5f + side * 0.15f), y(0.42f))
+            path.lineTo(x(0.5f + side * 0.15f), y(0.14f))
+            canvas.drawPath(path, stroke)
+        }
+        through(canvas, 0.5f, ink)
+    }
+
+    private fun surface(canvas: Canvas) {
+        edges(canvas)
+        fill.color = Ink.DUST
+        for (row in 0..2) for (col in 0..2) {
+            canvas.drawCircle(x(0.34f + col * 0.16f + (row % 2) * 0.05f), y(0.24f + row * 0.13f), size * 0.03f, fill)
+        }
+        stroke.color = Ink.AMBER
+        stroke.strokeWidth = size * 0.05f
+        canvas.drawLine(x(0.2f), y(0.6f), x(0.8f), y(0.6f), stroke)
+    }
+
+    private fun animals(canvas: Canvas) {
+        edges(canvas)
+        fill.color = Ink.AMBER
+        // A body, a head and four legs.
+        canvas.drawRect(x(0.34f), y(0.4f), x(0.62f), y(0.56f), fill)
+        canvas.drawRect(x(0.6f), y(0.33f), x(0.7f), y(0.46f), fill)
+        for (leg in floatArrayOf(0.36f, 0.43f, 0.53f, 0.59f)) canvas.drawRect(x(leg), y(0.56f), x(leg + 0.03f), y(0.68f), fill)
     }
 
     /** The two edges of the road, for notes about something lying on it. */

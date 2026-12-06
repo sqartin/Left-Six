@@ -4,35 +4,10 @@
 
     <!-- Menu -->
     <string name="menu_tagline">One of you drives. The other reads the road.</string>
-    <string name="menu_play_split">Play on this device</string>
-    <string name="menu_host">Host on Wi-Fi</string>
-    <string name="menu_join">Join on Wi-Fi</string>
-    <string name="menu_split_hint">On one device the screen is shared: driver on the left, navigator on the right. No peeking.</string>
-    <string name="stage_meta">%1$s, %2$s</string>
-    <string name="stage_km">%1$s km</string>
-    <string name="light_dusk">dusk</string>
-    <string name="light_night">night</string>
-    <string name="light_fog">fog</string>
     <string name="best_time">Best %1$s</string>
     <string name="best_none">No time yet</string>
 
     <!-- Hosting and joining -->
-    <string name="host_title">Hosting on Wi-Fi</string>
-    <string name="host_waiting">Waiting for the other phone. On it, choose Join on Wi-Fi.</string>
-    <string name="host_address">If it doesn\'t find this phone, enter %1$s there.</string>
-    <string name="host_no_wifi">This phone isn\'t on a local network. Put both phones on the same Wi-Fi, then host again.</string>
-    <string name="host_connected">Other phone connected.</string>
-    <string name="host_failed">Couldn\'t start hosting on this phone. Close other copies of the game and try again.</string>
-    <string name="join_title">Join on Wi-Fi</string>
-    <string name="join_searching">Looking for a host on this network.</string>
-    <string name="join_found">Hosts on this network</string>
-    <string name="join_address_hint">Host address, like 192.168.1.20</string>
-    <string name="join_connect">Connect</string>
-    <string name="join_connecting">Connecting to %1$s.</string>
-    <string name="join_failed">Couldn\'t reach %1$s. Check that both phones are on the same Wi-Fi and the host is waiting.</string>
-    <string name="join_address_empty">Enter the address shown on the host\'s screen.</string>
-    <string name="client_title">Connected</string>
-    <string name="client_waiting">The host picks the stage and starts the run.</string>
     <string name="role_drive">You drive</string>
     <string name="role_navigate">You navigate</string>
     <string name="lobby_start">Start stage</string>
@@ -97,4 +72,152 @@
     <string name="nav_sight">Driver sees to here</string>
     <string name="nav_hairpin">Hairpin</string>
     <string name="nav_metres">%1$d m</string>
+
+    <string name="menu_play">Play</string>
+    <string name="menu_play_hint">Drive the last stage you chose, alone, with a computer reading the notes.</string>
+    <string name="menu_online">Online co-op</string>
+    <string name="menu_solo">Solo rally</string>
+    <string name="menu_garage">Garage</string>
+    <string name="menu_settings">Settings</string>
+
+    <string name="online_title">Online co-op</string>
+    <string name="online_blurb">Two phones, anywhere. One makes a room and drives; the other joins with the code and reads the notes.</string>
+    <string name="online_create">Make a room</string>
+    <string name="online_or_join">Or join a room someone else made</string>
+    <string name="online_join">Join</string>
+    <string name="online_need_server">Type the room server\'s address first. Both phones use the same one.</string>
+    <string name="online_need_code">A room code has five characters.</string>
+    <string name="label_name">Your name</string>
+    <string name="label_server">Room server address</string>
+    <string name="field_name">Name</string>
+    <string name="field_server">your-server.onrender.com</string>
+    <string name="field_code">Room code</string>
+    <string name="name_host">Driver</string>
+    <string name="name_guest">Navigator</string>
+
+    <string name="lobby_title">Room</string>
+    <string name="lobby_code">Room code. Tap to send it.</string>
+    <string name="lobby_share">Join my Pacenote Rally room: %1$s</string>
+    <string name="lobby_you">You, %1$s: %2$s, %3$s</string>
+    <string name="lobby_them">%1$s: %2$s, %3$s</string>
+    <string name="seat_driver">driving</string>
+    <string name="seat_navigator">navigating</string>
+    <string name="lobby_nobody">Nobody else is here yet</string>
+    <string name="lobby_away">connection lost, waiting</string>
+    <string name="lobby_ready">Ready</string>
+    <string name="lobby_not_ready">Not ready</string>
+    <string name="link_connecting">Connecting to the room server. A sleeping server can take a minute.</string>
+    <string name="link_waiting">Connected. Waiting for the other phone.</string>
+    <string name="link_live">Connected</string>
+    <string name="link_live_ms">Connected, %1$d ms</string>
+    <string name="link_peer_away">The other phone lost its connection. Holding the room.</string>
+    <string name="link_reconnecting">Connection lost. Reconnecting.</string>
+    <string name="link_closed">Disconnected</string>
+    <string name="roles_you_drive">You drive, they navigate</string>
+    <string name="roles_you_navigate">They drive, you navigate</string>
+    <string name="word_ready">ready</string>
+    <string name="word_not_ready">not ready</string>
+    <string name="word_on">On</string>
+    <string name="word_off">Off</string>
+    <string name="hint_share_code">Give the room code to the other player.</string>
+    <string name="hint_peer_away">The other phone has dropped out. It has two minutes to come back.</string>
+    <string name="hint_wait_ready">Waiting for %1$s to press Ready.</string>
+    <string name="hint_wait_start">Waiting for %1$s to start the stage.</string>
+    <string name="lost_unreachable">Could not reach the room server. Check the address and the connection.</string>
+    <string name="lost_no_room">There is no room with that code.</string>
+    <string name="lost_full">That room already has two players.</string>
+    <string name="lost_busy">The room server is full. Try again in a minute.</string>
+    <string name="lost_expired">The room closed while you were away.</string>
+
+    <string name="setup_stage">Stage</string>
+    <string name="setup_time">Time of day</string>
+    <string name="setup_weather">Weather</string>
+    <string name="setup_car">Car</string>
+    <string name="setup_roles">Seats</string>
+    <string name="setup_navigator">Navigator</string>
+    <string name="previous">Previous</string>
+    <string name="next">Next</string>
+    <string-array name="times">
+        <item>Day</item>
+        <item>Dusk</item>
+        <item>Night</item>
+    </string-array>
+    <string-array name="weathers">
+        <item>Clear</item>
+        <item>Rain</item>
+        <item>Fog</item>
+        <item>Snow</item>
+    </string-array>
+    <string-array name="levels">
+        <item>Off</item>
+        <item>Quiet</item>
+        <item>Normal</item>
+        <item>Loud</item>
+    </string-array>
+    <string-array name="surfaces">
+        <item>Tarmac</item>
+        <item>Gravel</item>
+        <item>Mud</item>
+        <item>Wet</item>
+        <item>Snow</item>
+        <item>Grass</item>
+        <item>Water</item>
+    </string-array>
+    <string-array name="clutter">
+        <item>Flask</item>
+        <item>Map</item>
+        <item>Helmet bag</item>
+        <item>Toolbox</item>
+    </string-array>
+
+    <string name="solo_title">Solo rally</string>
+    <string name="solo_blurb">You drive. A computer navigator reads the real road ahead and looks after the cabin.</string>
+
+    <string name="garage_title">Garage</string>
+    <string name="garage_blurb">Three cars that drive differently. The one shown here is the one you take.</string>
+    <string name="garage_power">Power</string>
+    <string name="garage_weight">Weight</string>
+    <string name="garage_drive">Driven wheels</string>
+    <string name="garage_paint">Paint</string>
+    <string name="garage_paint_n">Paint %1$d</string>
+    <string name="garage_kw">%1$d kW</string>
+    <string name="garage_kg">%1$d kg</string>
+    <string name="garage_rwd">Rear</string>
+    <string name="garage_awd">All four</string>
+
+    <string name="settings_title">Settings</string>
+    <string name="settings_blurb">Sound, feel and picture.</string>
+    <string name="set_engine">Engine sound</string>
+    <string name="set_effects">Other sounds</string>
+    <string name="set_voice">Navigator voice</string>
+    <string name="set_haptics">Vibration</string>
+    <string name="set_graphics">Picture</string>
+    <string name="set_camera">Camera</string>
+    <string name="graphics_reduced">Lighter, for slower phones</string>
+    <string name="graphics_full">Full</string>
+    <string name="camera_bonnet">Bonnet</string>
+    <string name="camera_chase">Behind the car</string>
+    <string name="dev_blurb">For trying things out: both seats side by side on this one device.</string>
+    <string name="dev_both">Play both seats here</string>
+
+    <string name="pause_peer_away">Waiting for the other phone</string>
+    <string name="pad_handbrake">Handbrake</string>
+    <string name="pad_steer">Slide to steer</string>
+    <string name="hud_reset">Off the road. Put back, time lost.</string>
+    <string name="hud_door">Door open</string>
+    <string name="hud_mud">Can\'t see: wipers</string>
+    <string name="hud_waiting">Stage held</string>
+    <string name="hud_camera">Change camera</string>
+    <string name="cabin_wipers">Wipers</string>
+    <string name="cabin_door">Door</string>
+    <string name="cabin_door_shut">Shut the door</string>
+    <string name="cabin_door_open">Open: tap to shut</string>
+    <string name="cabin_door_ok">Shut</string>
+    <string name="cabin_horn">Horn</string>
+    <string name="cabin_horn_idle">For animals</string>
+    <string name="cabin_animal">Animal ahead</string>
+    <string name="cabin_screen">Glass %1$d%% covered</string>
+    <string name="cabin_tablet_down">The tablet is on the floor</string>
+    <string name="cabin_tablet_grab">Tap to pick it up</string>
+    <string name="cabin_clutter_hint">Tap to clear the notes</string>
 </resources>

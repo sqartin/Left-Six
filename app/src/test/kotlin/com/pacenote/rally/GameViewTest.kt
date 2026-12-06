@@ -1,10 +1,11 @@
 package com.pacenote.rally
 
 import android.os.SystemClock
+import android.view.KeyEvent
+import org.junit.Assert.assertFalse
 import android.view.MotionEvent
 import com.pacenote.core.game.Callout
 import com.pacenote.core.game.Phase
-import com.pacenote.core.net.LocalLink
 import com.pacenote.core.session.Session
 import com.pacenote.rally.game.GameView
 import org.junit.Assert.assertEquals
@@ -25,7 +26,7 @@ class GameViewTest {
     private val frame = 1f / 60f
 
     private fun splitGame(stage: Int = 0, width: Int = 2400, height: Int = 1080): GameView {
-        val session = Session.split { 7L }
+        val session = Session.both { 7L }
         session.selectStage(stage)
         session.start()
         return GameView(context).also {
@@ -114,20 +115,46 @@ class GameViewTest {
     }
 
     @Test
-    fun `a navigating phone shows only the navigator and cannot drive`() {
-        val (a, b) = LocalLink.pair()
-        val host = Session.host(a) { 7L }
-        val client = Session.client(b)
-        repeat(3) { host.update(frame, com.pacenote.core.game.DriverInput()); client.update(frame, com.pacenote.core.game.DriverInput()) }
-        host.start()
-        val view = GameView(context).also { it.session = client; Screens.size(it, 2400, 1080) }
-        val idle = com.pacenote.core.game.DriverInput()
+    fun `sliding a thumb on the left steers, and letting go centres the wheel`() {
+        val view = splitGame()
+        view.run(4f)
+        view.touch(MotionEvent.ACTION_DOWN, 300f, 800f)
+        view.touch(MotionEvent.ACTION_MOVE, 300f + view.hud.pad.steerRange, 800f)
+        assertEquals(1f, view.hud.pad.input.steer, 0.001f)
 
-        view.touch(MotionEvent.ACTION_DOWN, 2300f, 980f)
-        repeat(300) { host.update(frame, idle); view.advance(frame) }
+        view.touch(MotionEvent.ACTION_UP, 300f, 800f)
+        assertEquals(0f, view.hud.pad.input.steer, 0f)
+    }
 
-        assertEquals(0f, host.run!!.speed, 0f)
-        Screens.save(view, "navigator-phone")
+    @Test
+    fun `the handbrake pad pulls the handbrake`() {
+        val view = splitGame()
+        view.onKeyDown(KeyEvent.KEYCODE_SPACE, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SPACE))
+        assertTrue(view.hud.pad.input.handbrake)
+        view.onKeyUp(KeyEvent.KEYCODE_SPACE, KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SPACE))
+        assertFalse(view.hud.pad.input.handbrake)
+    }
+
+    @Test
+    fun `the navigator's wiper button turns the wipers on for the driver`() {
+        val view = splitGame()
+        view.run(4f)
+        assertFalse(view.session!!.run!!.wipers)
+
+        view.onKeyDown(KeyEvent.KEYCODE_1, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_1))
+        view.run(0.2f)
+
+        assertTrue(view.session!!.run!!.wipers)
+    }
+
+    @Test
+    fun `the camera button asks for the other camera and does not steer`() {
+        val view = splitGame()
+        var asked = 0
+        view.onCameraRequested = { asked++ }
+        view.touch(MotionEvent.ACTION_DOWN, view.hud.cameraRect.centerX(), view.hud.cameraRect.centerY())
+        assertEquals(1, asked)
+        assertEquals(0f, view.hud.pad.input.steer, 0f)
     }
 
     @Test
@@ -141,7 +168,7 @@ class GameViewTest {
             view.session!!.flare()
             view.run(0.4f)
             val shot = Screens.save(view, "split-stage${stage + 1}-running")
-            assertNotEquals("driver's half should not be blank", shot.getPixel(600, 300), shot.getPixel(600, 900))
+            assertNotEquals("the navigator's half should not be blank", shot.getPixel(1500, 300), shot.getPixel(2300, 1000))
         }
     }
 
@@ -156,21 +183,14 @@ class GameViewTest {
     }
 
     @Test
-    fun `renders the driver's phone on its own`() {
-        val (a, b) = LocalLink.pair()
-        val host = Session.host(a) { 7L }
-        val client = Session.client(b)
-        val idle = com.pacenote.core.game.DriverInput()
-        repeat(3) { host.update(frame, idle); client.update(frame, idle) }
-        host.selectStage(1)
-        host.start()
-        val view = GameView(context).also { it.session = host; Screens.size(it, 2400, 1080) }
-        view.holdGas()
-        repeat(480) { view.advance(frame); client.update(frame, idle) }
-        client.callout(Callout.CAUTION)
-        repeat(20) { view.advance(frame); client.update(frame, idle) }
-
-        assertEquals(Callout.CAUTION, host.run!!.callout)
-        Screens.save(view, "driver-phone")
+    fun `mud on the glass and an open door show on the driver's side`() {
+        val view = splitGame(stage = 2)
+        view.run(4f)
+        val run = view.session!!.run as com.pacenote.core.game.StageRun
+        run.mess(mud = 0.8f, door = true)
+        view.run(0.3f)
+        assertTrue(run.mud > 0.5f)
+        assertTrue(run.doorOpen)
+        Screens.save(view, "both-seats-mud-and-door")
     }
 }

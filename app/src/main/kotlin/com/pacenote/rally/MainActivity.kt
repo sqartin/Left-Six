@@ -15,24 +15,27 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.window.OnBackInvokedDispatcher
 import com.pacenote.core.game.DriverInput
-import com.pacenote.core.net.Address
-import com.pacenote.core.net.Link
-import com.pacenote.core.net.LinkHost
+import com.pacenote.core.game.Stages
 import com.pacenote.core.session.Session
+import com.pacenote.online.RelayLink
+import com.pacenote.rally.audio.GameAudio
 import com.pacenote.rally.data.BestTimes
+import com.pacenote.rally.data.Prefs
 import com.pacenote.rally.game.Feedback
-import com.pacenote.rally.net.Discovery
-import com.pacenote.rally.net.Lan
+import com.pacenote.rally.game.GameSound
+import com.pacenote.rally.game.WorldLayer
 import com.pacenote.rally.ui.GameScreen
-import com.pacenote.rally.ui.JoinScreen
+import com.pacenote.rally.ui.GarageScreen
 import com.pacenote.rally.ui.LobbyScreen
 import com.pacenote.rally.ui.MenuScreen
+import com.pacenote.rally.ui.OnlineScreen
 import com.pacenote.rally.ui.Screen
-import java.io.IOException
+import com.pacenote.rally.ui.SettingsScreen
+import com.pacenote.rally.ui.SoloScreen
 
 /**
- * The app's one activity. It owns the frame loop, the current [Session] and the network
- * plumbing, and swaps between the menu, the lobbies and the game.
+ * The app's one activity. It owns the frame loop, the current [Session] and the connection to
+ * the room server, and swaps between the menus, the lobby and the game.
  */
 class MainActivity : Activity(), Choreographer.FrameCallback {
 
@@ -40,30 +43,31 @@ class MainActivity : Activity(), Choreographer.FrameCallback {
         private set
     lateinit var bestTimes: BestTimes
         private set
-    lateinit var discovery: Discovery
+    lateinit var prefs: Prefs
         private set
     var feedback: Feedback? = null
         private set
-
-    /** The stage highlighted in the menu or the host's lobby. */
-    var selectedStage = 0
+    var sound: GameSound? = null
+        private set
 
     var session: Session? = null
+        private set
+
+    /** The connection to the other phone, while there is one. */
+    var relay: RelayLink? = null
         private set
     var screen: Screen? = null
         private set
 
-    private var linkHost: LinkHost? = null
-    val isHosting: Boolean get() = linkHost != null
+    val idleInput = DriverInput()
 
     private var lastFrameNanos = 0L
     private var looping = false
-    private val idle = DriverInput()
     private val background = Handler(Looper.getMainLooper())
     private val keepAlive = object : Runnable {
         override fun run() {
             // Keeps answering the other phone while this one is briefly in the background.
-            session?.update(KEEP_ALIVE_SECONDS, idle)
+            session?.update(KEEP_ALIVE_SECONDS, idleInput)
             background.postDelayed(this, (KEEP_ALIVE_SECONDS * 1000f).toLong())
         }
     }
@@ -80,12 +84,20 @@ class MainActivity : Activity(), Choreographer.FrameCallback {
             windowInsets
         }
         bestTimes = BestTimes(this)
-        discovery = Discovery(this)
+        prefs = Prefs(this)
         feedback = Feedback(this)
+        sound = soundFactory?.invoke(this)
+        applySound()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { goBack() }
         }
         showMenu()
+    }
+
+    /** Volumes and the buzz, as set in Settings. */
+    fun applySound() {
+        feedback?.enabled = prefs.haptics
+        sound?.levels(Prefs.LEVELS[prefs.engineLevel.coerceIn(0, 3)], Prefs.LEVELS[prefs.effectsLevel.coerceIn(0, 3)])
     }
 
     // --- moving between screens -----------------------------------------------------------------
@@ -95,77 +107,110 @@ class MainActivity : Activity(), Choreographer.FrameCallback {
         show(MenuScreen(this, message))
     }
 
-    fun playSplit() {
+    fun showOnline(message: String? = null) {
         endSession()
-        session = Session.split().also {
-            it.selectStage(selectedStage)
+        show(OnlineScreen(this, message))
+    }
+
+    fun showGarage() {
+        endSession()
+        show(GarageScreen(this))
+    }
+
+    fun showSettings() {
+        endSession()
+        show(SettingsScreen(this))
+    }
+
+    /** Solo, set up: choose the stage, the weather and who reads the notes. */
+    fun showSolo() {
+        endSession()
+        session = newSolo()
+        show(SoloScreen(this))
+    }
+
+    /** The navigator was changed on the solo screen: same setup, different voice. */
+    fun rebuildSolo() {
+        val old = session ?: return
+        val next = Session.solo(prefs.personality)
+        next.selectStage(old.stageIndex)
+        next.selectTime(old.setup.time)
+        next.selectWeather(old.setup.weather)
+        next.selectCar(old.setup.car)
+        old.close()
+        session = next
+    }
+
+    /** Straight into the last stage driven, alone, with the chosen navigator. */
+    fun playSolo() {
+        endSession()
+        session = newSolo().also { it.start() }
+        showGame()
+    }
+
+    /** Both seats on this one device, for trying things out. */
+    fun playBoth() {
+        endSession()
+        session = Session.both().also {
+            it.selectStage(prefs.stage.coerceIn(0, Stages.all.lastIndex))
+            it.selectCar(prefs.car)
             it.start()
         }
-        show(GameScreen(this))
+        showGame()
     }
 
-    fun hostGame() {
+    private fun newSolo(): Session = Session.solo(prefs.personality).also {
+        it.selectStage(prefs.stage.coerceIn(0, Stages.all.lastIndex))
+        it.selectCar(prefs.car)
+    }
+
+    /** Makes a room when [roomCode] is null, joins that room otherwise. */
+    fun goOnline(roomCode: String?) {
         endSession()
-        val host = try {
-            LinkHost()
-        } catch (_: IOException) {
-            showMenu(getString(R.string.host_failed))
-            return
+        val name = prefs.name.ifEmpty { getString(if (roomCode == null) R.string.name_host else R.string.name_guest) }
+        val link = if (roomCode == null) RelayLink.create(prefs.server, name) else RelayLink.join(prefs.server, roomCode.uppercase(), name)
+        relay = link
+        session = if (roomCode == null) {
+            Session.host(link, name).also {
+                it.selectStage(prefs.stage.coerceIn(0, Stages.all.lastIndex))
+                it.selectCar(prefs.car)
+            }
+        } else {
+            Session.client(link, name)
         }
-        linkHost = host
-        discovery.advertise(host.port)
-        show(LobbyScreen(this))
-    }
-
-    fun joinGame() {
-        endSession()
-        show(JoinScreen(this))
-    }
-
-    /** The joining phone reached a host. */
-    fun joined(link: Link) {
-        session = Session.client(link)
         show(LobbyScreen(this))
     }
 
     /** Back to the lobby with the other phone still connected. */
     fun showLobby() {
         val current = session
-        if (current == null || current.mode == Session.Mode.SPLIT) {
-            showMenu()
-            return
-        }
-        selectedStage = current.stageIndex
-        show(LobbyScreen(this))
+        if (current == null || !current.online) leaveStage() else show(LobbyScreen(this))
     }
 
-    fun showGame() = show(GameScreen(this))
-
-    /** While hosting: takes on a phone that has connected, if one is waiting. */
-    fun acceptPeer() {
-        if (session != null) return
-        val link = linkHost?.takeLink() ?: return
-        session = Session.host(link)
+    /** Out of a stage that was not online. */
+    fun leaveStage() {
+        if (session?.mode == Session.Mode.SOLO) showSolo() else showMenu()
     }
 
-    /** While hosting: forgets a phone that has gone, and waits for another. */
-    fun dropPeer() {
-        session?.close()
-        session = null
-    }
+    fun showGame() = show(GameScreen(this, if (session?.drives == true) worldFactory?.invoke(this) else null))
 
-    /** What a joining player should type to reach this phone, or null off the network. */
-    fun hostAddress(): String? {
-        val host = linkHost ?: return null
-        return Lan.localAddress()?.let { Address(it, host.port).toString() }
-    }
-
-    fun lostMessage(lost: Session.Lost): String = getString(
-        when (lost) {
-            Session.Lost.LINK_DROPPED -> R.string.lost_dropped
-            Session.Lost.NO_ANSWER -> R.string.lost_no_answer
-            Session.Lost.WRONG_VERSION -> R.string.lost_version
-            Session.Lost.PEER_LEFT -> R.string.lost_left
+    /** Why the room is gone, in words for the player. */
+    fun lostMessage(session: Session, relay: RelayLink?): String = getString(
+        when (relay?.failure) {
+            RelayLink.Failure.UNREACHABLE -> R.string.lost_unreachable
+            RelayLink.Failure.NO_ROOM -> R.string.lost_no_room
+            RelayLink.Failure.ROOM_FULL -> R.string.lost_full
+            RelayLink.Failure.BAD_VERSION -> R.string.lost_version
+            RelayLink.Failure.BUSY -> R.string.lost_busy
+            RelayLink.Failure.HOST_LEFT, RelayLink.Failure.PEER_GONE -> R.string.lost_left
+            RelayLink.Failure.ROOM_EXPIRED -> R.string.lost_expired
+            RelayLink.Failure.GAVE_UP -> R.string.lost_dropped
+            null -> when (session.lost) {
+                Session.Lost.NO_ANSWER -> R.string.lost_no_answer
+                Session.Lost.WRONG_VERSION -> R.string.lost_version
+                Session.Lost.PEER_LEFT -> R.string.lost_left
+                else -> R.string.lost_dropped
+            }
         },
     )
 
@@ -181,9 +226,8 @@ class MainActivity : Activity(), Choreographer.FrameCallback {
     private fun endSession() {
         session?.close()
         session = null
-        linkHost?.close()
-        linkHost = null
-        discovery.stopAdvertising()
+        relay?.close()
+        relay = null
     }
 
     private fun goBack() {
@@ -215,6 +259,7 @@ class MainActivity : Activity(), Choreographer.FrameCallback {
     /** One frame of whatever screen is showing. The loop calls this; so can a test. */
     fun step(dt: Float) {
         screen?.frame(dt)
+        if (screen !is GameScreen) sound?.frame(null, false, false)
     }
 
     override fun onResume() {
@@ -223,15 +268,18 @@ class MainActivity : Activity(), Choreographer.FrameCallback {
         looping = true
         lastFrameNanos = 0L
         Choreographer.getInstance().postFrameCallback(this)
+        sound?.resume()
+        screen?.onHostResume()
     }
 
     override fun onPause() {
         super.onPause()
         looping = false
         Choreographer.getInstance().removeFrameCallback(this)
-        (screen as? GameScreen)?.pauseForBackground()
+        screen?.onHostPause()
+        sound?.pause()
         val current = session
-        if (current != null && current.mode != Session.Mode.SPLIT) {
+        if (current != null && current.online) {
             background.postDelayed(keepAlive, (KEEP_ALIVE_SECONDS * 1000f).toLong())
         }
     }
@@ -240,7 +288,8 @@ class MainActivity : Activity(), Choreographer.FrameCallback {
         background.removeCallbacks(keepAlive)
         screen?.onLeave()
         endSession()
-        feedback?.release()
+        sound?.release()
+        sound = null
         feedback = null
         super.onDestroy()
     }
@@ -288,8 +337,12 @@ class MainActivity : Activity(), Choreographer.FrameCallback {
         }
     }
 
-    private companion object {
-        const val MAX_FRAME_SECONDS = 0.1f
-        const val KEEP_ALIVE_SECONDS = 0.1f
+    companion object {
+        private const val MAX_FRAME_SECONDS = 0.1f
+        private const val KEEP_ALIVE_SECONDS = 0.1f
+
+        /** How the 3D view and the sound are made. Tests clear these to run without either. */
+        var worldFactory: ((MainActivity) -> WorldLayer)? = null
+        var soundFactory: ((MainActivity) -> GameSound)? = { GameAudio(it) }
     }
 }

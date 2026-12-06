@@ -5,9 +5,10 @@ import android.widget.TextView
 import com.pacenote.rally.MainActivity
 
 /** One full-screen state of the app: the menu, a lobby, the game. */
-abstract class Screen(protected val activity: MainActivity, layout: Int) {
+abstract class Screen(protected val activity: MainActivity, val view: View) {
 
-    val view: View = activity.layoutInflater.inflate(layout, activity.root, false)
+    constructor(activity: MainActivity, layout: Int) :
+        this(activity, activity.layoutInflater.inflate(layout, activity.root, false))
 
     private val padLeft = view.paddingLeft
     private val padTop = view.paddingTop
@@ -21,6 +22,8 @@ abstract class Screen(protected val activity: MainActivity, layout: Int) {
     open fun onBack(): Boolean = false
 
     open fun onLeave() = Unit
+    open fun onHostPause() = Unit
+    open fun onHostResume() = Unit
 
     /** Keeps content clear of camera cutouts, system bars and the keyboard. */
     open fun setInsets(left: Int, top: Int, right: Int, bottom: Int) {

@@ -1,29 +1,19 @@
 package com.pacenote.rally.ui
 
-import android.view.View
-import android.widget.TextView
 import com.pacenote.rally.MainActivity
 import com.pacenote.rally.R
+import com.pacenote.rally.ui.Ui.add
 
-class MenuScreen(activity: MainActivity, message: String?) : Screen(activity, R.layout.screen_menu) {
-
-    private val stages = StageList(view.findViewById(R.id.stage_list), activity) { pick(it) }
-
-    init {
-        stages.select(activity.selectedStage)
-        view.findViewById<View>(R.id.menu_split).setOnClickListener { activity.playSplit() }
-        view.findViewById<View>(R.id.menu_host).setOnClickListener { activity.hostGame() }
-        view.findViewById<View>(R.id.menu_join).setOnClickListener { activity.joinGame() }
-        if (message != null) {
-            view.findViewById<TextView>(R.id.menu_message).apply {
-                text = message
-                visibility = View.VISIBLE
-            }
-        }
+/** Where the app starts: play, online, solo, garage, settings. */
+class MenuScreen(activity: MainActivity, message: String? = null) : Screen(activity, Ui.Page(activity, R.string.app_name, R.string.menu_tagline).also { page ->
+    val c = activity
+    if (message != null) {
+        page.side.add(Ui.text(c, R.style.Text_Status, message).apply { setTextColor(c.getColor(R.color.amber)) }, top = 18f)
     }
-
-    private fun pick(stage: Int) {
-        activity.selectedStage = stage
-        stages.select(stage)
-    }
-}
+    page.main.add(Ui.button(c, true, R.string.menu_play) { activity.playSolo() })
+    page.main.add(Ui.text(c, R.style.Text_Body, c.getString(R.string.menu_play_hint)), top = 6f)
+    page.main.add(Ui.button(c, false, R.string.menu_online) { activity.showOnline() }, top = 16f)
+    page.main.add(Ui.button(c, false, R.string.menu_solo) { activity.showSolo() }, top = 8f)
+    page.main.add(Ui.button(c, false, R.string.menu_garage) { activity.showGarage() }, top = 8f)
+    page.main.add(Ui.button(c, false, R.string.menu_settings) { activity.showSettings() }, top = 8f)
+}.root)

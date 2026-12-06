@@ -167,6 +167,14 @@ class StageRun(
         forkLane = 0
     }
 
+    /** Makes a mess of the cabin without having to crash for it. For tests and tuning sessions. */
+    fun mess(mud: Float = this.mud, door: Boolean = doorOpen, tablet: Boolean = tabletDown, clutter: Int = this.clutter) {
+        this.mud = mud.coerceIn(0f, 1f)
+        doorOpen = door
+        tabletDown = tablet
+        this.clutter = clutter.coerceAtLeast(0)
+    }
+
     /** Puts extra seconds on the clock. For tuning sessions. */
     fun addTime(seconds: Float) {
         timeLeft += seconds
@@ -198,7 +206,7 @@ class StageRun(
             Phase.RUNNING -> stepRunning(dt, input)
             // Stage over: the car pulls itself up on the run-off.
             Phase.ENDED -> {
-                drive(dt, 0f, throttle = false, brake = false, handbrake = true)
+                drive(dt, 0f, throttle = false, brake = true, handbrake = true)
                 contact(counts = false)
             }
         }
@@ -361,7 +369,8 @@ class StageRun(
             val e = events[i]
             if (e.type != EventType.IMPACT) continue
             impacts++
-            hitstop = HITSTOP_BASE + HITSTOP_PER_SEVERITY * e.value
+            // Never cut short a longer hold already set, such as being put back on the road.
+            hitstop = max(hitstop, HITSTOP_BASE + HITSTOP_PER_SEVERITY * e.value)
             shakeCabin(e.value)
             if (e.arg >= 0 && hazards[e.arg].type == HazardType.ROADBLOCK) penalise(stage.wrongWayPenalty)
         }

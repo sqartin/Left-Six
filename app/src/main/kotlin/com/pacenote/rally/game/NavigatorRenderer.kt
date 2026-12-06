@@ -4,6 +4,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import com.pacenote.core.game.CabinAction
 import com.pacenote.core.game.Callout
 import com.pacenote.core.game.Phase
 import com.pacenote.core.game.Readout
@@ -40,6 +41,27 @@ class NavigatorRenderer(private val type: Type, private val words: Words) {
     private val box = RectF()
     private val tulip = Tulip()
 
+    private val cabin = Array(3) { RectF() }
+    private val desk = RectF()
+    private var tabletDown = false
+    private var clutter = 0
+    private var cabinTapped: CabinAction? = null
+
+    /** What a touch at ([x], [y]) does in the cabin, if anything. */
+    fun cabinAt(x: Float, y: Float): CabinAction? {
+        for (i in 0..2) if (cabin[i].contains(x, y)) return CABIN_ROW[i]
+        if (desk.contains(x, y)) {
+            if (tabletDown) return CabinAction.TABLET
+            if (clutter > 0) return CabinAction.CLUTTER
+        }
+        return null
+    }
+
+    fun onCabinTap(action: CabinAction) {
+        cabinTapped = action
+        tapAge = 0f
+    }
+
     private val map = RectF()
     private val book = RectF()
     private var unit = 1f
@@ -68,9 +90,15 @@ class NavigatorRenderer(private val type: Type, private val words: Words) {
         unit = min(area.height() / 36f, area.width() / 27f)
         val u = unit
         headerBottom = area.top + u * 5f
-        pad.setRegion(area.left + u, area.bottom - u * 7f, area.right - u, area.bottom - u)
+        pad.setRegion(area.left + u, area.bottom - u * 6.2f, area.right - u, area.bottom - u)
+        // The cabin switches sit in a row of their own above the callouts.
+        val cabinBottom = pad.top - u * 0.6f
+        val cabinTop = cabinBottom - u * 4.2f
+        val third = (area.width() - u * 2f) / 3f
+        for (i in 0..2) cabin[i].set(area.left + u + third * i + u * 0.2f, cabinTop, area.left + u + third * (i + 1) - u * 0.2f, cabinBottom)
         val top = headerBottom + u * 0.9f
-        val bottom = pad.top - u * 0.9f
+        val bottom = cabinTop - u * 0.7f
+        desk.set(area.left + u, top, area.right - u, bottom)
         val mapW = (area.width() * 0.36f).coerceIn(u * 8.5f, u * 30f)
         map.set(area.left + u, top, area.left + u + mapW, bottom)
         book.set(map.right + u, top, area.right - u, bottom)
@@ -95,8 +123,16 @@ class NavigatorRenderer(private val type: Type, private val words: Words) {
         fill.color = Ink.ASPHALT
         canvas.drawRect(area, fill)
         drawHeader(canvas, area, run, showPause)
-        drawMap(canvas, run, dt)
-        drawBook(canvas, run)
+        tabletDown = run.tabletDown
+        clutter = run.clutter
+        if (run.tabletDown) {
+            drawFloor(canvas, run)
+        } else {
+            drawMap(canvas, run, dt)
+            drawBook(canvas, run)
+            drawClutter(canvas, run)
+        }
+        drawCabin(canvas, run)
         drawButtons(canvas, run)
     }
 
@@ -183,7 +219,7 @@ class NavigatorRenderer(private val type: Type, private val words: Words) {
         fill.color = Ink.ROAD_BEHIND
         canvas.drawPath(path, fill)
         // The stretch the driver can see for themselves is drawn lighter than the rest.
-        val sight = min(to, run.carS + run.stage.visibility)
+        val sight = min(to, run.carS + run.sight)
         road(track, run.carS, sight)
         fill.color = Ink.ROAD_SEEN
         canvas.drawPath(path, fill)
@@ -396,7 +432,7 @@ class NavigatorRenderer(private val type: Type, private val words: Words) {
     private fun drawSight(canvas: Canvas, run: RunView) {
         val u = unit
         val track = run.track
-        val s = run.carS + run.stage.visibility
+        val s = run.carS + run.sight
         if (s >= track.length) return
         val hw = track.halfWidthAt(s) + 2.5f
         place(track, s, -hw)
@@ -510,6 +546,101 @@ class NavigatorRenderer(private val type: Type, private val words: Words) {
 
     // --- callouts and the flare -----------------------------------------------------------------
 
+    // --- the cabin ----------------------------------------------------------------------------
+
+    /** The tablet has been thrown onto the floor: no map and no notes until it is picked up. */
+    private fun drawFloor(canvas: Canvas, run: RunView) {
+        val u = unit
+        fill.color = Ink.SLATE
+        canvas.drawRect(desk, fill)
+        val cx = desk.centerX()
+        val cy = desk.centerY()
+        // The tablet, lying askew among the pedals.
+        canvas.save()
+        canvas.rotate(-17f + 4f * sin(clock * 9f) * (1f - run.tabletGrab), cx, cy + u * 3f)
+        fill.color = Ink.ASPHALT
+        canvas.drawRect(cx - u * 5f, cy + u * 0.2f, cx + u * 5f, cy + u * 6.2f, fill)
+        line.color = Ink.DUST
+        line.strokeWidth = max(1.5f, u * 0.12f)
+        canvas.drawRect(cx - u * 5f, cy + u * 0.2f, cx + u * 5f, cy + u * 6.2f, line)
+        fill.color = Ink.ROAD_AHEAD
+        canvas.drawRect(cx - u * 4.3f, cy + u * 0.9f, cx + u * 4.3f, cy + u * 5.5f, fill)
+        canvas.restore()
+        type.tight(canvas, words.tabletDown, cx, desk.top + u * 3.6f, u * 2.6f, Ink.AMBER, Paint.Align.CENTER)
+        type.plain(canvas, words.tabletGrab, cx, desk.top + u * 5.8f, u * 1.4f, Ink.HEADLAMP, Paint.Align.CENTER)
+        val w = u * 14f
+        val y = desk.top + u * 7f
+        fill.color = Ink.RULE
+        canvas.drawRect(cx - w / 2f, y, cx + w / 2f, y + u * 0.6f, fill)
+        fill.color = Ink.AMBER
+        canvas.drawRect(cx - w / 2f, y, cx - w / 2f + w * run.tabletGrab.coerceIn(0f, 1f), y + u * 0.6f, fill)
+    }
+
+    /** Things that have landed on the tablet. Each one hides part of it until it is tapped away. */
+    private fun drawClutter(canvas: Canvas, run: RunView) {
+        if (run.clutter <= 0) return
+        val u = unit
+        for (i in 0 until run.clutter) {
+            val w = desk.width() * (0.3f + 0.05f * i)
+            val h = desk.height() * (0.34f + 0.06f * i)
+            val l = desk.left + desk.width() * CLUTTER_X[i]
+            val t = desk.top + desk.height() * CLUTTER_Y[i]
+            canvas.save()
+            canvas.rotate(CLUTTER_TILT[i], l + w / 2f, t + h / 2f)
+            fill.color = CLUTTER_INK[i]
+            canvas.drawRect(l, t, l + w, t + h, fill)
+            line.color = Ink.ASPHALT
+            line.strokeWidth = max(2f, u * 0.2f)
+            canvas.drawRect(l, t, l + w, t + h, line)
+            // A strap or a fold, so it reads as a thing and not a hole in the screen.
+            canvas.drawLine(l, t + h * 0.38f, l + w, t + h * 0.38f, line)
+            type.plain(canvas, words.clutter(i), l + w / 2f, t + h * 0.72f, u * 1.3f, Ink.ASPHALT, Paint.Align.CENTER)
+            canvas.restore()
+        }
+        type.tight(canvas, words.clutterHint, desk.centerX(), desk.bottom - u * 0.8f, u * 1.6f, Ink.AMBER, Paint.Align.CENTER)
+    }
+
+    private fun drawCabin(canvas: Canvas, run: RunView) {
+        val u = unit
+        for (i in 0..2) {
+            val r = cabin[i]
+            val action = CABIN_ROW[i]
+            val alert = when (action) {
+                CabinAction.WIPERS -> !run.wipers && run.blinded > 0.25f
+                CabinAction.DOOR -> run.doorOpen
+                else -> run.animalId >= 0 && !run.animalFleeing && !run.animalHit
+            }
+            val on = when (action) {
+                CabinAction.WIPERS -> run.wipers
+                CabinAction.HORN -> run.hornLeft > 0f
+                else -> false
+            }
+            val flash = alert && (clock * 3f).toInt() % 2 == 0
+            fill.color = when {
+                on -> Ink.HEADLAMP
+                flash -> Ink.RED
+                else -> Ink.SLATE
+            }
+            canvas.drawRect(r, fill)
+            line.color = if (cabinTapped == action && tapAge < TAP_SECONDS) Ink.HEADLAMP else if (alert) Ink.RED else Ink.RULE
+            line.strokeWidth = max(1.5f, u * 0.09f)
+            canvas.drawRect(r, line)
+            val ink = if (on) Ink.ASPHALT else Ink.HEADLAMP
+            val label = when (action) {
+                CabinAction.WIPERS -> words.wipers
+                CabinAction.DOOR -> if (run.doorOpen) words.doorShut else words.door
+                else -> words.horn
+            }
+            val status = when (action) {
+                CabinAction.WIPERS -> words.screen((run.blinded * 100f).roundToInt())
+                CabinAction.DOOR -> if (run.doorOpen) words.doorOpen else words.doorOk
+                else -> if (alert) words.animalAhead else words.hornIdle
+            }
+            type.tight(canvas, label, r.centerX(), r.top + u * 2.1f, u * 1.9f, ink, Paint.Align.CENTER)
+            type.plain(canvas, status, r.centerX(), r.bottom - u * 0.6f, u * 1.15f, if (on) Ink.ASPHALT else if (alert) Ink.HEADLAMP else Ink.DUST, Paint.Align.CENTER)
+        }
+    }
+
     private fun drawButtons(canvas: Canvas, run: RunView) {
         val u = unit
         val inset = u * 0.2f
@@ -562,5 +693,10 @@ class NavigatorRenderer(private val type: Type, private val words: Words) {
         const val FLARE_RANGE = 170f
         const val URGENT_WITHIN = 150f
         const val TAP_SECONDS = 0.18f
+        val CABIN_ROW = arrayOf(CabinAction.WIPERS, CabinAction.DOOR, CabinAction.HORN)
+        val CLUTTER_X = floatArrayOf(0.06f, 0.5f, 0.28f)
+        val CLUTTER_Y = floatArrayOf(0.12f, 0.3f, 0.5f)
+        val CLUTTER_TILT = floatArrayOf(-8f, 11f, -3f)
+        val CLUTTER_INK = intArrayOf(0xFF6F7A52.toInt(), 0xFFB9B3A3.toInt(), 0xFF8A5A3C.toInt())
     }
 }

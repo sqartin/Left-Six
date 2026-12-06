@@ -4,7 +4,6 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
-import com.pacenote.core.game.Light
 import com.pacenote.rally.R
 
 /** The palette. Mirrors res/values/colors.xml for everything drawn on a Canvas. */
@@ -39,42 +38,6 @@ object Ink {
 
     fun alpha(color: Int, alpha: Float): Int =
         (color and 0x00FFFFFF) or ((alpha.coerceIn(0f, 1f) * 255f).toInt() shl 24)
-}
-
-/** What the world looks like under each kind of light. Everything distant fades to [haze]. */
-class Scene private constructor(
-    val skyTop: Int,
-    val haze: Int,
-    val ground: Int,
-    val verge: Int,
-    val road: Int,
-    val roadBand: Int,
-    val line: Int,
-    val tree: Int,
-) {
-    companion object {
-        private val DUSK = Scene(
-            skyTop = 0xFF18202B.toInt(), haze = 0xFF39424F.toInt(), ground = 0xFF161B20.toInt(),
-            verge = 0xFF22292F.toInt(), road = 0xFF363E48.toInt(), roadBand = 0xFF323A43.toInt(),
-            line = 0xFFD2CABA.toInt(), tree = 0xFF0F1418.toInt(),
-        )
-        private val NIGHT = Scene(
-            skyTop = 0xFF090B0F.toInt(), haze = 0xFF12171D.toInt(), ground = 0xFF0C0F13.toInt(),
-            verge = 0xFF161B20.toInt(), road = 0xFF2C333B.toInt(), roadBand = 0xFF282E36.toInt(),
-            line = 0xFFC2BAAA.toInt(), tree = 0xFF06080A.toInt(),
-        )
-        private val FOG = Scene(
-            skyTop = 0xFF2B3138.toInt(), haze = 0xFF363D45.toInt(), ground = 0xFF1F2429.toInt(),
-            verge = 0xFF272D33.toInt(), road = 0xFF3B424A.toInt(), roadBand = 0xFF373E46.toInt(),
-            line = 0xFFC6C0B2.toInt(), tree = 0xFF22282E.toInt(),
-        )
-
-        fun of(light: Light): Scene = when (light) {
-            Light.DUSK -> DUSK
-            Light.NIGHT -> NIGHT
-            Light.FOG -> FOG
-        }
-    }
 }
 
 /** The two typefaces: condensed for numbers and controls, regular for sentences. */
@@ -151,4 +114,29 @@ class Words(context: Context) {
     fun penalty(seconds: Int): String = res.getString(R.string.hud_penalty, seconds)
     fun flareWait(seconds: Int): String = res.getString(R.string.nav_flare_wait, seconds)
     fun metres(value: Int): String = res.getString(R.string.nav_metres, value)
+
+    val handbrake: String = res.getString(R.string.pad_handbrake)
+    val steerHint: String = res.getString(R.string.pad_steer)
+    val wipers: String = res.getString(R.string.cabin_wipers)
+    val door: String = res.getString(R.string.cabin_door)
+    val doorShut: String = res.getString(R.string.cabin_door_shut)
+    val doorOpen: String = res.getString(R.string.cabin_door_open)
+    val doorOk: String = res.getString(R.string.cabin_door_ok)
+    val horn: String = res.getString(R.string.cabin_horn)
+    val hornIdle: String = res.getString(R.string.cabin_horn_idle)
+    val animalAhead: String = res.getString(R.string.cabin_animal)
+    val tabletDown: String = res.getString(R.string.cabin_tablet_down)
+    val tabletGrab: String = res.getString(R.string.cabin_tablet_grab)
+    val clutterHint: String = res.getString(R.string.cabin_clutter_hint)
+    val offRoad: String = res.getString(R.string.hud_reset)
+    val doorWarning: String = res.getString(R.string.hud_door)
+    val mudWarning: String = res.getString(R.string.hud_mud)
+    val waiting: String = res.getString(R.string.hud_waiting)
+    val camera: String = res.getString(R.string.hud_camera)
+    private val clutterNames = res.getStringArray(R.array.clutter)
+    private val surfaces = res.getStringArray(R.array.surfaces)
+
+    fun clutter(index: Int): String = clutterNames[index % clutterNames.size]
+    fun screen(percent: Int): String = res.getString(R.string.cabin_screen, percent)
+    fun surface(surface: com.pacenote.core.track.Surface): String = surfaces[surface.ordinal]
 }

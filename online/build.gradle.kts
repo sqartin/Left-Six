@@ -16,7 +16,9 @@ kotlin {
 }
 
 dependencies {
-    implementation(project(":core"))
+    // api: RelayLink is a core Link, and callers need its Message types.
+    api(project(":core"))
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
     testImplementation(libs.junit)
 }
 

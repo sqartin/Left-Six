@@ -134,7 +134,10 @@ class RemoteRun(
         // It has to be somewhere near the road.
         val near = TrackPos()
         track.project(s.x, s.y, latest?.let { pos.s } ?: track.startS, near, reach = track.length)
-        return abs(near.lat) < track.halfWidthAt(near.s) + OFF_ROAD_LIMIT
+        // Measured to the nearest point of the road itself: off either end, the sideways offset
+        // alone would call a point any distance straight ahead "on the centreline".
+        val away = hypot(s.x - track.centerX(near.s), s.y - track.centerY(near.s))
+        return away < track.halfWidthAt(near.s) + OFF_ROAD_LIMIT
     }
 
     fun onEvent(event: GameEvent) {

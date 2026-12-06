@@ -1,104 +1,137 @@
 package com.pacenote.rally.ui
 
-import android.view.View
+import android.content.Intent
+import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
-import com.pacenote.core.game.DriverInput
 import com.pacenote.core.game.Role
 import com.pacenote.core.session.Session
+import com.pacenote.online.RelayLink
 import com.pacenote.rally.MainActivity
 import com.pacenote.rally.R
+import com.pacenote.rally.ui.Ui.add
 
 /**
- * Where two phones meet before a stage. The host picks the stage and who drives; the joining
- * phone sees those choices and waits for the start.
+ * The online room: the code to pass on, who is here and whether they are connected, who drives,
+ * what will be driven, and Ready / Start.
  */
-class LobbyScreen(activity: MainActivity) : Screen(activity, R.layout.screen_lobby) {
-
-    private val hosting = activity.isHosting
-    private val stages = StageList(view.findViewById(R.id.stage_list), activity, if (hosting) ::pick else null)
-    private val title: TextView = view.findViewById(R.id.lobby_title)
-    private val status: TextView = view.findViewById(R.id.lobby_status)
-    private val detail: TextView = view.findViewById(R.id.lobby_detail)
-    private val role: TextView = view.findViewById(R.id.lobby_role)
-    private val drive: View = view.findViewById(R.id.lobby_drive)
-    private val navigate: View = view.findViewById(R.id.lobby_navigate)
-    private val start: View = view.findViewById(R.id.lobby_start)
-
-    private val idle = DriverInput()
-    private var wantedRole = activity.session?.hostRole ?: Role.DRIVER
-    private var notice: String? = null
+class LobbyScreen(activity: MainActivity) : Screen(activity, Ui.Page(activity, R.string.lobby_title, null).root) {
+    private val code: TextView
+    private val you: TextView
+    private val them: TextView
+    private val link: TextView
+    private val roles: Ui.Chooser
+    private val setup: SetupPanel
+    private val act: TextView
+    private val hint: TextView
 
     init {
-        title.setText(if (hosting) R.string.host_title else R.string.client_title)
-        view.findViewById<View>(R.id.lobby_roles).showIf(hosting)
-        role.showIf(!hosting)
-        start.showIf(hosting)
-        drive.setOnClickListener { wantedRole = Role.DRIVER }
-        navigate.setOnClickListener { wantedRole = Role.NAVIGATOR }
-        start.setOnClickListener { activity.session?.start() }
-        view.findViewById<View>(R.id.lobby_leave).setOnClickListener { activity.showMenu() }
-        refresh()
+        val c = activity
+        val root = view as LinearLayout
+        val side = root.getChildAt(0) as LinearLayout
+        val main = (root.getChildAt(1) as ScrollView).getChildAt(0) as LinearLayout
+        (side.getChildAt(0) as TextView).setText(R.string.lobby_title)
+
+        code = Ui.text(c, R.style.Text_Title).apply {
+            textSize = 56f
+            letterSpacing = 0.12f
+            setTextColor(c.getColor(R.color.amber))
+            setOnClickListener { share() }
+        }
+        side.add(Ui.text(c, R.style.Text_Body, c.getString(R.string.lobby_code)), top = 4f)
+        side.add(code)
+        link = Ui.text(c, R.style.Text_Body)
+        side.add(link, top = 6f)
+        you = Ui.text(c, R.style.Text_Status)
+        them = Ui.text(c, R.style.Text_Status)
+        side.add(you, top = 14f)
+        side.add(them, top = 4f)
+        side.add(Ui.button(c, false, R.string.lobby_leave) { activity.showMenu() }, top = 16f, wide = false)
+
+        roles = Ui.Chooser(c, R.string.setup_roles) { activity.session?.swapRoles() }
+        main.add(roles.view)
+        setup = SetupPanel(activity, main.also { it.add(android.view.View(c), top = 6f) }) { activity.session }
+        act = Ui.button(c, true, R.string.lobby_start) { press() }
+        main.add(act, top = 14f)
+        hint = Ui.text(c, R.style.Text_Body)
+        main.add(hint, top = 6f)
     }
 
-    private fun pick(stage: Int) {
-        activity.selectedStage = stage
+    private fun press() {
+        val s = activity.session ?: return
+        if (s.mode == Session.Mode.HOST) s.start() else s.setReady(!s.myReady)
+    }
+
+    private fun share() {
+        val room = activity.relay?.code ?: return
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+            .putExtra(Intent.EXTRA_TEXT, activity.getString(R.string.lobby_share, room))
+        try {
+            activity.startActivity(Intent.createChooser(send, null))
+        } catch (_: RuntimeException) {
+            // Nothing to share with; the code is on screen.
+        }
     }
 
     override fun frame(dt: Float) {
-        if (hosting) activity.acceptPeer()
-        val session = activity.session
-        if (session != null) {
-            session.update(dt, idle)
-            val lost = session.lost
-            if (lost != null) {
-                if (!hosting) {
-                    activity.showMenu(activity.lostMessage(lost))
-                    return
-                }
-                // A host keeps the door open for the next phone.
-                notice = activity.lostMessage(lost)
-                activity.dropPeer()
-            } else if (session.screen == Session.Screen.GAME) {
-                activity.showGame()
-                return
-            } else if (hosting) {
-                // The lobby is the host's to arrange; the session is told whenever it differs.
-                if (session.stageIndex != activity.selectedStage) session.selectStage(activity.selectedStage)
-                if (session.hostRole != wantedRole) session.swapRoles()
-            }
+        val s = activity.session ?: return
+        val relay = activity.relay
+        s.update(dt, activity.idleInput)
+        if (s.lost != null || relay == null) {
+            activity.showOnline(activity.lostMessage(s, relay))
+            return
         }
-        refresh()
+        if (s.screen == Session.Screen.GAME) {
+            activity.showGame()
+            return
+        }
+        val host = s.mode == Session.Mode.HOST
+        code.show(relay.code ?: "•••••")
+        link.show(
+            when (relay.status) {
+                RelayLink.Status.CONNECTING -> activity.getString(R.string.link_connecting)
+                RelayLink.Status.WAITING_FOR_PEER -> activity.getString(R.string.link_waiting)
+                RelayLink.Status.LIVE -> relay.latencyMs?.let { activity.getString(R.string.link_live_ms, it) } ?: activity.getString(R.string.link_live)
+                RelayLink.Status.PEER_AWAY -> activity.getString(R.string.link_peer_away)
+                RelayLink.Status.RECONNECTING -> activity.getString(R.string.link_reconnecting)
+                RelayLink.Status.CLOSED -> activity.getString(R.string.link_closed)
+            },
+        )
+        val myRole = s.role ?: Role.DRIVER
+        you.show(activity.getString(R.string.lobby_you, s.myName, roleName(myRole), readyWord(if (host) true else s.myReady)))
+        val here = s.peerConnected && s.peerPresent
+        them.show(
+            if (!s.peerConnected) activity.getString(R.string.lobby_nobody)
+            else activity.getString(
+                R.string.lobby_them, s.peerName, roleName(myRole.other()),
+                if (!here) activity.getString(R.string.lobby_away) else readyWord(if (host) s.peerReady else true),
+            ),
+        )
+        roles.show(
+            activity.getString(if (myRole == Role.DRIVER) R.string.roles_you_drive else R.string.roles_you_navigate),
+            null, host,
+        )
+        setup.refresh()
+        if (host) {
+            act.setText(R.string.lobby_start)
+            act.isEnabled = s.canStart
+            act.alpha = if (s.canStart) 1f else 0.4f
+            hint.show(
+                when {
+                    !s.peerConnected -> activity.getString(R.string.hint_share_code)
+                    !here -> activity.getString(R.string.hint_peer_away)
+                    !s.peerReady -> activity.getString(R.string.hint_wait_ready, s.peerName)
+                    else -> ""
+                },
+            )
+        } else {
+            act.setText(if (s.myReady) R.string.lobby_not_ready else R.string.lobby_ready)
+            act.isEnabled = here
+            act.alpha = if (here) 1f else 0.4f
+            hint.show(if (s.myReady) activity.getString(R.string.hint_wait_start, s.peerName) else "")
+        }
     }
 
-    private fun refresh() {
-        val session = activity.session
-        val connected = session?.peerConnected == true
-        if (connected) notice = null
-        if (hosting) {
-            status.show(
-                when {
-                    connected -> activity.getString(R.string.host_connected)
-                    notice != null -> notice + " " + activity.getString(R.string.host_waiting)
-                    else -> activity.getString(R.string.host_waiting)
-                },
-            )
-            val address = activity.hostAddress()
-            detail.show(
-                when {
-                    connected -> ""
-                    address != null -> activity.getString(R.string.host_address, address)
-                    else -> activity.getString(R.string.host_no_wifi)
-                },
-            )
-            drive.isSelected = wantedRole == Role.DRIVER
-            navigate.isSelected = wantedRole == Role.NAVIGATOR
-            start.isEnabled = connected
-            stages.select(activity.selectedStage)
-        } else {
-            status.show(activity.getString(R.string.client_waiting))
-            detail.show("")
-            role.show(activity.getString(if (session?.role == Role.DRIVER) R.string.role_drive else R.string.role_navigate))
-            stages.select(session?.stageIndex ?: 0)
-        }
-    }
+    private fun roleName(role: Role) = activity.getString(if (role == Role.DRIVER) R.string.seat_driver else R.string.seat_navigator)
+    private fun readyWord(ready: Boolean) = activity.getString(if (ready) R.string.word_ready else R.string.word_not_ready)
 }

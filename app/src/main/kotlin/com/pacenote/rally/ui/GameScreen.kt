@@ -9,54 +9,125 @@ import com.pacenote.core.game.Phase
 import com.pacenote.core.game.Readout
 import com.pacenote.core.game.RunResult
 import com.pacenote.core.game.RunView
+import com.pacenote.core.nav.PaceNotes
 import com.pacenote.core.session.Session
+import com.pacenote.core.sim.Cabin
+import com.pacenote.core.sim.EventType
+import com.pacenote.core.sim.GameEvent
 import com.pacenote.rally.MainActivity
 import com.pacenote.rally.R
 import com.pacenote.rally.game.GameView
+import com.pacenote.rally.game.WorldLayer
+import android.widget.FrameLayout
 import kotlin.math.roundToInt
 
-/** The stage itself, with the pause menu and the end-of-stage summary laid over it. */
-class GameScreen(activity: MainActivity) : Screen(activity, R.layout.screen_game) {
+/**
+ * The stage itself: the 3D view, the instruments over it, and the pause menu and the
+ * end-of-stage summary over those.
+ */
+class GameScreen(activity: MainActivity, private val world: WorldLayer? = null) : Screen(activity, R.layout.screen_game) {
 
     val game: GameView = view.findViewById(R.id.game_view)
+    private val worldHolder: FrameLayout = view.findViewById(R.id.world_holder)
     private val pausePanel: View = view.findViewById(R.id.pause_panel)
+    private val pauseTitle: TextView = view.findViewById(R.id.pause_title)
+    private val pauseResume: View = view.findViewById(R.id.pause_resume)
+    private val pauseRestart: View = view.findViewById(R.id.pause_restart)
     private val summaryPanel: View = view.findViewById(R.id.summary_panel)
     private val rows: LinearLayout = view.findViewById(R.id.summary_rows)
-    private val shared = activity.session?.mode == Session.Mode.SPLIT
+    private val online = activity.session?.online == true
 
     private var watched: RunView? = null
     private var summarised: RunView? = null
     private var endedFor = 0f
 
     init {
-        game.session = activity.session
-        game.feedback = activity.feedback
+        val session = activity.session
+        game.session = session
         game.onPauseRequested = { activity.session?.setPaused(true) }
-        val leaveLabel = if (shared) R.string.back_to_menu else R.string.back_to_lobby
+        game.onCameraRequested = { toggleCamera() }
+        game.onGameEvent = ::onEvent
+        game.onArranged = ::placeWorld
+        if (world != null && session?.drives == true) {
+            world.bonnetCamera = activity.prefs.bonnetCamera
+            worldHolder.addView(world.view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        }
+        val leaveLabel = if (online) R.string.back_to_lobby else R.string.back_to_menu
         view.findViewById<TextView>(R.id.pause_leave).setText(leaveLabel)
         view.findViewById<TextView>(R.id.summary_leave).setText(leaveLabel)
-        view.findViewById<View>(R.id.pause_resume).setOnClickListener { activity.session?.setPaused(false) }
-        view.findViewById<View>(R.id.pause_restart).setOnClickListener { activity.session?.retry() }
-        view.findViewById<View>(R.id.pause_leave).setOnClickListener { leave() }
-        view.findViewById<View>(R.id.summary_retry).setOnClickListener { activity.session?.retry() }
-        view.findViewById<View>(R.id.summary_next).setOnClickListener { activity.session?.nextStage() }
-        view.findViewById<View>(R.id.summary_leave).setOnClickListener { leave() }
+        pauseResume.setOnClickListener { tap(); activity.session?.setPaused(false) }
+        pauseRestart.setOnClickListener { tap(); activity.session?.retry() }
+        view.findViewById<View>(R.id.pause_leave).setOnClickListener { tap(); leave() }
+        view.findViewById<View>(R.id.summary_retry).setOnClickListener { tap(); activity.session?.retry() }
+        view.findViewById<View>(R.id.summary_next).setOnClickListener { tap(); activity.session?.nextStage() }
+        view.findViewById<View>(R.id.summary_leave).setOnClickListener { tap(); leave() }
         game.requestFocus()
+    }
+
+    private fun tap() {
+        activity.sound?.tap()
+    }
+
+    /** Puts the 3D view exactly where the instruments leave a hole for it. */
+    private fun placeWorld() {
+        val area = game.driverArea
+        val params = worldHolder.layoutParams as FrameLayout.LayoutParams
+        val w = area.width().toInt()
+        val left = area.left.toInt()
+        if (params.width != w || params.leftMargin != left) {
+            params.width = w
+            params.leftMargin = left
+            worldHolder.layoutParams = params
+        }
+        worldHolder.showIf(w > 0)
+    }
+
+    private fun toggleCamera() {
+        val layer = world ?: return
+        layer.bonnetCamera = !layer.bonnetCamera
+        activity.prefs.bonnetCamera = layer.bonnetCamera
+        tap()
+    }
+
+    /** Sound, speech and the buzz for one thing that happened in the car. */
+    private fun onEvent(event: GameEvent) {
+        val session = activity.session ?: return
+        val run = session.run ?: return
+        world?.onEvent(event)
+        activity.feedback?.onEvent(event, session.drives)
+        activity.sound?.onEvent(event, run)
+        val who = session.personality ?: return
+        when (event.type) {
+            EventType.PACE -> {
+                val urgent = event.value < URGENT_METRES
+                val line = who.say(PaceNotes.call(run.track, event.arg, event.value, run.speed, run.surface.grip), urgent)
+                game.hud.showPace(line, urgent)
+                if (activity.prefs.voice) activity.sound?.say(line, who.pitch, who.rate, urgent)
+            }
+            EventType.CABIN -> {
+                val line = who.remark(event.arg) ?: return
+                game.hud.showPace(line, event.arg == Cabin.DOOR_OPEN)
+                if (activity.prefs.voice) activity.sound?.say(line, who.pitch, who.rate, false)
+            }
+            else -> Unit
+        }
     }
 
     override fun frame(dt: Float) {
         val session = activity.session ?: return
         game.advance(dt)
-        val lost = session.lost
-        if (lost != null) {
-            activity.showMenu(activity.lostMessage(lost))
+        if (session.lost != null) {
+            activity.showOnline(activity.lostMessage(session, activity.relay))
             return
         }
         if (session.screen == Session.Screen.LOBBY) {
             activity.showLobby()
             return
         }
-        val run = session.run ?: return
+        val run = session.run
+        activity.sound?.frame(run, session.drives, game.hud.pad.input.throttle)
+        if (run == null) return
+        if (world != null && session.drives) world.show(run, dt)
         if (run !== watched) {
             // A fresh run: a retry, the next stage, or the first time through.
             watched = run
@@ -69,7 +140,14 @@ class GameScreen(activity: MainActivity) : Screen(activity, R.layout.screen_game
             endedFor += dt
             if (endedFor >= SUMMARY_DELAY && summarised !== run) summarise(run, result)
         }
+        // With the other phone away the stage is held for it; there is nothing to resume by hand.
+        val away = session.online && !(session.peerConnected && session.peerPresent)
         pausePanel.showIf(run.paused && result == null)
+        pauseTitle.setText(if (away) R.string.pause_peer_away else R.string.pause_title)
+        pauseResume.showIf(!away)
+        pauseRestart.showIf(!away && session.inCharge)
+        view.findViewById<View>(R.id.summary_retry).showIf(session.inCharge)
+        if (!session.inCharge) view.findViewById<View>(R.id.summary_next).showIf(false)
     }
 
     override fun onBack(): Boolean {
@@ -95,8 +173,27 @@ class GameScreen(activity: MainActivity) : Screen(activity, R.layout.screen_game
         summaryPanel.setPadding(pad + left, pad + top, pad + right, pad + bottom)
     }
 
+    override fun onHostPause() {
+        pauseForBackground()
+        world?.pause()
+    }
+
+    override fun onHostResume() {
+        world?.resume()
+    }
+
+    override fun onLeave() {
+        world?.pause()
+        worldHolder.removeAllViews()
+    }
+
     private fun leave() {
-        if (shared) activity.showMenu() else activity.session?.backToLobby()
+        val session = activity.session
+        when {
+            session == null || !online -> activity.leaveStage()
+            session.inCharge -> session.backToLobby()
+            else -> activity.showMenu()
+        }
     }
 
     // --- stage summary ------------------------------------------------------------------------
@@ -166,7 +263,7 @@ class GameScreen(activity: MainActivity) : Screen(activity, R.layout.screen_game
             ),
         )
 
-        view.findViewById<View>(R.id.summary_next).showIf(finished)
+        view.findViewById<View>(R.id.summary_next).showIf(finished && activity.session?.inCharge == true)
         summaryPanel.showIf(true)
         view.findViewById<View>(R.id.summary_retry).requestFocus()
     }
@@ -183,5 +280,7 @@ class GameScreen(activity: MainActivity) : Screen(activity, R.layout.screen_game
     private companion object {
         /** Long enough to see the car cross the line, or stop, before the summary covers it. */
         const val SUMMARY_DELAY = 1.3f
+        /** A note this close is read as an order, not as information. */
+        const val URGENT_METRES = 45f
     }
 }

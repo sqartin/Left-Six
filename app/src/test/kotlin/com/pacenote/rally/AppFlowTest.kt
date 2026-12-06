@@ -3,20 +3,30 @@ package com.pacenote.rally
 import android.os.Looper
 import android.view.KeyEvent
 import android.view.View
-import android.widget.LinearLayout
+import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.TextView
-import com.pacenote.core.game.DriverInput
+import com.pacenote.core.game.Callout
 import com.pacenote.core.game.Outcome
 import com.pacenote.core.game.Phase
-import com.pacenote.core.game.Role
-import com.pacenote.core.net.LocalLink
+import com.pacenote.core.game.StageRun
+import com.pacenote.core.game.TimeOfDay
+import com.pacenote.core.game.Weather
+import com.pacenote.core.nav.Personality
 import com.pacenote.core.session.Session
+import com.pacenote.core.sim.EventType
 import com.pacenote.rally.ui.GameScreen
-import com.pacenote.rally.ui.JoinScreen
+import com.pacenote.rally.ui.GarageScreen
 import com.pacenote.rally.ui.LobbyScreen
 import com.pacenote.rally.ui.MenuScreen
+import com.pacenote.rally.ui.OnlineScreen
+import com.pacenote.rally.ui.SettingsScreen
+import com.pacenote.rally.ui.SoloScreen
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -29,10 +39,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowChoreographer
 import kotlin.math.abs
-import kotlin.math.max
-import kotlin.math.sqrt
 
-/** Walks the app the way two players would, on a 2400 x 1080 phone held sideways. */
+/** Walks the app the way players would, on a 2400 x 1080 phone held sideways. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w800dp-h360dp-land-xxhdpi")
@@ -40,243 +48,413 @@ class AppFlowTest {
 
     private lateinit var activity: MainActivity
     private val frame = 1f / 60f
+    private var server: RelayServer? = null
+    private val opened = ArrayList<MainActivity>()
 
     @Before
     fun open() {
         // The app's frame loop re-arms itself forever; the tests step it by hand instead.
         ShadowChoreographer.setPaused(true)
-        activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
-    }
-    private val idle = DriverInput()
-
-    private fun frames(seconds: Float) = repeat((seconds / frame).toInt()) { activity.step(frame) }
-
-    private fun click(id: Int) {
-        assertTrue("nothing to click", activity.findViewById<View>(id).performClick())
-        // With the frame loop held, nothing lays out a newly shown screen unless asked.
-        Screens.size(activity.root, 2400, 1080)
+        // No GL surface and no audio device here: the flat screens are what these tests cover.
+        MainActivity.worldFactory = null
+        MainActivity.soundFactory = null
+        activity = launch()
     }
 
-    private fun text(id: Int): String = activity.findViewById<TextView>(id).text.toString()
+    @After
+    fun close() {
+        opened.forEach { it.showMenu() }
+        server?.stop()
+    }
 
-    private fun shown(id: Int): Boolean = activity.findViewById<View>(id).visibility == View.VISIBLE
+    private fun launch(): MainActivity =
+        Robolectric.buildActivity(MainActivity::class.java).setup().get().also { opened += it; settle(it) }
 
-    private fun snap(name: String) {
+    private fun settle(a: MainActivity = activity) {
         shadowOf(Looper.getMainLooper()).idle()
-        Screens.size(activity.root, 2400, 1080)
-        Screens.save(activity.root, name)
+        // With the frame loop held, nothing lays out a newly shown screen unless asked.
+        Screens.size(a.root, 2400, 1080)
     }
 
-    private fun stageRow(index: Int): View = activity.findViewById<LinearLayout>(R.id.stage_list).getChildAt(index)
+    private fun frames(seconds: Float, a: MainActivity = activity) = repeat((seconds / frame).toInt()) { a.step(frame) }
+
+    private fun all(view: View, into: ArrayList<View> = ArrayList()): List<View> {
+        if (view.visibility != View.VISIBLE) return into
+        into += view
+        if (view is ViewGroup) for (i in 0 until view.childCount) all(view.getChildAt(i), into)
+        return into
+    }
+
+    private fun find(label: String, a: MainActivity = activity): TextView? =
+        all(a.root).filterIsInstance<TextView>().firstOrNull { it.text.toString() == label && it !is EditText }
+
+    private fun says(label: String, a: MainActivity = activity) = all(a.root).filterIsInstance<TextView>().any { it.text.toString().contains(label) }
+
+    private fun tap(label: String, a: MainActivity = activity) {
+        val view = find(label, a) ?: throw AssertionError("nothing on screen says \"$label\"")
+        assertTrue("\"$label\" is not a button", view.hasOnClickListeners() && view.isEnabled)
+        view.performClick()
+        settle(a)
+    }
+
+    /** Presses the arrow on the setup row called [row]. */
+    private fun arrow(row: String, forward: Boolean = true, a: MainActivity = activity) {
+        val name = find(row, a) ?: throw AssertionError("no row called $row")
+        val line = name.parent as ViewGroup
+        val button = line.getChildAt(if (forward) 3 else 2)
+        assertEquals("the arrows of $row are hidden", View.VISIBLE, button.visibility)
+        button.performClick()
+        a.step(frame)
+        settle(a)
+    }
+
+    private fun field(hint: Int, a: MainActivity = activity): EditText =
+        all(a.root).filterIsInstance<EditText>().first { it.hint.toString() == a.getString(hint) }
+
+    private fun snap(name: String, a: MainActivity = activity) {
+        settle(a)
+        Screens.save(a.root, name)
+    }
+
+    private fun game(a: MainActivity = activity) = (a.screen as GameScreen).game
+
+    private fun key(code: Int, down: Boolean, a: MainActivity = activity) {
+        val event = KeyEvent(if (down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP, code)
+        if (down) game(a).onKeyDown(code, event) else game(a).onKeyUp(code, event)
+    }
+
+    // --- the menu ---------------------------------------------------------------------------------
 
     @Test
-    fun `opens on the menu with the three stages`() {
-        assertTrue(activity.screen is MenuScreen)
-        assertEquals(3, activity.findViewById<LinearLayout>(R.id.stage_list).childCount)
-        assertEquals("Ridge Road", stageRow(0).findViewById<TextView>(R.id.stage_name).text)
-        assertTrue(stageRow(0).isSelected)
+    fun `every menu button leads somewhere and back brings the menu again`() {
         snap("menu")
+        val places = listOf(
+            R.string.menu_online to OnlineScreen::class.java,
+            R.string.menu_solo to SoloScreen::class.java,
+            R.string.menu_garage to GarageScreen::class.java,
+            R.string.menu_settings to SettingsScreen::class.java,
+        )
+        for ((label, screen) in places) {
+            tap(activity.getString(label))
+            assertTrue("${activity.getString(label)} opened ${activity.screen}", screen.isInstance(activity.screen))
+            tap(activity.getString(R.string.lobby_back))
+            assertTrue(activity.screen is MenuScreen)
+        }
     }
 
+    // --- solo -------------------------------------------------------------------------------------
+
     @Test
-    fun `play on this device starts the chosen stage in split screen`() {
-        stageRow(1).performClick()
-        click(R.id.menu_split)
+    fun `play goes straight into a stage with a computer navigator who reads the road`() {
+        tap(activity.getString(R.string.menu_play))
 
         val session = activity.session!!
+        assertEquals(Session.Mode.SOLO, session.mode)
         assertTrue(activity.screen is GameScreen)
-        assertEquals(Session.Mode.SPLIT, session.mode)
-        assertEquals("Switchback Pass", session.run!!.stage.name)
-    }
-
-    @Test
-    fun `running out of time shows the summary, and the crew can run it again`() {
-        click(R.id.menu_split)
-        val first = activity.session!!.run!!
-
-        frames(3f + first.stage.startTime + 2f)
-
-        assertEquals(Outcome.TIME_UP, first.result!!.outcome)
-        assertTrue(shown(R.id.summary_panel))
-        assertEquals("Out of time", text(R.id.summary_title))
-        assertFalse("no next stage after a failure", shown(R.id.summary_next))
-        snap("summary-out-of-time")
-
-        click(R.id.summary_retry)
-        frames(0.1f)
-
-        val second = activity.session!!.run!!
-        assertTrue(second !== first)
-        assertEquals(Phase.COUNTDOWN, second.phase)
-        assertFalse(shown(R.id.summary_panel))
-    }
-
-    @Test
-    fun `a stage can be driven to the finish with the keyboard, and the time is kept as the best`() {
-        click(R.id.menu_split)
-        val game = (activity.screen as GameScreen).game
-        val run = activity.session!!.run!!
-        val held = HashSet<Int>()
-        fun hold(key: Int, down: Boolean) {
-            if (down == key in held) return
-            if (down) held += key else held -= key
-            val action = if (down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP
-            game.dispatchKeyEvent(KeyEvent(action, key))
-        }
-
-        var guard = 200 * 60
-        while (run.result == null && guard-- > 0) {
-            // A plain "stay in the middle, slow down for bends" driver.
-            val v = run.speed
-            val here = run.track.curvatureAt(run.carS + 6f)
-            var tightest = 0f
-            var ahead = 0f
-            while (ahead <= 70f) {
-                tightest = max(tightest, abs(run.track.curvatureAt(run.carS + ahead)))
-                ahead += 5f
-            }
-            val wanted = here * v * v * 0.075f - run.carLat * 0.45f
-            hold(KeyEvent.KEYCODE_D, wanted > 0.12f)
-            hold(KeyEvent.KEYCODE_A, wanted < -0.12f)
-            val safe = if (tightest < 0.002f) 99f else sqrt(8.5f / tightest)
-            hold(KeyEvent.KEYCODE_S, v > safe + 2f)
-            hold(KeyEvent.KEYCODE_W, v < safe)
+        key(KeyEvent.KEYCODE_W, true)
+        var read = 0
+        repeat(60 * 14) {
             activity.step(frame)
+            read += session.events.count { it.type == EventType.PACE }
         }
-        held.toList().forEach { hold(it, false) }
-
-        val result = run.result!!
-        assertEquals("damage ${result.damage}, covered ${result.progress}", Outcome.FINISHED, result.outcome)
-        frames(2f)
-        assertTrue(shown(R.id.summary_panel))
-        assertEquals("Stage complete", text(R.id.summary_title))
-        assertEquals("New best time", text(R.id.summary_best))
-        assertEquals(result.totalTime, activity.bestTimes.of(0))
-        assertTrue(shown(R.id.summary_next))
-        snap("summary-finished")
-
-        click(R.id.summary_next)
-        frames(0.1f)
-        assertEquals("Switchback Pass", activity.session!!.run!!.stage.name)
+        val run = session.run!!
+        assertEquals(Phase.RUNNING, run.phase)
+        assertTrue("the car should be moving, it does ${run.speed} m/s", run.speed > 8f)
+        assertTrue("the navigator read nothing in ten seconds of driving", read > 0)
+        snap("solo-driving")
     }
 
     @Test
-    fun `back pauses the stage and back again resumes it`() {
-        click(R.id.menu_split)
-        frames(4f)
+    fun `the solo screen sets the stage, the light, the weather, the car and the navigator`() {
+        tap(activity.getString(R.string.menu_solo))
+        snap("solo")
+        val before = activity.session!!.setup
 
-        @Suppress("DEPRECATION")
-        activity.onBackPressed()
+        arrow(activity.getString(R.string.setup_stage))
+        arrow(activity.getString(R.string.setup_time))
+        arrow(activity.getString(R.string.setup_weather))
+        arrow(activity.getString(R.string.setup_car))
+        arrow(activity.getString(R.string.setup_navigator))
+
+        val after = activity.session!!.setup
+        assertEquals(1, after.stage)
+        assertNotEquals(before.time, after.time)
+        assertNotEquals(before.weather, after.weather)
+        assertEquals(1, after.car)
+        assertEquals(Personality.DEDE, activity.prefs.personality)
+        assertEquals(Personality.DEDE, activity.session!!.personality)
+
+        tap(activity.getString(R.string.lobby_start))
+        activity.step(frame)
+        assertTrue(activity.screen is GameScreen)
+        assertEquals(1, activity.session!!.run!!.stage.index)
+        assertEquals(1, activity.prefs.stage)
+    }
+
+    @Test
+    fun `pause stops the clock, restart starts over and leaving returns to the solo screen`() {
+        tap(activity.getString(R.string.menu_play))
+        key(KeyEvent.KEYCODE_W, true)
+        frames(6f)
+        val pausePanel = activity.findViewById<View>(R.id.pause_panel)
+        assertEquals(View.GONE, pausePanel.visibility)
+
+        key(KeyEvent.KEYCODE_P, true)
         frames(0.1f)
-        assertTrue(activity.session!!.run!!.paused)
-        assertTrue(shown(R.id.pause_panel))
+        assertEquals(View.VISIBLE, pausePanel.visibility)
+        val held = activity.session!!.run!!.elapsed
+        frames(1f)
+        assertEquals(held, activity.session!!.run!!.elapsed, 0f)
         snap("paused")
 
-        @Suppress("DEPRECATION")
-        activity.onBackPressed()
+        activity.findViewById<View>(R.id.pause_resume).performClick()
+        frames(0.5f)
+        assertEquals(View.GONE, pausePanel.visibility)
+        assertTrue(activity.session!!.run!!.elapsed > held)
+
+        key(KeyEvent.KEYCODE_P, true)
         frames(0.1f)
-        assertFalse(activity.session!!.run!!.paused)
-        assertFalse(shown(R.id.pause_panel))
-    }
-
-    @Test
-    fun `leaving a shared-screen stage from the pause menu goes back to the menu`() {
-        click(R.id.menu_split)
-        frames(4f)
-        activity.session!!.setPaused(true)
+        activity.findViewById<View>(R.id.pause_restart).performClick()
         frames(0.1f)
+        assertEquals(Phase.COUNTDOWN, activity.session!!.run!!.phase)
 
-        click(R.id.pause_leave)
-
-        assertTrue(activity.screen is MenuScreen)
-        assertNull(activity.session)
+        key(KeyEvent.KEYCODE_P, true)
+        frames(0.1f)
+        activity.findViewById<View>(R.id.pause_leave).performClick()
+        settle()
+        assertTrue(activity.screen is SoloScreen)
     }
 
     @Test
-    fun `the app going to the background pauses the stage`() {
-        click(R.id.menu_split)
-        frames(4f)
+    fun `finishing a stage shows the time and keeps it as the best`() {
+        tap(activity.getString(R.string.menu_play))
+        val run = activity.session!!.run as StageRun
+        run.startNow()
+        run.placeAt(run.track.length - 60f, 0f, 30f)
+        key(KeyEvent.KEYCODE_W, true)
+        frames(6f)
 
-        (activity.screen as GameScreen).pauseForBackground()
+        assertEquals(Outcome.FINISHED, run.result?.outcome)
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.summary_panel).visibility)
+        assertNotNull(activity.bestTimes.of(run.stage.index))
+        snap("summary")
 
-        assertTrue(activity.session!!.run!!.paused)
+        activity.findViewById<View>(R.id.summary_next).performClick()
+        frames(0.1f)
+        assertEquals(1, activity.session!!.run!!.stage.index)
+        assertEquals(Phase.COUNTDOWN, activity.session!!.run!!.phase)
+    }
+
+    // --- garage and settings ------------------------------------------------------------------------
+
+    @Test
+    fun `the garage changes the car and the paint that the next stage uses`() {
+        tap(activity.getString(R.string.menu_garage))
+        snap("garage")
+        arrow(activity.getString(R.string.setup_car))
+        all(activity.root).first { it.contentDescription == activity.getString(R.string.garage_paint_n, 3) }.performClick()
+        assertEquals(1, activity.prefs.car)
+        assertEquals(2, activity.prefs.paint)
+
+        tap(activity.getString(R.string.lobby_back))
+        tap(activity.getString(R.string.menu_play))
+        assertEquals(1, activity.session!!.setup.car)
     }
 
     @Test
-    fun `a joining phone sees the host's choices and follows it into the stage`() {
-        val (hostEnd, clientEnd) = LocalLink.pair()
-        val host = Session.host(hostEnd) { 7L }
-        activity.joined(clientEnd)
-        fun both(seconds: Float) = repeat((seconds / frame).toInt()) {
-            host.update(frame, idle)
-            activity.step(frame)
-        }
-        both(0.1f)
-        host.selectStage(2)
-        host.swapRoles()
-        both(0.1f)
+    fun `every setting changes what it says it changes`() {
+        tap(activity.getString(R.string.menu_settings))
+        snap("settings")
+        val p = activity.prefs
+        val was = listOf(p.engineLevel, p.effectsLevel, p.voice, p.haptics, p.reducedGraphics, p.bonnetCamera)
 
-        assertTrue(activity.screen is LobbyScreen)
-        assertEquals("You drive", text(R.id.lobby_role))
-        assertTrue(stageRow(2).isSelected)
-        assertFalse("only the host starts", shown(R.id.lobby_start))
-        snap("lobby-joined")
-
-        host.start()
-        both(0.1f)
-
-        assertTrue(activity.screen is GameScreen)
-        assertEquals(Role.DRIVER, activity.session!!.role)
-        assertEquals("Drowned Wood", activity.session!!.run!!.stage.name)
-
-        host.backToLobby()
-        both(0.1f)
-        assertTrue(activity.screen is LobbyScreen)
-    }
-
-    @Test
-    fun `if the other phone leaves, the menu says so`() {
-        val (hostEnd, clientEnd) = LocalLink.pair()
-        val host = Session.host(hostEnd) { 7L }
-        activity.joined(clientEnd)
-        repeat(6) {
-            host.update(frame, idle)
-            activity.step(frame)
+        for (row in listOf(R.string.set_engine, R.string.set_effects, R.string.set_voice, R.string.set_haptics, R.string.set_graphics, R.string.set_camera)) {
+            arrow(activity.getString(row))
         }
 
-        host.close()
-        frames(0.1f)
-
-        assertTrue(activity.screen is MenuScreen)
-        assertEquals("The other player left.", text(R.id.menu_message))
-        assertTrue(shown(R.id.menu_message))
+        val now = listOf(p.engineLevel, p.effectsLevel, p.voice, p.haptics, p.reducedGraphics, p.bonnetCamera)
+        for (i in was.indices) assertNotEquals("setting $i did not change", was[i], now[i])
+        assertFalse(activity.feedback!!.enabled)
     }
 
     @Test
-    fun `hosting waits for a phone and cannot start alone`() {
-        click(R.id.menu_host)
-        frames(0.1f)
+    fun `both seats on one device puts the driver and the navigator side by side`() {
+        tap(activity.getString(R.string.menu_settings))
+        tap(activity.getString(R.string.dev_both))
 
+        val session = activity.session!!
+        assertEquals(Session.Mode.BOTH, session.mode)
+        assertTrue(session.drives && session.navigates)
+        key(KeyEvent.KEYCODE_W, true)
+        frames(7f)
+        key(KeyEvent.KEYCODE_K, true)
+        frames(0.2f)
+        assertEquals(Callout.CAUTION, session.run!!.callout)
+        snap("both-seats")
+    }
+
+    // --- online -------------------------------------------------------------------------------------
+
+    @Test
+    fun `online asks for a server address before making a room`() {
+        tap(activity.getString(R.string.menu_online))
+        snap("online")
+        tap(activity.getString(R.string.online_create))
+        assertTrue(activity.screen is OnlineScreen)
+        assertTrue(says(activity.getString(R.string.online_need_server)))
+    }
+
+    @Test
+    fun `a wrong room code comes back to the online screen saying so`() {
+        val relay = RelayServer.start().also { server = it }
+        tap(activity.getString(R.string.menu_online))
+        field(R.string.field_server).setText(relay.address)
+        field(R.string.field_code).setText("ZZZZZ")
+        tap(activity.getString(R.string.online_join))
         assertTrue(activity.screen is LobbyScreen)
-        assertTrue(activity.isHosting)
-        assertEquals("Hosting on Wi-Fi", text(R.id.lobby_title))
-        assertFalse(activity.findViewById<View>(R.id.lobby_start).isEnabled)
-        snap("lobby-host")
 
-        click(R.id.lobby_leave)
-        assertTrue(activity.screen is MenuScreen)
-        assertFalse(activity.isHosting)
+        await("the refusal") { activity.screen is OnlineScreen }
+        assertTrue(says(activity.getString(R.string.lost_no_room)))
+    }
+
+    /** Steps both phones until [done], as two real frame loops would. */
+    private fun await(what: String, other: MainActivity? = null, seconds: Float = 10f, done: () -> Boolean) {
+        val deadline = System.nanoTime() + (seconds * 1e9f).toLong()
+        while (!done()) {
+            if (System.nanoTime() > deadline) throw AssertionError("timed out waiting for $what")
+            activity.step(frame)
+            other?.step(frame)
+            Thread.sleep(4)
+        }
     }
 
     @Test
-    fun `join asks for an address when none was typed`() {
-        click(R.id.menu_join)
-        assertTrue(activity.screen is JoinScreen)
+    fun `two phones meet in a room over the server, drive a stage together and both get the result`() {
+        val relay = RelayServer.start().also { server = it }
+        val driver = activity
+        val navigator = launch()
 
-        click(R.id.join_connect)
+        // Phone A makes a room.
+        tap(driver.getString(R.string.menu_online), driver)
+        field(R.string.field_name, driver).setText("Ada")
+        field(R.string.field_server, driver).setText(relay.address)
+        tap(driver.getString(R.string.online_create), driver)
+        assertTrue(driver.screen is LobbyScreen)
+        await("a room code") { driver.relay?.code != null }
+        val code = driver.relay!!.code!!
+        assertEquals(5, code.length)
+        driver.step(frame)
+        assertTrue("the code is not on screen", says(code, driver))
+        assertTrue(says(driver.getString(R.string.hint_share_code), driver))
+        assertFalse(find(driver.getString(R.string.lobby_start), driver)!!.isEnabled)
+        snap("lobby-host-waiting", driver)
 
-        assertTrue(shown(R.id.join_error))
-        assertEquals("Enter the address shown on the host's screen.", text(R.id.join_error))
-        snap("join")
+        // Phone B joins with the code.
+        tap(navigator.getString(R.string.menu_online), navigator)
+        field(R.string.field_name, navigator).setText("Bo")
+        field(R.string.field_server, navigator).setText(relay.address)
+        field(R.string.field_code, navigator).setText(code.lowercase())
+        tap(navigator.getString(R.string.online_join), navigator)
+        await("the two phones to see each other", navigator) {
+            driver.session!!.peerConnected && navigator.session!!.peerConnected && navigator.session!!.peerName == "Ada"
+        }
+        assertEquals("Bo", driver.session!!.peerName)
+        assertTrue(driver.session!!.drives && !driver.session!!.navigates)
+        assertTrue(navigator.session!!.navigates && !navigator.session!!.drives)
+
+        // The host picks the stage; the guest sees the choice but cannot change it.
+        arrow(driver.getString(R.string.setup_stage), true, driver)
+        await("the stage choice to arrive", navigator) { navigator.session!!.stageIndex == 1 }
+        arrow(driver.getString(R.string.setup_stage), false, driver)
+        await("the stage choice to arrive", navigator) { navigator.session!!.stageIndex == 0 }
+        settle(navigator)
+        val guestRow = find(navigator.getString(R.string.setup_stage), navigator)!!.parent as ViewGroup
+        assertEquals(View.INVISIBLE, guestRow.getChildAt(3).visibility)
+
+        // Nobody starts until the guest is ready.
+        assertFalse(driver.session!!.canStart)
+        tap(navigator.getString(R.string.lobby_ready), navigator)
+        await("ready to arrive", navigator) { driver.session!!.canStart }
+        settle(driver)
+        snap("lobby-host-ready", driver)
+        snap("lobby-guest-ready", navigator)
+
+        tap(driver.getString(R.string.lobby_start), driver)
+        await("both phones to be in the stage", navigator) { driver.screen is GameScreen && navigator.screen is GameScreen }
+        settle(driver)
+        settle(navigator)
+
+        // A drives; B's car is A's car, a moment later.
+        val real = driver.session!!.run as StageRun
+        key(KeyEvent.KEYCODE_W, true, driver)
+        await("the car to be well under way", navigator, 30f) { real.phase == Phase.RUNNING && real.carS > 120f }
+        val seen = navigator.session!!.run!!
+        assertFalse("the navigator's phone must not simulate its own car", seen is StageRun)
+        assertTrue("B is ${real.carS - seen.carS} m behind A", abs(real.carS - seen.carS) < 12f)
+        assertEquals(real.stage.index, seen.stage.index)
+
+        // B calls a corner and works the cabin; A gets both.
+        key(KeyEvent.KEYCODE_K, true, navigator)
+        await("the call to reach the driver", navigator) { real.callout == Callout.CAUTION }
+        real.mess(mud = 0.9f, door = true)
+        await("the mess to show on the navigator's phone", navigator) { seen.doorOpen && seen.mud > 0.5f }
+        snap("online-navigator-phone", navigator)
+        key(KeyEvent.KEYCODE_1, true, navigator)
+        key(KeyEvent.KEYCODE_2, true, navigator)
+        await("wipers on and the door shut", navigator) { real.wipers && !real.doorOpen }
+        snap("online-driver-phone", driver)
+
+        // The finish: both phones get the same result.
+        real.placeAt(real.track.length - 50f, 0f, 30f)
+        await("the result on both phones", navigator, 30f) { real.result != null && seen.result != null }
+        assertEquals(Outcome.FINISHED, seen.result!!.outcome)
+        assertEquals(real.result!!.totalTime, seen.result!!.totalTime, 0.001f)
+        frames(2f, driver)
+        frames(2f, navigator)
+        assertEquals(View.VISIBLE, navigator.findViewById<View>(R.id.summary_panel).visibility)
+        snap("online-navigator-summary", navigator)
+
+        // Back to the room together.
+        driver.findViewById<View>(R.id.summary_leave).performClick()
+        await("both phones back in the room", navigator) { driver.screen is LobbyScreen && navigator.screen is LobbyScreen }
+
+        // B leaves; A is told.
+        tap(navigator.getString(R.string.lobby_leave), navigator)
+        assertNull(navigator.relay)
+        await("the host to be told") { driver.screen is OnlineScreen }
+        settle(driver)
+        assertTrue(says(driver.getString(R.string.lost_left), driver))
+    }
+
+    @Test
+    fun `the stage is held while the other phone is away`() {
+        val relay = RelayServer.start().also { server = it }
+        val driver = activity
+        val navigator = launch()
+        tap(driver.getString(R.string.menu_online), driver)
+        field(R.string.field_server, driver).setText(relay.address)
+        tap(driver.getString(R.string.online_create), driver)
+        await("a room code") { driver.relay?.code != null }
+        tap(navigator.getString(R.string.menu_online), navigator)
+        field(R.string.field_code, navigator).setText(driver.relay!!.code!!)
+        tap(navigator.getString(R.string.online_join), navigator)
+        await("the two phones to see each other", navigator) { driver.session!!.peerConnected && navigator.session!!.peerConnected }
+        tap(navigator.getString(R.string.lobby_ready), navigator)
+        await("ready", navigator) { driver.session!!.canStart }
+        settle(driver)
+        tap(driver.getString(R.string.lobby_start), driver)
+        await("the stage", navigator) { driver.screen is GameScreen && navigator.screen is GameScreen }
+        key(KeyEvent.KEYCODE_W, true, driver)
+        await("the car to move", navigator, 30f) { driver.session!!.run!!.speed > 5f }
+
+        // The room server goes away under both phones.
+        relay.stop()
+        await("the stage to be held", navigator, 30f) { driver.session!!.run!!.paused }
+        frames(0.2f, driver)
+        settle(driver)
+        assertEquals(View.VISIBLE, driver.findViewById<View>(R.id.pause_panel).visibility)
+        assertTrue(says(driver.getString(R.string.pause_peer_away), driver))
+        assertEquals(View.GONE, driver.findViewById<View>(R.id.pause_resume).visibility)
+        snap("online-driver-waiting", driver)
     }
 }

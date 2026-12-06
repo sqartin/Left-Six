@@ -16,4 +16,7 @@ dependencyResolutionManagement {
 
 rootProject.name = "PacenoteRally"
 include(":core")
+include(":online")
+include(":audio")
+include(":render")
 include(":app")

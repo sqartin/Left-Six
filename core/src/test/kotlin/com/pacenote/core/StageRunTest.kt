@@ -108,7 +108,7 @@ class StageRunTest {
 
         val result = run.result!!
         assertEquals(Outcome.FINISHED, result.outcome)
-        assertEquals(run.elapsed, result.totalTime, 0.001f)
+        assertEquals(run.elapsed, result.totalTime, 0.006f)
         assertTrue("about 600 m flat out should take 16 to 20 s, took ${result.totalTime}", result.totalTime in 16f..20f)
         assertEquals(Medal.GOLD, result.medal)
         assertEquals(1f, result.progress, 0.001f)
@@ -177,7 +177,7 @@ class StageRunTest {
         assertEquals(30f - run.elapsed - 5f, run.timeLeft, 0.02f)
 
         run.runUntil { phase == Phase.ENDED }
-        assertEquals(run.elapsed + 5f, run.result!!.totalTime, 0.001f)
+        assertEquals(run.elapsed + 5f, run.result!!.totalTime, 0.006f)
         assertEquals(5f, run.result!!.penalty, 0f)
     }
 
@@ -292,6 +292,18 @@ class StageRunTest {
         assertEquals(Medal.SILVER, stage.medalFor(20.1f))
         assertEquals(Medal.BRONZE, stage.medalFor(29.9f))
         assertEquals(Medal.NONE, stage.medalFor(30.1f))
+    }
+
+    @Test
+    fun `official figures are rounded to the hundredth`() {
+        val run = StageRun(stage { rock(ahead = 150f, lat = 0f, mirror = false); straight(600f) }, seed = 1)
+        run.start()
+        run.runUntil { phase == Phase.ENDED }
+        val result = run.result!!
+
+        for (value in listOf(result.totalTime, result.damage) + result.splits) {
+            assertEquals(value, Math.round(value * 100f) / 100f, 0f)
+        }
     }
 
     @Test

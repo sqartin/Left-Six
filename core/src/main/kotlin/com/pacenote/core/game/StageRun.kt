@@ -8,6 +8,7 @@ import com.pacenote.core.track.Track
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * One attempt at a stage, on the device that owns it. Wraps the car simulation with the rules:
@@ -175,19 +176,22 @@ class StageRun(override val stage: Stage, val seed: Long) : RunView {
         callout = null
         calloutLeft = 0f
         flareLeft = 0f
-        val total = elapsed + penalty
+        // Official figures are to the hundredth, the same on both devices.
+        val total = hundredths(elapsed + penalty)
         result = RunResult(
             outcome = outcome,
             totalTime = total,
-            penalty = penalty,
+            penalty = hundredths(penalty),
             impacts = impacts,
-            damage = damage,
+            damage = hundredths(damage),
             medal = if (outcome == Outcome.FINISHED) stage.medalFor(total) else Medal.NONE,
-            splits = splits.take(checkpointsPassed),
-            progress = if (outcome == Outcome.FINISHED) 1f else progress,
+            splits = splits.take(checkpointsPassed).map { hundredths(it) },
+            progress = if (outcome == Outcome.FINISHED) 1f else hundredths(progress),
         )
         events += GameEvent(EventType.STAGE_END, arg = outcome.ordinal)
     }
+
+    private fun hundredths(value: Float): Float = (value * 100f).roundToInt() / 100f
 
     companion object {
         /** The simulation always advances in steps of this size, whatever the frame rate. */

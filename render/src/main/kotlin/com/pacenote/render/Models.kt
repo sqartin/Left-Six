@@ -3,6 +3,7 @@ package com.pacenote.render
 import com.pacenote.core.track.AnimalKind
 import com.pacenote.core.track.Hazard
 import com.pacenote.core.track.HazardType
+import com.pacenote.core.track.Track
 
 /**
  * Meshes of the things that move or change during a run, modelled around their own origin and
@@ -13,6 +14,16 @@ import com.pacenote.core.track.HazardType
  * |x| <= halfLength and |y| <= halfWidth.
  */
 object HazardModels {
+
+    /**
+     * Fills [m] with the matrix that takes hazard space to the world for a hazard standing
+     * where the track puts it.
+     */
+    fun placement(track: Track, h: Hazard, m: FloatArray) {
+        Mat4.identity(m)
+        Mat4.translate(m, track.worldX(h.s, h.lat), track.worldY(h.s, h.lat), track.elevationAt(h.s))
+        Mat4.rotateZ(m, track.headingAt(h.s))
+    }
 
     fun build(h: Hazard): MeshBuilder {
         val b = MeshBuilder(256)

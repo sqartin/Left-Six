@@ -60,12 +60,12 @@ internal class Atmosphere {
             }
             TimeOfDay.DUSK -> {
                 set(0, 0.17f, 0.21f, 0.43f); set(1, 0.92f, 0.60f, 0.42f); set(2, 0.75f, 0.34f, 0.08f)
-                set(4, 0.82f, 0.48f, 0.26f); set(5, 0.36f, 0.36f, 0.50f); set(6, 0.25f, 0.21f, 0.21f)
+                set(4, 0.74f, 0.47f, 0.30f); set(5, 0.38f, 0.39f, 0.52f); set(6, 0.25f, 0.22f, 0.23f)
                 elevation = 0.14f
             }
             TimeOfDay.NIGHT -> {
                 set(0, 0.008f, 0.012f, 0.035f); set(1, 0.035f, 0.05f, 0.09f); set(2, 0.02f, 0.03f, 0.05f)
-                set(4, 0.07f, 0.09f, 0.15f); set(5, 0.05f, 0.065f, 0.10f); set(6, 0.028f, 0.032f, 0.042f)
+                set(4, 0.09f, 0.11f, 0.18f); set(5, 0.07f, 0.085f, 0.13f); set(6, 0.035f, 0.04f, 0.055f)
                 elevation = 0.6f
             }
         }

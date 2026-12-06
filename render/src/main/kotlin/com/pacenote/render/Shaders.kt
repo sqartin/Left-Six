@@ -28,12 +28,16 @@ vec3 skyColor(vec3 d) {
         vec2 n = d.xy * inversesqrt(max(dot(d.xy, d.xy), 1e-6));
         float a = sin(n.x * 7.0 + n.y * 2.0 + 1.0);
         float b = sin(n.y * 13.0 - n.x * 5.0 + 2.0);
-        float e = sin(n.x * 31.0 + n.y * 17.0);
         float smoothRidge = 0.5 + 0.3 * a + 0.2 * b;
-        float sharpRidge = 1.0 - (0.55 * abs(a) + 0.3 * abs(b) + 0.15 * abs(e));
+        // Folded sines have cusps: peaks rather than hills.
+        float p1 = 1.0 - abs(sin(n.x * 9.0 + n.y * 4.0 + 0.5));
+        float p2 = 1.0 - abs(sin(n.y * 23.0 - n.x * 11.0 + 1.7));
+        float p3 = 1.0 - abs(sin(n.x * 47.0 + n.y * 31.0));
+        float sharpRidge = (0.5 * p1 + 0.32 * p2 + 0.18 * p3) * (0.6 + 0.4 * smoothRidge);
         float r = u_ridge.x + u_ridge.y * mix(smoothRidge, sharpRidge, u_ridge.z);
         float land = 1.0 - smoothstep(r - 0.004, r + 0.002, d.z);
-        vec3 lc = mix(u_backdrop.rgb, vec3(0.9, 0.92, 0.96) * (u_horizon * 0.6 + 0.4), u_ridge.w * smoothstep(r * 0.62, r * 0.8, d.z));
+        float snowLine = u_ridge.x + u_ridge.y * (0.4 + 0.08 * p3);
+        vec3 lc = mix(u_backdrop.rgb, vec3(0.9, 0.92, 0.96) * (u_horizon * 0.55 + 0.45), u_ridge.w * smoothstep(snowLine, snowLine + 0.012, d.z));
         // Haze thickens towards the horizon line.
         lc = mix(lc, c, 0.25 * (1.0 - smoothstep(0.0, r, d.z)));
         c = mix(c, lc, land * u_backdrop.a);
@@ -110,7 +114,7 @@ void main() {
     vec3 albedo = v_color.rgb;
     float range = length(v_rel);
     vec3 view = v_rel / max(range, 1e-4);
-    float detail = 1.0 - smoothstep(30.0, 110.0, range);
+    float detail = 1.0 - smoothstep(10.0, 55.0, range);
     float snow = u_fog.z;
     float wet = u_fog.w;
     float gloss = 0.0;
@@ -121,32 +125,33 @@ void main() {
         // Road. The lateral offset from the centreline rides in the colour's alpha.
         float lat = (v_color.a * 255.0 - 128.0) * (8.0 / 127.0);
         float blotch = vnoise(v_world.xy * 0.45);
-        float grain = hash2(floor(v_world.xy * 7.0)) - 0.5;
+        float pebble = vnoise(v_world.xy * 2.6) - 0.5;
+        float grain = (hash2(floor(v_world.xy * 19.0)) - 0.5) * detail;
         float rut = exp(-(abs(lat) - 0.85) * (abs(lat) - 0.85) * 7.0);
         if (mat == 1 || mat == 4) {
             float w = mat == 4 ? 1.0 : wet;
-            albedo *= 0.9 + 0.2 * blotch + grain * 0.12 * detail;
+            albedo *= 0.9 + 0.2 * blotch + grain * 0.1;
             // A worn centre line.
             float line = (1.0 - smoothstep(0.07, 0.11, abs(lat))) * (0.55 + 0.45 * blotch);
             albedo = mix(albedo, vec3(0.78, 0.76, 0.66), 0.42 * line);
             albedo *= mix(1.0, 0.62, w);
             gloss = 0.75 * w;
         } else if (mat == 2) {
-            albedo *= 0.84 + 0.3 * blotch + grain * 0.26 * detail;
+            albedo *= 0.88 + 0.2 * blotch + pebble * 0.14 + grain * 0.18;
             albedo *= 1.0 - 0.13 * rut;
             // Rain turns gravel to mud.
             albedo = mix(albedo, vec3(0.36, 0.25, 0.16) * (0.8 + 0.4 * blotch), 0.75 * wet);
             gloss = 0.45 * wet * (0.4 + 0.6 * rut);
         } else if (mat == 3) {
-            albedo *= 0.8 + 0.36 * blotch + grain * 0.14 * detail;
+            albedo *= 0.8 + 0.34 * blotch + pebble * 0.1 + grain * 0.08;
             albedo *= 1.0 - 0.25 * rut;
             gloss = (0.25 + 0.45 * wet) * (0.35 + 0.65 * rut);
         } else {
             snow = 1.0;
         }
         // Packed snow: greyer than the verge, with dark ruts where the tyres run.
-        vec3 packed = mix(vec3(0.74, 0.77, 0.84), vec3(0.47, 0.44, 0.42), 0.6 * rut) * (0.92 + 0.14 * blotch + grain * 0.08 * detail);
-        albedo = mix(albedo, packed, snow);
+        vec3 hardSnow = mix(vec3(0.74, 0.77, 0.84), vec3(0.47, 0.44, 0.42), 0.6 * rut) * (0.92 + 0.14 * blotch + grain * 0.06);
+        albedo = mix(albedo, hardSnow, snow);
         gloss *= 1.0 - snow;
     } else if (mat == 0) {
         // Snow settles on whatever faces up.
@@ -243,9 +248,9 @@ void main() {
     float s = dot(d, u_sunDir);
     c += u_sun.rgb * u_sun.a * smoothstep(0.9990, 0.9996, s) * open;
     if (u_stars > 0.0) {
-        vec3 q = floor(d * 90.0);
+        vec3 q = floor(d * 260.0);
         float h = hash3(q);
-        c += vec3(0.8, 0.85, 1.0) * u_stars * step(0.994, h) * (0.4 + 0.6 * hash3(q + 7.0)) * open * smoothstep(0.02, 0.25, d.z);
+        c += vec3(0.8, 0.85, 1.0) * u_stars * step(0.9988, h) * (0.4 + 0.6 * hash3(q + 7.0)) * open * smoothstep(0.02, 0.25, d.z);
     }
     o_color = vec4(c, 1.0);
 }
@@ -302,7 +307,8 @@ void main() {
         o_color = vec4(c * u_light * a, a);
     } else if (kind == 3) {
         // Shadow blob on the ground.
-        a *= (1.0 - smoothstep(0.35, 1.0, r)) * (1.0 - v_fog);
+        vec2 q = v_uv.xy * v_uv.xy;
+        a *= (1.0 - smoothstep(0.35, 1.0, length(q * q))) * (1.0 - v_fog);
         o_color = vec4(0.0, 0.0, 0.0, a);
     } else {
         // Flare beam: bright core, soft edge, fading towards the top.

@@ -22,6 +22,7 @@ import com.pacenote.rally.audio.GameAudio
 import com.pacenote.rally.data.BestTimes
 import com.pacenote.rally.data.Prefs
 import com.pacenote.rally.game.Feedback
+import com.pacenote.rally.gl.WorldView
 import com.pacenote.rally.game.GameSound
 import com.pacenote.rally.game.WorldLayer
 import com.pacenote.rally.ui.GameScreen
@@ -342,7 +343,7 @@ class MainActivity : Activity(), Choreographer.FrameCallback {
         private const val KEEP_ALIVE_SECONDS = 0.1f
 
         /** How the 3D view and the sound are made. Tests clear these to run without either. */
-        var worldFactory: ((MainActivity) -> WorldLayer)? = null
+        var worldFactory: ((MainActivity) -> WorldLayer)? = { WorldView(it, if (it.prefs.reducedGraphics) 0.6f else 1f, it.prefs.paintColor) }
         var soundFactory: ((MainActivity) -> GameSound)? = { GameAudio(it) }
     }
 }

@@ -12,6 +12,10 @@ second late, smoothly, and sends back calls and cabin chores. There are never tw
 | --- | --- |
 | ![Navigator](docs/screens/online-navigator-phone.png) | ![Driver](docs/screens/online-driver-phone.png) |
 
+| Countryside | Mountain at dusk | Forest in fog, flare lit |
+| --- | --- | --- |
+| ![Farm](docs/screens/3d-farm_03_in_right.png) | ![Pass](docs/screens/3d-pass_02_wall_and_cliff.png) | ![Wood](docs/screens/3d-wood_08_gate_flare.png) |
+
 | Room, host side | Solo, with a computer navigator |
 | --- | --- |
 | ![Lobby](docs/screens/lobby-host-ready.png) | ![Solo](docs/screens/solo-driving.png) |
@@ -129,7 +133,27 @@ write listenable WAVs to `audio/build/demo/`.
 
 ## What has and has not been checked
 
-VERIFICATION_PLACEHOLDER
+Checked here, on the build machine: 642 automated tests pass (core 421, online 48, audio 51,
+render 39, app 29) and the relay's own 54; Android lint reports no errors; the debug APK builds.
+
+- Two phones over the internet were simulated by two app instances on the JVM talking through the
+  real relay process: making a room, joining by code, stage choice reaching the guest, Ready,
+  Start, the guest's phone following the host's car (within 12 m, without simulating its own),
+  calls and cabin chores reaching the driver, the same result on both phones, back to the room,
+  leaving, a wrong code, and the stage being held when the connection drops.
+- The 3D renderer's real GLSL ran on Mesa (OpenGL ES 3.2) offscreen, and 64 frames were looked at.
+- The audio mixer was checked by measurement (levels, spectra, speed, no allocation), not by ear;
+  WAVs are in `audio/build/demo/`.
+
+Not checked: nothing has run on a phone or an emulator, because the build machine has neither.
+So these are untested in practice: the GL view and `AndroidGl` on a real GPU and its frame rate,
+the `AudioTrack` stream and the text-to-speech voice, haptics, touch feel, and two real phones on
+mobile data through Render. The APK in `dist/` is a debug build, signed with a debug key.
+
+Known gaps: after a dropped connection comes back, the stage stays paused until someone taps
+Resume. On Switchback Pass a driver alone is about as fast as a crew, so the navigator matters
+less there than on the other stages. Stage clocks and medal times were set from a scripted
+crew's runs, not from people.
 
 ## Credits
 

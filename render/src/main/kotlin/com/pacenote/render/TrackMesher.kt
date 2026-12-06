@@ -95,9 +95,9 @@ class TrackMesher(private val terrain: Terrain) {
         val n = M.unit(M.hash(i * 31 + k, side + 7))
         return when (edge) {
             Edge.BANK -> when (k) {
-                0 -> M.mixRgb(verge, DIRT, 0.55f)
-                1 -> M.mixRgb(verge, DIRT, 0.25f)
-                2 -> M.mixRgb(verge, EARTH, 0.35f)
+                0 -> M.mixRgb(verge, DIRT, 0.7f)
+                1 -> M.mixRgb(verge, DIRT, 0.45f + 0.2f * n)
+                2 -> M.mixRgb(verge, EARTH, 0.5f)
                 3 -> M.mixRgb(bankColor(env), verge, 0.5f * n)
                 else -> bankColor(env)
             }
@@ -391,7 +391,7 @@ class TrackMesher(private val terrain: Terrain) {
         fun roadColor(surface: Surface, env: Environment): Int = when (surface) {
             Surface.ASPHALT -> 0x4b4c52
             Surface.WET -> 0x34353b
-            Surface.GRAVEL -> if (env == Environment.MOUNTAIN) 0xa39b8c else 0xb5a583
+            Surface.GRAVEL -> if (env == Environment.MOUNTAIN) 0xa39b8c else 0xb0a184
             Surface.MUD -> 0x73502f
             Surface.SNOW -> 0xd2d6de
             else -> 0xb5a583

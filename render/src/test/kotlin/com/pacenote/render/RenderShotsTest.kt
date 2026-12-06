@@ -1,0 +1,379 @@
+package com.pacenote.render
+
+import com.pacenote.core.game.Conditions
+import com.pacenote.core.game.DriverInput
+import com.pacenote.core.game.Phase
+import com.pacenote.core.game.StageRun
+import com.pacenote.core.game.Stages
+import com.pacenote.core.game.TimeOfDay
+import com.pacenote.core.game.Weather
+import com.pacenote.core.track.HazardType
+import com.pacenote.core.track.Scenery
+import com.pacenote.core.track.Track
+import com.pacenote.render.gl.LwjglGl
+import com.pacenote.render.gl.OffscreenContext
+import com.pacenote.render.support.Bot
+import org.junit.AfterClass
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.BeforeClass
+import org.junit.Test
+import java.awt.RenderingHints
+import java.awt.image.BufferedImage
+import java.io.File
+import javax.imageio.ImageIO
+import kotlin.math.abs
+
+/**
+ * Renders the driver's view with the real renderer on a real GLES 3 context and saves PNGs to
+ * `render/build/shots/` for a person to look at. Each shot drives a real [StageRun] to a point
+ * on a stage with a scripted driver, lets the camera and dust settle over a few frames, and
+ * takes one frame at 1280x720. Also checks the per-frame budget: draw calls and triangles.
+ *
+ * `-Pshots=fork,night` renders only the shots whose names contain one of those words.
+ */
+class RenderShotsTest {
+
+    private class Session(val run: StageRun, val name: String) {
+        val bot = Bot(run)
+        val frame = FrameState()
+        /** The door only comes open in a real run after a heavy hit; shots can just say it is. */
+        var doorOpen = false
+        fun capture() {
+            frame.capture(run)
+            if (doorOpen) frame.doorOpen = true
+        }
+    }
+
+    private val seed = 1L
+
+    private fun open(stage: Int, conditions: Conditions? = null, name: String): Session {
+        val st = Stages.all[stage]
+        val run = StageRun(st, seed, conditions ?: st.conditions)
+        renderer.setRun(run)
+        return Session(run, name)
+    }
+
+    private fun wanted(name: String): Boolean = only.isEmpty() || only.any { name.contains(it) }
+
+    /** Drives on to [s] metres along the stage, rendering small frames over the last second so the camera has settled. */
+    private fun driveTo(session: Session, s: Float) {
+        val run = session.run
+        if (run.phase == Phase.COUNTDOWN) run.startNow()
+        run.addTime(10_000f)
+        var guard = 120 * 600
+        var sinceFrame = 0
+        while (run.carS < s && run.phase == Phase.RUNNING && guard-- > 0) {
+            run.step(session.bot.drive())
+            run.events.clear()
+            if (s - run.carS < 22f && ++sinceFrame >= 4) {
+                sinceFrame = 0
+                warm(session, 4 * StageRun.TICK)
+            }
+        }
+        assertTrue("${session.name}: the bot did not reach $s (at ${run.carS}, ${run.phase})", run.carS >= s - 1f)
+    }
+
+    private fun warm(session: Session, dt: Float) {
+        renderer.onResize(96, 54)
+        session.capture()
+        renderer.draw(session.frame, dt)
+    }
+
+    /** Lets the sky and light finish easing to the run's current weather without moving the car. */
+    private fun settle(session: Session) {
+        repeat(60) { warm(session, 0.1f) }
+    }
+
+    /** Steps the run with fixed inputs for a while, rendering small frames as it goes. */
+    private fun hold(session: Session, seconds: Float, steer: Float = 0f, throttle: Boolean = false, brake: Boolean = false, handbrake: Boolean = false) {
+        val input = DriverInput(steer, throttle, brake, handbrake)
+        var ticks = (seconds / StageRun.TICK).toInt()
+        var n = 0
+        while (ticks-- > 0) {
+            session.run.step(input)
+            session.run.events.clear()
+            if (++n % 4 == 0) warm(session, 4 * StageRun.TICK)
+        }
+    }
+
+    private fun shoot(session: Session, name: String, mode: CameraMode = CameraMode.CHASE) {
+        val full = session.name + "_" + name
+        renderer.cameraMode = mode
+        if (mode == CameraMode.HOOD) repeat(3) { warm(session, 1f / 60f) }
+        renderer.onResize(WIDTH, HEIGHT)
+        session.capture()
+        gl.drawCalls = 0
+        renderer.draw(session.frame, 1f / 60f)
+        assertEquals("GL error in $full", Gl.NO_ERROR, gl.getError())
+        val img = context.savePng(File(dir, "$full.png"))
+        sheet += full to img
+        val run = session.run
+        println(
+            "SHOT %-28s s=%6.0f lat=%5.1f v=%4.1f  draws=%2d tris=%6d  %s/%s sight=%.0f".format(
+                full, run.carS, run.carLat, run.speed, gl.drawCalls, renderer.lastTriangles, run.time, run.weather, run.sight,
+            ),
+        )
+        assertEquals(gl.drawCalls, renderer.lastDrawCalls)
+        maxDraws = maxOf(maxDraws, gl.drawCalls)
+        maxTris = maxOf(maxTris, renderer.lastTriangles)
+        renderer.cameraMode = CameraMode.CHASE
+        // Not a flat image: something was drawn.
+        var lo = 255; var hi = 0
+        for (y in 0 until HEIGHT step 16) for (x in 0 until WIDTH step 16) {
+            val g = (img.getRGB(x, y) shr 8) and 255
+            lo = minOf(lo, g); hi = maxOf(hi, g)
+        }
+        assertTrue("$full is blank", hi - lo > 8)
+    }
+
+    private fun firstScenery(track: Track, scenery: Scenery, from: Float = 0f): Float {
+        var s = from
+        while (s < track.length) { if (track.sceneryAt(s) == scenery) return s; s += Track.STEP }
+        return -1f
+    }
+
+    @Test
+    fun hollowFarm() {
+        if (!wanted("farm")) return
+        val s = open(0, name = "farm")
+        val track = s.run.track
+        warm(s, 0.016f)
+        shoot(s, "01_start")
+        driveTo(s, 236f); shoot(s, "02_right_ahead")
+        driveTo(s, 300f); shoot(s, "03_in_right")
+        val rock = track.hazards.first { it.type == HazardType.ROCK }
+        driveTo(s, rock.s - 28f); shoot(s, "04_rock")
+        val sheep = track.animals[0]
+        driveTo(s, sheep.s - 26f); shoot(s, "05_sheep")
+        val village = firstScenery(track, Scenery.VILLAGE)
+        driveTo(s, village + 30f); shoot(s, "06_village")
+        driveTo(s, village + 90f); shoot(s, "07_village_hood", CameraMode.HOOD)
+        driveTo(s, track.checkpoints[0].s - 30f); shoot(s, "08_checkpoint")
+        // Throw it sideways into the left-hander after the village, door flapping.
+        driveTo(s, track.checkpoints[0].s + 80f)
+        s.doorOpen = true
+        hold(s, 0.5f, steer = 0f, throttle = true)
+        hold(s, 0.55f, steer = -1f, throttle = false, handbrake = true)
+        hold(s, 0.25f, steer = -1f, throttle = true)
+        println("drift angle " + s.run.driftAngle + " slip " + s.run.slip)
+        shoot(s, "09_drift_door")
+        s.doorOpen = false
+        val cow = track.animals[1]
+        driveTo(s, cow.s - 30f); shoot(s, "10_cow")
+        driveTo(s, track.finishS - 45f); shoot(s, "11_finish")
+    }
+
+    @Test
+    fun hollowFarmConditions() {
+        val village = 800f
+        for ((tag, cond) in listOf(
+            "night" to Conditions(TimeOfDay.NIGHT, Weather.CLEAR),
+            "fog" to Conditions(TimeOfDay.DAY, Weather.FOG),
+            "rain" to Conditions(TimeOfDay.DAY, Weather.RAIN),
+            "snow" to Conditions(TimeOfDay.DAY, Weather.SNOW),
+            "dusk" to Conditions(TimeOfDay.DUSK, Weather.CLEAR),
+        )) {
+            if (!wanted(tag)) continue
+            val s = open(0, cond, tag)
+            driveTo(s, 240f); shoot(s, "01_right_ahead")
+            driveTo(s, 420f); shoot(s, "02_rock")
+            driveTo(s, village + 40f); shoot(s, "03_village")
+            if (tag == "night" || tag == "rain") { driveTo(s, village + 100f); shoot(s, "04_hood", CameraMode.HOOD) }
+        }
+    }
+
+    @Test
+    fun switchbackPass() {
+        if (!wanted("pass")) return
+        val s = open(1, name = "pass")
+        val track = s.run.track
+        warm(s, 0.016f)
+        shoot(s, "01_start")
+        driveTo(s, 120f); shoot(s, "02_wall_and_cliff")
+        driveTo(s, 176f); shoot(s, "03_hairpin_right_ahead")
+        driveTo(s, 206f); shoot(s, "04_in_hairpin")
+        driveTo(s, 300f); shoot(s, "05_hood", CameraMode.HOOD)
+        driveTo(s, 338f); shoot(s, "06_hairpin_left_ahead")
+        driveTo(s, track.checkpoints[0].s - 30f); shoot(s, "07_checkpoint")
+        val deer = track.animals[0]
+        driveTo(s, deer.s - 22f); shoot(s, "08_deer")
+        driveTo(s, deer.s + 150f); shoot(s, "09_descent")
+        driveTo(s, track.finishS - 40f); shoot(s, "10_finish")
+    }
+
+    @Test
+    fun switchbackNight() {
+        if (!wanted("passnight")) return
+        val s = open(1, Conditions(TimeOfDay.NIGHT, Weather.CLEAR), "passnight")
+        driveTo(s, 120f); shoot(s, "01_wall_and_cliff")
+        driveTo(s, 178f); shoot(s, "02_hairpin_ahead")
+    }
+
+    @Test
+    fun drownedWood() {
+        if (!wanted("wood")) return
+        val s = open(2, name = "wood")
+        val track = s.run.track
+        warm(s, 0.016f)
+        shoot(s, "01_start")
+        val hz = track.hazards
+        val rock = hz.first { it.type == HazardType.ROCK }
+        driveTo(s, rock.s - 22f); shoot(s, "02_rock")
+        val log = hz.first { it.type == HazardType.LOG }
+        driveTo(s, log.s - 24f); shoot(s, "03_log")
+        val water = hz.first { it.type == HazardType.WATER }
+        driveTo(s, water.startS - 16f); shoot(s, "04_water")
+        driveTo(s, water.s); shoot(s, "05_in_water")
+        val fork = track.forks[0]
+        driveTo(s, fork.start - 22f); shoot(s, "06_fork")
+        val block = hz.first { it.type == HazardType.ROADBLOCK }
+        driveTo(s, block.s - 34f); shoot(s, "07_roadblock")
+        val gate = hz.first { it.type == HazardType.BARRIER }
+        driveTo(s, gate.s - 45f)
+        assertTrue(s.run.flare())
+        hold(s, 0.2f, throttle = true)
+        driveTo(s, gate.s - 30f); shoot(s, "08_gate_flare")
+        driveTo(s, gate.s - 18f); shoot(s, "09_gate")
+        // Further on the weather turns to rain and the gravel to mud.
+        val wet = track.startS + (track.finishS - track.startS) * 0.62f
+        driveTo(s, wet); settle(s); shoot(s, "10_rain")
+        val nextLog = hz.first { it.type == HazardType.LOG && it.s > wet + 40f }
+        driveTo(s, nextLog.s - 40f)
+        assertTrue(s.run.flare())
+        driveTo(s, nextLog.s - 24f); shoot(s, "11_rain_log_flare")
+        shoot(s, "12_rain_hood", CameraMode.HOOD)
+    }
+
+    @Test
+    fun knockedHazards() {
+        if (!wanted("knock")) return
+        val s = open(2, Conditions(TimeOfDay.DAY, Weather.CLEAR), "knock")
+        val hz = s.run.track.hazards
+        s.run.startNow()
+        s.run.addTime(1000f)
+        val rock = hz.first { it.type == HazardType.ROCK }
+        s.run.placeAt(rock.s - 14f, rock.lat, 9f)
+        hold(s, 0.5f, throttle = true)
+        shoot(s, "01_rock_before")
+        hold(s, 1.9f, throttle = true)
+        assertTrue("rock was not hit", s.run.isHazardHit(rock.id))
+        shoot(s, "02_rock_hit")
+        val gate = hz.first { it.type == HazardType.BARRIER }
+        s.run.placeAt(gate.s - 12f, gate.lat, 10f)
+        hold(s, 1.6f, throttle = true)
+        assertTrue("gate was not hit", s.run.isHazardHit(gate.id))
+        hold(s, 0.5f, brake = true)
+        shoot(s, "03_gate_hit")
+        val log = hz.first { it.type == HazardType.LOG }
+        s.run.placeAt(log.s - 12f, log.lat, 10f)
+        hold(s, 1.6f, throttle = true)
+        hold(s, 0.5f, brake = true)
+        shoot(s, "04_log_hit")
+    }
+
+    @Test
+    fun wildCard() {
+        if (!wanted("wild")) return
+        val s = open(3, name = "wild")
+        val track = s.run.track
+        warm(s, 0.016f)
+        shoot(s, "01_start")
+        driveTo(s, 400f); shoot(s, "02")
+        driveTo(s, 900f); shoot(s, "03")
+        driveTo(s, 1500f); shoot(s, "04_hood", CameraMode.HOOD)
+        driveTo(s, track.finishS - 300f); shoot(s, "05")
+    }
+
+    @Test
+    fun animalHit() {
+        if (!wanted("animal")) return
+        val s = open(0, name = "animal")
+        val run = s.run
+        run.startNow()
+        run.addTime(1000f)
+        val sheep = run.track.animals[0]
+        run.placeAt(sheep.s - 60f, 0f, 14f)
+        var guard = 2000
+        while (run.animalId < 0 && guard-- > 0) hold(s, 0.05f, throttle = true)
+        // Let it walk into the road, then aim straight at it.
+        guard = 1200
+        while (!run.animalHit && run.carS < sheep.s + 5f && guard-- > 0) {
+            // Aim at the animal while it is on the road; otherwise hold the middle and wait for it.
+            val target = run.animalLat.coerceIn(-2.5f, 2.5f)
+            var off = run.heading - run.track.headingAt(run.carS)
+            while (off > Math.PI) off -= (2 * Math.PI).toFloat()
+            while (off < -Math.PI) off += (2 * Math.PI).toFloat()
+            val input = DriverInput(((target - run.carLat) * 0.22f + off * 2.2f).coerceIn(-1f, 1f), throttle = run.speed < 17f)
+            run.step(input); run.events.clear()
+            if (guard % 4 == 0) warm(s, 4 * StageRun.TICK)
+            if (abs(run.carS - (sheep.s - 16f)) < 0.08f) shoot(s, "01_crossing")
+        }
+        hold(s, 0.35f)
+        shoot(s, "02_hit")
+    }
+
+    @Test
+    fun lowQualityStaysWithinBudget() {
+        if (!wanted("quality")) return
+        renderer.quality = 0.5f
+        try {
+            val s = open(0, name = "quality")
+            driveTo(s, 300f); shoot(s, "half")
+        } finally {
+            renderer.quality = 1f
+        }
+    }
+
+    companion object {
+        const val WIDTH = 1280
+        const val HEIGHT = 720
+        private lateinit var context: OffscreenContext
+        private lateinit var gl: LwjglGl
+        private lateinit var renderer: WorldRenderer
+        private val dir = File(System.getProperty("shots.dir", "build/shots"))
+        private val only = System.getProperty("shots.only", "").split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        private val sheet = ArrayList<Pair<String, BufferedImage>>()
+        private var maxDraws = 0
+        private var maxTris = 0
+
+        @BeforeClass
+        @JvmStatic
+        fun setUp() {
+            context = OffscreenContext(WIDTH, HEIGHT)
+            println("GL: " + context.description)
+            gl = LwjglGl()
+            renderer = WorldRenderer(gl)
+            renderer.onSurfaceCreated()
+            renderer.onResize(WIDTH, HEIGHT)
+            assertEquals(Gl.NO_ERROR, gl.getError())
+        }
+
+        @AfterClass
+        @JvmStatic
+        fun tearDown() {
+            println("BUDGET worst frame: draws=$maxDraws tris=$maxTris")
+            // Contact sheets: six shots to a page, for a quick look over everything.
+            val sorted = sheet.sortedBy { it.first }
+            val perPage = 6
+            for (page in 0 until (sorted.size + perPage - 1) / perPage) {
+                val out = BufferedImage(WIDTH, HEIGHT * 3 / 4 + 0, BufferedImage.TYPE_INT_RGB)
+                val g = out.createGraphics()
+                g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR)
+                val w = WIDTH / 3; val h = w * HEIGHT / WIDTH
+                for (k in 0 until perPage) {
+                    val item = sorted.getOrNull(page * perPage + k) ?: break
+                    val x = (k % 3) * w; val y = (k / 3) * (h + 24)
+                    g.drawImage(item.second, x, y + 24, w, h, null)
+                    g.drawString(item.first, x + 6, y + 16)
+                }
+                g.dispose()
+                ImageIO.write(out, "png", File(dir, "sheet_%02d.png".format(page)))
+            }
+            assertTrue("too many draw calls: $maxDraws", maxDraws < 40)
+            assertTrue("too many triangles: $maxTris", maxTris < 150_000)
+            renderer.setRun(null)
+            context.close()
+        }
+    }
+}

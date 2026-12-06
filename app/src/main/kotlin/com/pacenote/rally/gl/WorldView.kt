@@ -46,7 +46,7 @@ class WorldView(context: Context, quality: Float, paint: Int) : WorldLayer {
 
     init {
         surface.setEGLContextClientVersion(3)
-        surface.setEGLConfigChooser(8, 8, 8, 8, 16, 0)
+        surface.setEGLConfigChooser(8, 8, 8, 8, 24, 0)
         surface.preserveEGLContextOnPause = true
         surface.setRenderer(Draw())
         surface.renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY

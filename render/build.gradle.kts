@@ -45,16 +45,24 @@ tasks.test {
     outputs.upToDateWhen { false }
     testLogging { showStandardStreams = true }
 
-    var xvfb: Process? = null
-    doFirst {
-        if (System.getenv("DISPLAY").isNullOrEmpty()) {
-            val display = ":" + (90 + (System.nanoTime() % 400).toInt())
-            xvfb = ProcessBuilder("Xvfb", display, "-screen", "0", "1280x720x24", "-nolisten", "tcp")
+    // Start a virtual display if there is none; stop it again whatever the tests did.
+    val display = ":" + (90 + (System.nanoTime() % 400).toInt())
+    val needsDisplay = System.getenv("DISPLAY").isNullOrEmpty()
+    if (needsDisplay) {
+        environment("DISPLAY", display)
+        environment("LIBGL_ALWAYS_SOFTWARE", "1")
+        doFirst {
+            ProcessBuilder("Xvfb", display, "-screen", "0", "1280x720x24", "-nolisten", "tcp")
                 .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
             Thread.sleep(1200)
-            environment("DISPLAY", display)
-            environment("LIBGL_ALWAYS_SOFTWARE", "1")
         }
+        finalizedBy("stopXvfb")
     }
-    doLast { xvfb?.destroy() }
+}
+
+tasks.register<Exec>("stopXvfb") {
+    val display = tasks.test.get().environment["DISPLAY"]?.toString() ?: ""
+    onlyIf { display.isNotEmpty() && System.getenv("DISPLAY").isNullOrEmpty() }
+    commandLine("pkill", "-f", "Xvfb $display -screen")
+    isIgnoreExitValue = true
 }

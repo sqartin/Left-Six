@@ -25,6 +25,7 @@ class CarModel(val spec: CarSpec) {
     val hingeX: Float
     val hingeY: Float
 
+    private val h8 = FloatArray(24)
     private val len = spec.halfLength
     private val wid = spec.halfWidth - 0.04f
 
@@ -35,8 +36,6 @@ class CarModel(val spec: CarSpec) {
         buildDoor()
         buildWheel()
     }
-
-    private val h8 = FloatArray(24)
 
     /** One slice of the shell between two stations: (x, bottom, top, half width) each. */
     private fun slice(b: MeshBuilder, x0: Float, zb0: Float, zt0: Float, w0: Float, x1: Float, zb1: Float, zt1: Float, w1: Float, back: Boolean, front: Boolean) {

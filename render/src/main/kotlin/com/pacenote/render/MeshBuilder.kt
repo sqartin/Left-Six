@@ -272,7 +272,8 @@ class MeshBuilder(initialVertices: Int = 1024) {
         }
         for (f in 0 until 20) {
             val a = ICO_FACES[f * 3] * 3; val b = ICO_FACES[f * 3 + 1] * 3; val c = ICO_FACES[f * 3 + 2] * 3
-            tri(v[a], v[a + 1], v[a + 2], v[b], v[b + 1], v[b + 2], v[c], v[c + 1], v[c + 2])
+            // The y/z swap above mirrors the solid, so the faces are wound the other way round.
+            tri(v[a], v[a + 1], v[a + 2], v[c], v[c + 1], v[c + 2], v[b], v[b + 1], v[b + 2])
         }
     }
 

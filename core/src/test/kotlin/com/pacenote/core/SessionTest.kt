@@ -2,9 +2,11 @@ package com.pacenote.core
 
 import com.pacenote.core.game.Callout
 import com.pacenote.core.game.DriverInput
+import com.pacenote.core.game.Medal
 import com.pacenote.core.game.Outcome
 import com.pacenote.core.game.Phase
 import com.pacenote.core.game.Role
+import com.pacenote.core.game.RunResult
 import com.pacenote.core.game.StageRun
 import com.pacenote.core.game.Stages
 import com.pacenote.core.net.Codec
@@ -407,14 +409,22 @@ class SessionTest {
         crew.host.start()
         crew.pump(6f, flatOut)
         assertTrue(crew.host.run!!.carS > 30f)
+        val stale = (crew.client.run as StageRun).snapshot()
 
         crew.host.retry()
+        // Still in flight from the old run when the host restarted.
+        crew.clientLinkEnd.send(Message.Snap(stale))
+        crew.clientLinkEnd.send(Message.Event(GameEvent(EventType.IMPACT, 1f, arg = 0)))
+        crew.clientLinkEnd.send(
+            Message.Result(RunResult(Outcome.WRECKED, 1f, 0f, 9, 100f, Medal.NONE, emptyList(), 0.5f)),
+        )
         crew.pump(0.3f, flatOut)
 
         val seen = crew.host.run!!
         assertEquals(Phase.COUNTDOWN, seen.phase)
         assertEquals(seen.track.startS, seen.carS, 0.01f)
         assertNull(seen.result)
+        assertEquals(crew.host.stage.startTime, seen.timeLeft, 0f)
 
         crew.pump(8f, flatOut)
         assertTrue(abs(crew.client.run!!.carS - crew.host.run!!.carS) < 2.5f)

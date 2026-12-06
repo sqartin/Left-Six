@@ -97,10 +97,9 @@ class CarPhysicsTest {
     @Test fun `handbrake swings the tail out and the car gathers itself up again`() {
         val plain = car(20f).apply { run(0.6f, steer = 0.7f, surface = Surface.GRAVEL) }
         val pulled = car(20f).apply { run(0.6f, steer = 0.7f, handbrake = true, surface = Surface.GRAVEL) }
-        println("after pull: drift ${pulled.driftAngle} yaw ${pulled.yawRate} v ${pulled.forwardSpeed}; plain drift ${plain.driftAngle} yaw ${plain.yawRate}")
         assertTrue("drift ${pulled.driftAngle} vs ${plain.driftAngle}", abs(pulled.driftAngle) > abs(plain.driftAngle) + 0.2f)
         assertTrue(pulled.slip > 0.5f)
-        repeat(7) { pulled.run(0.5f, throttle = 0.6f, surface = Surface.GRAVEL); println("  drift ${pulled.driftAngle} yaw ${pulled.yawRate} vF ${pulled.forwardSpeed} vS ${pulled.sideSpeed}") }
+        repeat(7) { pulled.run(0.5f, throttle = 0.6f, surface = Surface.GRAVEL) }
         assertTrue("recovered, drift ${pulled.driftAngle}", abs(pulled.driftAngle) < 0.12f)
         assertTrue("still rolling forwards", pulled.forwardSpeed > 5f)
     }

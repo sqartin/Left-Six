@@ -17,4 +17,6 @@ internal class SplitMix(seed: Long) {
     }
 
     fun nextBoolean(): Boolean = nextLong() < 0
+
+    fun nextInt(bound: Int): Int = ((nextLong() ushr 33) % bound).toInt()
 }

@@ -1,101 +1,140 @@
 package com.pacenote.core.game
 
+import com.pacenote.core.sim.CarSpec
 import com.pacenote.core.sim.EventType
 import com.pacenote.core.sim.GameEvent
+import com.pacenote.core.track.Surface
 import com.pacenote.core.track.Track
+import com.pacenote.core.track.TrackPos
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.max
-import kotlin.math.min
 
 /**
  * The run as seen from the device that is not driving. It builds the same road from the same
- * seed, then follows the real run through snapshots, coasting the car forward between them so the
- * map scrolls smoothly at any frame rate.
+ * seed and never simulates a car of its own: it shows the real one a moment in the past
+ * ([DELAY]), blending between the two snapshots either side of that moment, so the car moves
+ * smoothly however unevenly the snapshots arrive. If they stop arriving it coasts briefly on the
+ * last known velocity and then holds still.
  */
-class RemoteRun(override val stage: Stage, seed: Long) : RunView {
+class RemoteRun(
+    override val stage: Stage,
+    seed: Long,
+    val conditions: Conditions = stage.conditions,
+    override val car: CarSpec = Garage.cars[0],
+) : RunView {
 
     override val track: Track = stage.buildTrack(seed)
     private val hit = BooleanArray(track.hazards.size)
+    private val pos = TrackPos(track.startS, 0f)
 
-    override var phase = Phase.COUNTDOWN
-        private set
-    override var paused = false
-        private set
+    private var latest: Snapshot? = null
+    override val phase get() = latest?.phase ?: Phase.COUNTDOWN
+    override val paused get() = latest?.paused ?: false
     override var countdown = StageRun.COUNTDOWN_SECONDS
         private set
-    override var carS = track.startS
+    override var carX = track.centerX(track.startS)
         private set
-    override var carLat = 0f
+    override var carY = track.centerY(track.startS)
         private set
+    override var heading = track.headingAt(track.startS)
+        private set
+    override val carS get() = pos.s
+    override val carLat get() = pos.lat
     override var speed = 0f
+        private set
+    override var yawRate = 0f
         private set
     override var steer = 0f
         private set
-    override var slip = 0f
-        private set
-    override var offroad = false
-        private set
-    override var inWater = false
-        private set
-    override var braking = false
-        private set
-    override var damage = 0f
-        private set
+    override val driftAngle get() = 0f
+    override val slip get() = latest?.slip ?: 0f
+    override val roll get() = 0f
+    override val pitch get() = 0f
+    override val heave get() = 0f
+    override val surface: Surface
+        get() = if (offroad) Surface.GRASS else if (inWater) Surface.FORD else Conditions.surface(track.surfaceAt(pos.s), weather)
+    override val offroad get() = latest?.offroad ?: false
+    override val inWater get() = latest?.inWater ?: false
+    override val braking get() = latest?.braking ?: false
+    override val handbrake get() = latest?.handbrake ?: false
+    override val damage get() = latest?.damage ?: 0f
     override var timeLeft = stage.startTime
         private set
     override var elapsed = 0f
         private set
-    override var penalty = 0f
-        private set
-    override var impacts = 0
-        private set
-    override var checkpointsPassed = 0
-        private set
-    override var callout: Callout? = null
-        private set
+    override val penalty get() = latest?.penalty ?: 0f
+    override val impacts get() = latest?.impacts ?: 0
+    override val checkpointsPassed get() = latest?.checkpointsPassed ?: 0
+    override val callout get() = latest?.callout
     override var flareLeft = 0f
         private set
     override var flareCooldown = 0f
         private set
+    override val time get() = conditions.time
+    override val weather get() = latest?.weather ?: conditions.weather
+    override val mud get() = latest?.mud ?: 0f
+    override val rain get() = latest?.rain ?: 0f
+    override val wipers get() = latest?.wipers ?: false
+    override val doorOpen get() = latest?.doorOpen ?: false
+    override val tabletDown get() = latest?.tabletDown ?: false
+    override val tabletGrab get() = latest?.tabletGrab ?: 0f
+    override val clutter get() = latest?.clutter ?: 0
+    override val hornLeft get() = latest?.hornLeft ?: 0f
+    override val animalId get() = latest?.animalId ?: -1
+    override val animalLat get() = latest?.animalLat ?: 0f
+    override val animalFleeing get() = latest?.animalFleeing ?: false
+    override val animalHit get() = latest?.animalHit ?: false
     override var result: RunResult? = null
         private set
 
-    private var lastTick = -1
-    /** Distance the shown car still has to make up (or give back) to match the real one. */
-    private var sError = 0f
-    private var targetLat = 0f
+    /** Snapshots refused because they could not be real. For the connection readout and tests. */
+    var rejected = 0
+        private set
+
+    // Ring of recent snapshots with the local time each arrived.
+    private val buffer = arrayOfNulls<Snapshot>(BUFFER)
+    private val arrived = FloatArray(BUFFER)
+    private var count = 0
+    private var head = 0
+    private var clock = 0f
 
     override fun isHazardHit(id: Int) = hit[id]
 
     fun apply(s: Snapshot) {
-        if (s.tick < lastTick) return
-        lastTick = s.tick
-        phase = s.phase
-        paused = s.paused
+        val last = latest
+        if (last != null && s.tick <= last.tick) return
+        if (!plausible(s)) {
+            rejected++
+            return
+        }
+        // A jump (the car was put back on the road) should not be blended through.
+        if (last != null && hypot(s.x - last.x, s.y - last.y) > TELEPORT) count = 0
+        latest = s
+        head = (head + 1) % BUFFER
+        buffer[head] = s
+        arrived[head] = clock
+        if (count < BUFFER) count++
         countdown = s.countdown
-        speed = s.speed
-        steer = s.steer
-        slip = s.slip
-        offroad = s.offroad
-        inWater = s.inWater
-        braking = s.braking
-        damage = s.damage
         timeLeft = s.timeLeft
         elapsed = s.elapsed
-        penalty = s.penalty
-        impacts = s.impacts
-        checkpointsPassed = s.checkpointsPassed
-        callout = s.callout
         flareLeft = s.flareLeft
         flareCooldown = s.flareCooldown
+        steer = s.steer
+    }
 
-        targetLat = s.carLat
-        sError = s.carS - carS
-        if (abs(sError) > SNAP_DISTANCE) {
-            carS = s.carS
-            carLat = s.carLat
-            sError = 0f
-        }
+    /** Refuses anything the driving device could not honestly have sent. */
+    private fun plausible(s: Snapshot): Boolean {
+        val numbers = floatArrayOf(s.x, s.y, s.heading, s.vx, s.vy, s.yawRate, s.damage, s.timeLeft, s.elapsed)
+        for (n in numbers) if (!n.isFinite()) return false
+        if (hypot(s.vx, s.vy) > MAX_SPEED) return false
+        if (s.damage < 0f || s.damage > StageRun.WRECK_DAMAGE) return false
+        if (s.animalId >= track.animals.size || s.clutter !in 0..StageRun.MAX_CLUTTER) return false
+        // It has to be somewhere near the road.
+        val near = TrackPos()
+        track.project(s.x, s.y, latest?.let { pos.s } ?: track.startS, near, reach = track.length)
+        return abs(near.lat) < track.halfWidthAt(near.s) + OFF_ROAD_LIMIT
     }
 
     fun onEvent(event: GameEvent) {
@@ -106,16 +145,39 @@ class RemoteRun(override val stage: Stage, seed: Long) : RunView {
         this.result = result
     }
 
-    /** Carries the last known motion forward by [dt] seconds. */
+    /** Moves the shown car to where the real one was [DELAY] seconds ago. */
     fun advance(dt: Float) {
-        if (paused) return
-        val blend = min(1f, dt * CATCH_UP_RATE)
-        val correction = sError * blend
-        sError -= correction
-        // Never roll the car backwards to fix a small overshoot; let the real one catch up.
-        carS += max(0f, speed * dt + correction)
-        carLat += (targetLat - carLat) * blend
+        clock += dt
+        if (count == 0) return
+        val at = clock - DELAY
+        // Find the pair of snapshots that straddle the moment being shown.
+        var newer = head
+        var older = -1
+        for (i in 0 until count) {
+            val idx = (head - i + BUFFER) % BUFFER
+            if (arrived[idx] <= at) {
+                older = idx
+                break
+            }
+            newer = idx
+        }
+        val b = buffer[newer]!!
+        if (older < 0) {
+            show(b.x, b.y, b.heading, b)
+        } else if (older == newer) {
+            // Nothing newer has arrived: coast on what the car was doing, but not for long.
+            val a = buffer[older]!!
+            val t = (at - arrived[older]).coerceAtMost(MAX_COAST)
+            show(a.x + a.vx * t, a.y + a.vy * t, a.heading + a.yawRate * t, a)
+        } else {
+            val a = buffer[older]!!
+            val span = arrived[newer] - arrived[older]
+            val t = if (span > 1e-4f) ((at - arrived[older]) / span).coerceIn(0f, 1f) else 1f
+            show(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.heading + turn(a.heading, b.heading) * t, b)
+            speed = hypot(a.vx + (b.vx - a.vx) * t, a.vy + (b.vy - a.vy) * t)
+        }
 
+        if (paused) return
         if (phase == Phase.RUNNING) {
             elapsed += dt
             timeLeft = max(0f, timeLeft - dt)
@@ -126,8 +188,31 @@ class RemoteRun(override val stage: Stage, seed: Long) : RunView {
         flareCooldown = max(0f, flareCooldown - dt)
     }
 
-    private companion object {
-        const val SNAP_DISTANCE = 12f
-        const val CATCH_UP_RATE = 10f
+    private fun show(x: Float, y: Float, h: Float, from: Snapshot) {
+        carX = x
+        carY = y
+        heading = h
+        speed = hypot(from.vx, from.vy)
+        yawRate = from.yawRate
+        track.project(x, y, pos.s, pos, reach = if (count <= 1) track.length else 40f)
+    }
+
+    /** Shortest way round from one heading to another. */
+    private fun turn(from: Float, to: Float): Float {
+        var d = (to - from) % TWO_PI
+        if (d > PI) d -= TWO_PI
+        if (d < -PI) d += TWO_PI
+        return d
+    }
+
+    companion object {
+        /** How far in the past the car is shown. Has to cover a couple of snapshot gaps. */
+        const val DELAY = 0.12f
+        private const val MAX_COAST = 0.3f
+        private const val BUFFER = 16
+        private const val TELEPORT = 6f
+        private const val MAX_SPEED = 90f
+        private const val OFF_ROAD_LIMIT = 25f
+        private const val TWO_PI = (2 * PI).toFloat()
     }
 }

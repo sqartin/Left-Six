@@ -1,21 +1,36 @@
 package com.pacenote.core.net
 
+import com.pacenote.core.game.CabinAction
 import com.pacenote.core.game.Callout
 import com.pacenote.core.game.Role
 import com.pacenote.core.game.RunResult
 import com.pacenote.core.game.Snapshot
+import com.pacenote.core.game.TimeOfDay
+import com.pacenote.core.game.Weather
 import com.pacenote.core.sim.GameEvent
+
+/** What the host has picked in the lobby. Travels with [Message.Lobby] and [Message.Start]. */
+data class Setup(
+    val stage: Int = 0,
+    val hostRole: Role = Role.DRIVER,
+    val time: TimeOfDay = TimeOfDay.DAY,
+    val weather: Weather = Weather.CLEAR,
+    val car: Int = 0,
+)
 
 /** Everything two devices say to each other. One message is one line of text on the wire. */
 sealed class Message {
-    /** First thing each side sends. */
-    data class Hello(val version: Int) : Message()
+    /** First thing each side sends, and again whenever the other comes back. */
+    data class Hello(val version: Int, val name: String) : Message()
 
     /** Host to client: what is selected in the lobby. Also sends a client back to the lobby. */
-    data class Lobby(val stage: Int, val hostRole: Role) : Message()
+    data class Lobby(val setup: Setup, val hostReady: Boolean) : Message()
 
-    /** Host to client: build this stage from this seed and go. */
-    data class Start(val stage: Int, val seed: Long, val hostRole: Role) : Message()
+    /** Client to host: whether it has pressed Ready. */
+    data class ReadyState(val ready: Boolean) : Message()
+
+    /** Host to client: build this stage from this seed and go. Repeating it changes nothing. */
+    data class Start(val setup: Setup, val seed: Long) : Message()
 
     /** Asking the device in charge to do something; see [Ask]. */
     data class Request(val what: Ask) : Message()
@@ -31,6 +46,7 @@ sealed class Message {
     /** Navigating device to driving device. */
     data class Call(val callout: Callout) : Message()
     data object Flare : Message()
+    data class CabinDo(val action: CabinAction) : Message()
 
     data object Ping : Message()
     data object Bye : Message()

@@ -1,5 +1,8 @@
 package com.pacenote.core.game
 
+import com.pacenote.core.sim.CarPhysics
+import com.pacenote.core.sim.CarSpec
+import com.pacenote.core.track.Surface
 import com.pacenote.core.track.Track
 
 enum class Phase { COUNTDOWN, RUNNING, ENDED }
@@ -15,7 +18,13 @@ enum class Role {
 /** What the navigator can flash onto the driver's screen. */
 enum class Callout { LEFT, RIGHT, CAUTION, BRAKE }
 
-class DriverInput(var steer: Float = 0f, var throttle: Boolean = false, var brake: Boolean = false)
+/** Things the navigator can do in the cabin. None of them steer the car. */
+enum class CabinAction { WIPERS, DOOR, TABLET, CLUTTER, HORN }
+
+class DriverInput(
+    var steer: Float = 0f, var throttle: Boolean = false, var brake: Boolean = false,
+    var handbrake: Boolean = false,
+)
 
 data class RunResult(
     val outcome: Outcome,
@@ -39,19 +48,31 @@ data class RunResult(
 interface RunView {
     val stage: Stage
     val track: Track
+    val car: CarSpec
     val phase: Phase
     val paused: Boolean
     /** Seconds until the start; zero once running. */
     val countdown: Float
 
+    // Where the car is in the world, and along and across the road.
+    val carX: Float
+    val carY: Float
+    val heading: Float
     val carS: Float
     val carLat: Float
     val speed: Float
+    val driftAngle: Float
+    val yawRate: Float
     val steer: Float
     val slip: Float
+    val roll: Float
+    val pitch: Float
+    val heave: Float
+    val surface: Surface
     val offroad: Boolean
     val inWater: Boolean
     val braking: Boolean
+    val handbrake: Boolean
     val damage: Float
 
     val timeLeft: Float
@@ -65,39 +86,80 @@ interface RunView {
     /** Seconds until the navigator can fire another flare. */
     val flareCooldown: Float
 
+    // The cabin.
+    val weather: Weather
+    /** Mud on the windscreen, 0 clean to 1 blind. */
+    val mud: Float
+    /** Rain or snow on the windscreen, 0..1. */
+    val rain: Float
+    val wipers: Boolean
+    val doorOpen: Boolean
+    /** The navigator's tablet is on the floor. */
+    val tabletDown: Boolean
+    /** How far the navigator has got picking it up, 0..1. */
+    val tabletGrab: Float
+    /** Loose things lying on the tablet. */
+    val clutter: Int
+    val hornLeft: Float
+
+    /** The animal on or near the road right now: index into [Track.animals], or -1. */
+    val animalId: Int
+    val animalLat: Float
+    val animalFleeing: Boolean
+    val animalHit: Boolean
+
     val result: RunResult?
 
     fun isHazardHit(id: Int): Boolean
 
+    /** How far the driver can see, in metres. */
+    val sight: Float get() = Conditions.sight(time, weather, stage.sightScale)
+
+    /** How much of the windscreen is hidden, 0..1. */
+    val blinded: Float get() = maxOf(mud, rain * 0.55f).coerceIn(0f, 1f)
+
+    val carZ: Float get() = track.elevationAt(carS)
     val gear: Int get() = gearFor(speed)
+    val rpm: Float get() = rpmFor(speed)
+    val time: TimeOfDay
 
     val progress: Float
         get() = ((carS - track.startS) / (track.finishS - track.startS)).coerceIn(0f, 1f)
 
     companion object {
-        private val GEAR_TOPS = floatArrayOf(9f, 17f, 26f, 36f)
-
         fun gearFor(speed: Float): Int {
-            for (i in GEAR_TOPS.indices) if (speed < GEAR_TOPS[i]) return i + 1
-            return GEAR_TOPS.size + 1
+            val tops = CarPhysics.GEAR_TOPS
+            for (i in tops.indices) if (speed < tops[i]) return i + 1
+            return tops.size
+        }
+
+        fun rpmFor(speed: Float): Float {
+            val tops = CarPhysics.GEAR_TOPS
+            val g = gearFor(speed) - 1
+            val low = if (g == 0) 0f else tops[g - 1] * 0.72f
+            return (((speed - low) / (tops[g] - low)) * 0.85f + 0.15f).coerceIn(0.12f, 1f)
         }
     }
 }
 
-/** The state the driving device sends the other one, about 30 times a second. */
+/** The state the driving device sends the other one, about 20 times a second. */
 data class Snapshot(
     val tick: Int,
     val phase: Phase,
     val paused: Boolean,
     val countdown: Float,
-    val carS: Float,
-    val carLat: Float,
-    val speed: Float,
+    val x: Float,
+    val y: Float,
+    val heading: Float,
+    val vx: Float,
+    val vy: Float,
+    val yawRate: Float,
     val steer: Float,
     val slip: Float,
     val offroad: Boolean,
     val inWater: Boolean,
     val braking: Boolean,
+    val handbrake: Boolean,
     val damage: Float,
     val timeLeft: Float,
     val elapsed: Float,
@@ -107,4 +169,17 @@ data class Snapshot(
     val callout: Callout?,
     val flareLeft: Float,
     val flareCooldown: Float,
+    val weather: Weather,
+    val mud: Float,
+    val rain: Float,
+    val wipers: Boolean,
+    val doorOpen: Boolean,
+    val tabletDown: Boolean,
+    val tabletGrab: Float,
+    val clutter: Int,
+    val hornLeft: Float,
+    val animalId: Int,
+    val animalLat: Float,
+    val animalFleeing: Boolean,
+    val animalHit: Boolean,
 )

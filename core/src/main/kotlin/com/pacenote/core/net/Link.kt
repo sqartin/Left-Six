@@ -5,6 +5,13 @@ import java.util.concurrent.ConcurrentLinkedQueue
 /** A two-way message pipe to the other device. Safe to use from the game loop: nothing blocks. */
 interface Link : AutoCloseable {
     val isOpen: Boolean
+
+    /**
+     * False while the other device is known to be away but may come back (an online room keeps
+     * its seat for a while). Messages sent meanwhile are lost. A link that cannot tell is always
+     * true here.
+     */
+    val peerPresent: Boolean get() = isOpen
     fun send(message: Message)
 
     /** The next message that has arrived, or null. */

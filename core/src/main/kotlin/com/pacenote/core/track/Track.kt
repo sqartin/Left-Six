@@ -46,6 +46,33 @@ data class Fork(val start: Float, val end: Float, val open: Side)
 
 data class Checkpoint(val s: Float, val bonus: Float)
 
+/** What the tyres are on. [grip] scales every tyre force; [drag] is rolling resistance in m/s² per m/s. */
+enum class Surface(val grip: Float, val drag: Float, val rough: Float, val label: String) {
+    ASPHALT(1.0f, 0.00f, 0.05f, "tarmac"),
+    GRAVEL(0.78f, 0.02f, 0.45f, "gravel"),
+    MUD(0.55f, 0.10f, 0.6f, "mud"),
+    WET(0.72f, 0.01f, 0.05f, "wet tarmac"),
+    SNOW(0.42f, 0.025f, 0.3f, "snow"),
+    /** Off the road: the verge. Not a road surface a stage can be laid in. */
+    GRASS(0.5f, 0.22f, 0.9f, "grass"),
+    /** Standing water over whatever is underneath. */
+    FORD(0.5f, 0.45f, 0.3f, "water"),
+}
+
+/** What is beyond the shoulder on one side of the road. */
+enum class Edge { BANK, WALL, CLIFF }
+
+/** What the land beside the road looks like; the renderer dresses the stage from it. */
+enum class Scenery { FIELDS, VILLAGE, FARM, ROCK, WOODS }
+
+enum class AnimalKind(val halfSize: Float, val walk: Float) { SHEEP(0.6f, 1.6f), COW(1.0f, 1.1f), DEER(0.7f, 3.2f) }
+
+/** An animal that starts across the road when the car gets near. [from] is the side it starts on. */
+data class AnimalSpec(val id: Int, val kind: AnimalKind, val s: Float, val from: Side)
+
+/** Where a point in the world sits relative to the road. */
+class TrackPos(var s: Float = 0f, var lat: Float = 0f)
+
 class Track internal constructor(
     val name: String,
     val length: Float,
@@ -57,6 +84,12 @@ class Track internal constructor(
     private val headings: FloatArray,
     private val curvatures: FloatArray,
     private val halfWidths: FloatArray,
+    private val elevations: FloatArray,
+    private val surfaces: ByteArray,
+    private val leftEdges: ByteArray,
+    private val rightEdges: ByteArray,
+    private val sceneries: ByteArray,
+    val animals: List<AnimalSpec>,
     /** Sorted by [Hazard.startS]; a hazard's id is its index here. */
     val hazards: List<Hazard>,
     val forks: List<Fork>,
@@ -70,6 +103,48 @@ class Track internal constructor(
     fun headingAt(s: Float): Float = lerp(headings, s)
     fun curvatureAt(s: Float): Float = lerp(curvatures, s)
     fun halfWidthAt(s: Float): Float = lerp(halfWidths, s)
+
+    fun elevationAt(s: Float): Float = lerp(elevations, s)
+
+    /** Rise over run: positive is uphill in the direction of travel. */
+    fun gradeAt(s: Float): Float {
+        val i = index(s).coerceAtMost(elevations.size - 2)
+        return (elevations[i + 1] - elevations[i]) / STEP
+    }
+
+    fun surfaceAt(s: Float): Surface = SURFACES[surfaces[index(s)].toInt()]
+    fun edgeAt(s: Float, side: Side): Edge = EDGES[(if (side == Side.LEFT) leftEdges else rightEdges)[index(s)].toInt()]
+    fun sceneryAt(s: Float): Scenery = SCENERIES[sceneries[index(s)].toInt()]
+
+    private fun index(s: Float): Int = (s / STEP + 0.5f).toInt().coerceIn(0, xs.size - 1)
+
+    /**
+     * Finds where world point ([x], [y]) is along and across the road, searching [reach] metres
+     * either side of [hint]. A car only ever moves a few centimetres a tick, so the hint is its
+     * last known distance.
+     */
+    fun project(x: Float, y: Float, hint: Float, out: TrackPos, reach: Float = 30f) {
+        val from = ((hint - reach) / STEP).toInt().coerceIn(0, xs.size - 2)
+        val to = ((hint + reach) / STEP).toInt().coerceIn(0, xs.size - 2)
+        var best = Float.MAX_VALUE
+        for (i in from..to) {
+            val ax = xs[i]
+            val ay = ys[i]
+            val dx = xs[i + 1] - ax
+            val dy = ys[i + 1] - ay
+            val len2 = dx * dx + dy * dy
+            val t = (((x - ax) * dx + (y - ay) * dy) / len2).coerceIn(0f, 1f)
+            val px = ax + dx * t - x
+            val py = ay + dy * t - y
+            val d2 = px * px + py * py
+            if (d2 < best) {
+                best = d2
+                out.s = (i + t) * STEP
+                // Right of travel is positive: the cross product of the road direction and the offset.
+                out.lat = ((x - ax) * dy - (y - ay) * dx) / kotlin.math.sqrt(len2)
+            }
+        }
+    }
 
     fun worldX(s: Float, lat: Float): Float = centerX(s) + sin(headingAt(s)) * lat
     fun worldY(s: Float, lat: Float): Float = centerY(s) - cos(headingAt(s)) * lat
@@ -98,5 +173,9 @@ class Track internal constructor(
 
         /** Drivable rough ground either side of the road before the bank. */
         const val SHOULDER = 3f
+
+        private val SURFACES = Surface.entries
+        private val EDGES = Edge.entries
+        private val SCENERIES = Scenery.entries
     }
 }

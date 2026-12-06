@@ -26,7 +26,13 @@ import kotlin.math.sin
  */
 class TrackBuilder(private val name: String, private val halfWidth: Float) {
 
-    private class Section(val start: Float, val length: Float, val curvature: Float)
+    private class Section(
+        val start: Float, val length: Float, val curvature: Float,
+        val surface: Surface, val grade: Float, val halfWidth: Float,
+        val left: Edge, val right: Edge, val scenery: Scenery,
+    )
+    private class AnimalPlan(val s: Float, val kind: AnimalKind)
+    private class MarkSpec(val s: Float, val kind: NoteKind, val number: Int)
     private class TurnSpec(val s: Float, val dir: Side, val radius: Float, val angleDeg: Float)
     private class RockSpec(val s: Float, val lat: Float, val mirror: Boolean)
     private class SideSpec(val s: Float, val keep: Side, val mirror: Boolean)
@@ -41,14 +47,47 @@ class TrackBuilder(private val name: String, private val halfWidth: Float) {
     private val waters = ArrayList<WaterSpec>()
     private val forkSpecs = ArrayList<ForkSpec>()
     private val checkpoints = ArrayList<Checkpoint>()
+    private val animalPlans = ArrayList<AnimalPlan>()
+    private val marks = ArrayList<MarkSpec>()
     private var cursor = 0f
+    private var surface = Surface.GRAVEL
+    private var grade = 0f
+    private var width = halfWidth
+    private var leftEdge = Edge.BANK
+    private var rightEdge = Edge.BANK
+    private var scenery = Scenery.FIELDS
+
+    /** Everything laid after this is on [surface]. The navigator gets a note where it changes. */
+    fun surface(surface: Surface) = apply {
+        if (surface != this.surface && cursor > 0f) marks += MarkSpec(cursor, NoteKind.SURFACE, surface.ordinal)
+        this.surface = surface
+    }
+
+    /** Slope of everything laid after this, in percent; positive climbs. */
+    fun slope(percent: Float) = apply { grade = percent / 100f }
+
+    /** Half width of everything laid after this; the road tapers to it. */
+    fun width(halfWidth: Float) = apply {
+        if (halfWidth < width - 0.7f) marks += MarkSpec(cursor, NoteKind.NARROW, 0)
+        width = halfWidth
+    }
+
+    fun edges(left: Edge, right: Edge) = apply {
+        leftEdge = left
+        rightEdge = right
+    }
+
+    fun scenery(scenery: Scenery) = apply { this.scenery = scenery }
+
+    /** An animal that wanders across the road as the car arrives; the seed picks its side. */
+    fun animal(ahead: Float, kind: AnimalKind) = apply { animalPlans += AnimalPlan(cursor + ahead, kind) }
     private var finishS = -1f
 
     /** Distance laid so far; handy when tuning a stage. */
     val laid: Float get() = cursor
 
     fun straight(length: Float) = apply {
-        sections += Section(cursor, length, 0f)
+        sections += section(length, 0f)
         cursor += length
     }
 
@@ -59,9 +98,12 @@ class TrackBuilder(private val name: String, private val halfWidth: Float) {
         require(dir != Side.CENTER) { "a turn goes left or right" }
         val length = radius * angleDeg * DEG_TO_RAD
         turns += TurnSpec(cursor, dir, radius, angleDeg)
-        sections += Section(cursor, length, dir.sign / radius)
+        sections += section(length, dir.sign / radius)
         cursor += length
     }
+
+    private fun section(length: Float, curvature: Float) =
+        Section(cursor, length, curvature, surface, grade, width, leftEdge, rightEdge, scenery)
 
     fun rock(ahead: Float, lat: Float, mirror: Boolean = true) = apply {
         rocks += RockSpec(cursor + ahead, lat, mirror)
@@ -117,7 +159,12 @@ class TrackBuilder(private val name: String, private val halfWidth: Float) {
         val forks = forkSpecs.sortedBy { it.s }.map {
             Fork(it.s, it.s + it.length, if (rng.nextBoolean()) Side.LEFT else Side.RIGHT)
         }
-        val halfWidths = FloatArray(count) { i -> halfWidth + forkWidening(i * Track.STEP, forks) }
+        val perSample = Array(count) { i -> sectionAt(i * Track.STEP) }
+        val widths = smooth(FloatArray(count) { perSample[it].halfWidth }, WIDTH_EASE)
+        val halfWidths = FloatArray(count) { i -> widths[i] + forkWidening(i * Track.STEP, forks) }
+        val grades = smooth(FloatArray(count) { perSample[it].grade }, GRADE_EASE)
+        val elevations = FloatArray(count)
+        for (i in 1 until count) elevations[i] = elevations[i - 1] + grades[i] * Track.STEP
 
         val hazards = ArrayList<Hazard>()
         val notes = ArrayList<PaceNote>()
@@ -173,6 +220,12 @@ class TrackBuilder(private val name: String, private val halfWidth: Float) {
             notes += PaceNote(f.start, NoteKind.FORK, f.open)
         }
 
+        for (m in marks) notes += PaceNote(m.s, m.kind, number = m.number)
+        val animals = animalPlans.sortedBy { it.s }.mapIndexed { i, a ->
+            notes += PaceNote(a.s, NoteKind.ANIMALS)
+            AnimalSpec(i, a.kind, a.s, if (rng.nextBoolean()) Side.LEFT else Side.RIGHT)
+        }
+
         val sortedCheckpoints = checkpoints.sortedBy { it.s }
         sortedCheckpoints.forEachIndexed { i, c -> notes += PaceNote(c.s, NoteKind.CHECKPOINT, number = i + 1) }
         notes += PaceNote(finishS, NoteKind.FINISH)
@@ -187,6 +240,12 @@ class TrackBuilder(private val name: String, private val halfWidth: Float) {
             finishS = finishS,
             baseHalfWidth = halfWidth,
             xs = xs, ys = ys, headings = headings, curvatures = curvature, halfWidths = halfWidths,
+            elevations = elevations,
+            surfaces = ByteArray(count) { perSample[it].surface.ordinal.toByte() },
+            leftEdges = ByteArray(count) { perSample[it].left.ordinal.toByte() },
+            rightEdges = ByteArray(count) { perSample[it].right.ordinal.toByte() },
+            sceneries = ByteArray(count) { perSample[it].scenery.ordinal.toByte() },
+            animals = animals,
             hazards = sortedHazards,
             forks = forks,
             checkpoints = sortedCheckpoints,
@@ -216,6 +275,21 @@ class TrackBuilder(private val name: String, private val halfWidth: Float) {
         return out
     }
 
+    private fun sectionAt(s: Float): Section {
+        for (sec in sections) if (s < sec.start + sec.length) return sec
+        return sections.last()
+    }
+
+    private fun smooth(raw: FloatArray, radius: Int): FloatArray {
+        val out = FloatArray(raw.size)
+        for (i in raw.indices) {
+            var sum = 0f
+            for (j in i - radius..i + radius) sum += raw[j.coerceIn(0, raw.size - 1)]
+            out[i] = sum / (2 * radius + 1)
+        }
+        return out
+    }
+
     private fun forkWidening(s: Float, forks: List<Fork>): Float {
         var widest = 0f
         for (f in forks) {
@@ -234,6 +308,8 @@ class TrackBuilder(private val name: String, private val halfWidth: Float) {
         private const val START_S = 12f
         private const val RUN_OFF = 90f
         private const val EASE_SAMPLES = 4
+        private const val WIDTH_EASE = 6
+        private const val GRADE_EASE = 10
 
         private const val ROCK_HALF = 0.9f
         private const val ROCK_SIDE_THRESHOLD = 1.2f

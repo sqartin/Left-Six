@@ -1,0 +1,16 @@
+{
+  "name": "pacenote-relay",
+  "version": "1.0.0",
+  "private": true,
+  "description": "WebSocket room relay for two-player games",
+  "type": "module",
+  "main": "src/relay.js",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test \"test/*.test.js\""
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

@@ -9,6 +9,7 @@ import com.pacenote.core.sim.CarSpec
 import com.pacenote.core.track.AnimalKind
 import com.pacenote.core.track.HazardType
 import com.pacenote.core.track.Track
+import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.abs
@@ -42,6 +43,12 @@ class WorldRenderer(private val gl: Gl) {
     var quality = 1f
     /** 0xRRGGBB body paint. */
     var carColor = 0x1f6fd0
+    /**
+     * Opens a file of the game's assets by name, or returns null if there is none. The renderer
+     * asks for [ModelLibrary.FILE] once, the first time it builds anything; without it (or
+     * with this left null) everything is drawn with the plainer built-in models.
+     */
+    var assets: ((String) -> InputStream?)? = null
 
     /** Draw calls and triangles submitted by the last [draw]; for tuning and tests. */
     var lastDrawCalls = 0; private set
@@ -69,12 +76,20 @@ class WorldRenderer(private val gl: Gl) {
     private var tileMeshes = arrayOfNulls<GlMesh>(0)
     private var carBody: GlMesh? = null
     private var carDoor: GlMesh? = null
+    private var carDoorHole: GlMesh? = null
+    private var carDoorTrim: GlMesh? = null
     private var carWheel: GlMesh? = null
+    private var carWheelRight: GlMesh? = null
+    private var carInterior: GlMesh? = null
+    private var carSteering: GlMesh? = null
     private var skyMesh: GlMesh? = null
     private var dynMesh: GlMesh? = null
     private var fxMesh: GlMesh? = null
 
+    private var library: ModelLibrary? = null
     private var carModel = CarModel(CarSpec())
+    private val projCabin = FloatArray(16)
+    private val viewProjCabin = FloatArray(16)
     private val atmosphere = Atmosphere()
     private val camera = Camera()
     private val particles = Particles()
@@ -91,6 +106,7 @@ class WorldRenderer(private val gl: Gl) {
     private var clock = 0f
     private var wheelSpin = 0f
     private var doorAngle = 0f
+    private var steerShown = 0f
     private var animalHitAt = -1f
     private var lastAnimal = -1
     private var lastCamX = 0f
@@ -160,8 +176,21 @@ class WorldRenderer(private val gl: Gl) {
         ready = true
         chunkMeshes = arrayOfNulls(0)
         tileMeshes = arrayOfNulls(0)
+        models()
         uploadCar()
         uploadWorld()
+    }
+
+    /** The model library, read on first use. */
+    private fun models(): ModelLibrary {
+        var l = library
+        if (l == null) {
+            l = try { ModelLibrary.read(assets?.invoke(ModelLibrary.FILE)) } catch (e: Exception) { ModelLibrary.EMPTY }
+            library = l
+            // The car built before the library was known is the plain one: build it again.
+            carModel = CarModel(carModel.spec, l)
+        }
+        return l
     }
 
     fun onResize(width: Int, height: Int) {
@@ -183,10 +212,11 @@ class WorldRenderer(private val gl: Gl) {
         val turn = stage.weatherTurn
         if (turn != null) reach = max(reach, Conditions.sight(run.time, turn, stage.sightScale))
         val q = quality.coerceIn(0.5f, 1f)
-        val w = World.build(run.track, stage.environment, reach * q, q)
+        val lib = models()
+        val w = World.build(run.track, stage.environment, reach * q, q, lib, run.time)
         world = w
         if (run.car != carModel.spec) {
-            carModel = CarModel(run.car)
+            carModel = CarModel(run.car, lib)
             if (ready) { releaseCar(); uploadCar() }
         }
         val n = w.track.hazards.size
@@ -272,9 +302,15 @@ class WorldRenderer(private val gl: Gl) {
     }
 
     private fun uploadCar() {
-        carBody = upload(carModel.body.build())
-        carDoor = upload(carModel.door.build())
-        carWheel = upload(carModel.wheel.build())
+        val c = carModel
+        carBody = upload(c.body.build())
+        carDoor = upload(c.door.build())
+        carDoorHole = upload(c.doorHole.build())
+        carDoorTrim = upload(c.doorTrim.build())
+        carWheel = upload(c.wheel.build())
+        carWheelRight = upload(c.wheelRight.build())
+        carInterior = upload(c.interior.build())
+        carSteering = upload(c.steering.build())
     }
 
     private fun release(m: GlMesh?) {
@@ -292,8 +328,10 @@ class WorldRenderer(private val gl: Gl) {
     }
 
     private fun releaseCar() {
-        release(carBody); release(carDoor); release(carWheel)
-        carBody = null; carDoor = null; carWheel = null
+        release(carBody); release(carDoor); release(carDoorHole); release(carDoorTrim)
+        release(carWheel); release(carWheelRight); release(carInterior); release(carSteering)
+        carBody = null; carDoor = null; carDoorHole = null; carDoorTrim = null
+        carWheel = null; carWheelRight = null; carInterior = null; carSteering = null
     }
 
     // --- one frame ----------------------------------------------------------------------------
@@ -322,7 +360,7 @@ class WorldRenderer(private val gl: Gl) {
         Mat4.rotateX(body, frame.roll)
         Mat4.rotateY(body, -frame.pitch)
 
-        camera.update(cameraMode, frame, groundZ, grade, body, terrain, step)
+        camera.update(cameraMode, frame, groundZ, grade, body, terrain, carModel, step)
         val camX = camera.eyeX; val camY = camera.eyeY; val camZ = camera.eyeZ
         if (step > 0f && !firstFrame) {
             val k = 1f - exp(-step * 8f)
@@ -405,7 +443,8 @@ class WorldRenderer(private val gl: Gl) {
                 lastTriangles += dyn.count / 3
             }
         }
-        car(frame, step)
+        val inside = cameraMode != CameraMode.CHASE
+        if (!inside) car(frame, step, false)
 
         // ---- sky, behind everything already drawn ----
         gl.depthFunc(Gl.LEQUAL)
@@ -465,6 +504,17 @@ class WorldRenderer(private val gl: Gl) {
         }
         gl.depthMask(true)
         gl.depthFunc(Gl.LESS)
+        if (inside) {
+            // From on or in the car, the car is drawn last over a fresh depth buffer with planes
+            // of its own: nothing of it clips at the eye, and the world keeps its depth precision.
+            gl.clear(Gl.DEPTH_BUFFER_BIT)
+            gl.enable(Gl.CULL_FACE)
+            Mat4.perspective(projCabin, camera.fov, aspect, Camera.CABIN_NEAR, Camera.CABIN_FAR)
+            Mat4.multiply(viewProjCabin, projCabin, view)
+            gl.useProgram(worldProgram)
+            gl.uniformMatrix4f(wu[W_VIEWPROJ], viewProjCabin)
+            car(frame, step, cameraMode == CameraMode.COCKPIT)
+        }
         gl.bindVertexArray(0)
         firstFrame = false
     }
@@ -584,7 +634,7 @@ class WorldRenderer(private val gl: Gl) {
 
     // --- the car ------------------------------------------------------------------------------
 
-    private fun car(f: FrameState, dt: Float) {
+    private fun car(f: FrameState, dt: Float, cockpit: Boolean) {
         val bodyMesh = carBody ?: return
         val c = carModel
         val damage = M.clamp01(f.damage / 100f)
@@ -596,20 +646,20 @@ class WorldRenderer(private val gl: Gl) {
         // The driver's door flaps on its hinge once it has come open.
         val want = if (f.doorOpen) 1.05f + 0.12f * sin(clock * 7f) * M.clamp01(f.speed / 15f) else 0f
         doorAngle += (want - doorAngle) * (1f - exp(-dt * 9f))
-        val doorMesh = carDoor
-        if (doorMesh != null) {
-            Mat4.copy(model, body)
-            Mat4.translate(model, c.hingeX, c.hingeY, 0f)
-            Mat4.rotateZ(model, -doorAngle)
-            gl.uniformMatrix4f(wu[W_MODEL], model)
-            drawMesh(doorMesh)
-        }
+        val open = doorAngle > 0.02f
+        if (open) carDoorHole?.let { drawMesh(it) }
+        Mat4.copy(model, body)
+        Mat4.translate(model, c.hingeX, c.hingeY, 0f)
+        Mat4.rotateZ(model, -doorAngle)
+        gl.uniformMatrix4f(wu[W_MODEL], model)
+        if (open || c.drawClosedDoor) carDoor?.let { drawMesh(it) }
         gl.uniform1f(wu[W_DENT], 0f)
+        if (cockpit) carDoorTrim?.let { drawMesh(it) }
 
-        wheelSpin = (wheelSpin + f.speed / c.wheelRadius * dt) % M.TAU
-        val wheelMesh = carWheel
-        if (wheelMesh != null) {
+        if (cameraMode == CameraMode.CHASE) {
+            wheelSpin = (wheelSpin + f.speed / c.wheelRadius * dt) % M.TAU
             for (i in 0 until 4) {
+                val wheelMesh = (if (i % 2 == 0) carWheel else carWheelRight) ?: continue
                 Mat4.copy(model, body)
                 Mat4.translate(model, c.wheelXY[i * 2], c.wheelXY[i * 2 + 1], c.wheelRadius + f.wheelTravel[i].coerceIn(-0.12f, 0.12f))
                 if (i < 2) Mat4.rotateZ(model, -f.steerAngle)
@@ -619,6 +669,19 @@ class WorldRenderer(private val gl: Gl) {
                 gl.uniformMatrix4f(wu[W_MODEL], model)
                 drawMesh(wheelMesh)
             }
+        }
+        if (cockpit) {
+            gl.uniformMatrix4f(wu[W_MODEL], body)
+            carInterior?.let { drawMesh(it) }
+            // The wheel turns several times further than the road wheels, as through a real rack.
+            val turn = (f.steerAngle * STEERING_RATIO).coerceIn(-2.2f, 2.2f)
+            steerShown += (turn - steerShown) * (1f - exp(-dt * 18f))
+            Mat4.copy(model, body)
+            Mat4.translate(model, c.steeringHub[0], c.steeringHub[1], c.steeringHub[2])
+            Mat4.rotateY(model, c.steeringTilt)
+            Mat4.rotateX(model, steerShown)
+            gl.uniformMatrix4f(wu[W_MODEL], model)
+            carSteering?.let { drawMesh(it) }
         }
         gl.uniformMatrix4f(wu[W_MODEL], identity)
     }
@@ -645,24 +708,26 @@ class WorldRenderer(private val gl: Gl) {
         // Lamp glows.
         if (lamp > 0.05f) {
             val g = min(1f, lamp)
+            val p = c.headLamp
             var side = -1
             while (side <= 1) {
-                val y = side * 0.56f
+                val y = side * p[1]
                 fx.billboard(
-                    Mat4.transformX(body, c.spec.halfLength + 0.02f, y, 0.6f) - camX, Mat4.transformY(body, c.spec.halfLength + 0.02f, y, 0.6f) - camY,
-                    Mat4.transformZ(body, c.spec.halfLength + 0.02f, y, 0.6f) - camZ, 0.55f, FxBatch.GLOW, 1f, 0.95f, 0.8f, 0.55f * g,
+                    Mat4.transformX(body, p[0] + 0.06f, y, p[2]) - camX, Mat4.transformY(body, p[0] + 0.06f, y, p[2]) - camY,
+                    Mat4.transformZ(body, p[0] + 0.06f, y, p[2]) - camZ, 0.55f, FxBatch.GLOW, 1f, 0.95f, 0.8f, 0.55f * g,
                 )
                 side += 2
             }
         }
         if ((f.braking || f.handbrake) || lamp > 0.05f) {
             val g = if (f.braking || f.handbrake) 0.8f else 0.25f
+            val p = c.tailLamp
             var side = -1
             while (side <= 1) {
-                val y = side * 0.6f
+                val y = side * p[1]
                 fx.billboard(
-                    Mat4.transformX(body, -c.spec.halfLength - 0.04f, y, 0.86f) - camX, Mat4.transformY(body, -c.spec.halfLength - 0.04f, y, 0.86f) - camY,
-                    Mat4.transformZ(body, -c.spec.halfLength - 0.04f, y, 0.86f) - camZ, if (g > 0.5f) 0.42f else 0.3f, FxBatch.GLOW, 1f, 0.12f, 0.06f, g,
+                    Mat4.transformX(body, p[0] - 0.06f, y, p[2]) - camX, Mat4.transformY(body, p[0] - 0.06f, y, p[2]) - camY,
+                    Mat4.transformZ(body, p[0] - 0.06f, y, p[2]) - camZ, if (g > 0.5f) 0.42f else 0.3f, FxBatch.GLOW, 1f, 0.12f, 0.06f, g,
                 )
                 side += 2
             }
@@ -692,6 +757,7 @@ class WorldRenderer(private val gl: Gl) {
         private const val FX_QUADS = 2048
         private const val FLARE_RANGE = 170f
         private const val FLARE_HEIGHT = 16f
+        private const val STEERING_RATIO = 5.5f
 
         private val W_NAMES = arrayOf(
             "u_viewProj", "u_model", "u_camPos", "u_dent", "u_sunColor", "u_ambSky", "u_ambGround", "u_fog", "u_carRel",

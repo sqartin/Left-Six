@@ -41,6 +41,7 @@ tasks.test {
     systemProperty("gl.lib", glLibrary)
     systemProperty("org.lwjgl.opengles.explicitInit", "true")
     // -Pshots=night,fork renders only the shots whose name contains one of these.
+    systemProperty("models.dir", rootProject.file("app/src/main/assets/models").path)
     systemProperty("shots.only", (findProperty("shots") as String?) ?: "")
     outputs.upToDateWhen { false }
     testLogging { showStandardStreams = true }
@@ -65,4 +66,14 @@ tasks.register<Exec>("stopXvfb") {
     onlyIf { display.isNotEmpty() && System.getenv("DISPLAY").isNullOrEmpty() }
     commandLine("pkill", "-f", "Xvfb $display -screen")
     isIgnoreExitValue = true
+}
+
+// Rebuilds the game's model file from the Kenney glTF packs. The result is checked in, so this
+// only needs running when the list of models or their grading changes.
+tasks.register<JavaExec>("convertModels") {
+    group = "assets"
+    description = "Converts third_party/kenney/*.glb into app/src/main/assets/models/models.bin"
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass.set("com.pacenote.render.tools.ModelConverter")
+    args(rootProject.file("third_party/kenney").path, rootProject.file("app/src/main/assets/models/models.bin").path)
 }

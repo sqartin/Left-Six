@@ -100,7 +100,7 @@ class RenderShotsTest {
     private fun shoot(session: Session, name: String, mode: CameraMode = CameraMode.CHASE) {
         val full = session.name + "_" + name
         renderer.cameraMode = mode
-        if (mode == CameraMode.HOOD) repeat(3) { warm(session, 1f / 60f) }
+        if (mode != CameraMode.CHASE) repeat(3) { warm(session, 1f / 60f) }
         renderer.onResize(WIDTH, HEIGHT)
         session.capture()
         gl.drawCalls = 0
@@ -162,6 +162,22 @@ class RenderShotsTest {
         val cow = track.animals[1]
         driveTo(s, cow.s - 30f); shoot(s, "10_cow")
         driveTo(s, track.finishS - 45f); shoot(s, "11_finish")
+    }
+
+    @Test
+    fun cockpit() {
+        if (!wanted("cab")) return
+        val s = open(0, name = "cab")
+        warm(s, 0.016f)
+        shoot(s, "01_start_chase")
+        shoot(s, "02_start", CameraMode.COCKPIT)
+        shoot(s, "03_start_hood", CameraMode.HOOD)
+        driveTo(s, 290f); shoot(s, "04_in_right", CameraMode.COCKPIT)
+        shoot(s, "05_in_right_chase")
+        s.doorOpen = true
+        hold(s, 0.6f, steer = -0.5f, throttle = true)
+        shoot(s, "06_door_open", CameraMode.COCKPIT)
+        shoot(s, "07_door_open_chase")
     }
 
     @Test
@@ -332,6 +348,7 @@ class RenderShotsTest {
         private lateinit var gl: LwjglGl
         private lateinit var renderer: WorldRenderer
         private val dir = File(System.getProperty("shots.dir", "build/shots"))
+        private val modelsDir = File(System.getProperty("models.dir", "../app/src/main/assets/models"))
         private val only = System.getProperty("shots.only", "").split(',').map { it.trim() }.filter { it.isNotEmpty() }
         private val sheet = ArrayList<Pair<String, BufferedImage>>()
         private var maxDraws = 0
@@ -344,6 +361,7 @@ class RenderShotsTest {
             println("GL: " + context.description)
             gl = LwjglGl()
             renderer = WorldRenderer(gl)
+            renderer.assets = { name -> File(modelsDir, name).takeIf { it.isFile }?.inputStream() }
             renderer.onSurfaceCreated()
             renderer.onResize(WIDTH, HEIGHT)
             assertEquals(Gl.NO_ERROR, gl.getError())

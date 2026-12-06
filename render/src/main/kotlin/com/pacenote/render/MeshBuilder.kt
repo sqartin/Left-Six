@@ -63,6 +63,23 @@ class MeshData(
     }
 }
 
+/** How a library model's vertices are coloured and what they are made of, by [ModelClass]. */
+open class ModelStyle {
+    open fun color(cls: Int, rgb: Int): Int = rgb
+    open fun material(cls: Int, base: Int): Int = when (cls) {
+        ModelClass.PAINT -> Material.PAINT
+        ModelClass.GLASS -> Material.GLASS
+        ModelClass.HEAD_LIGHT -> Material.HEAD_LIGHT
+        ModelClass.TAIL_LIGHT -> Material.BRAKE_LIGHT
+        ModelClass.WINDOW -> Material.WINDOW
+        else -> base
+    }
+
+    companion object {
+        val PLAIN = ModelStyle()
+    }
+}
+
 /**
  * Accumulates flat-shaded triangles: positions, per-face normals and vertex colours. Shapes are
  * emitted through the current [transform], so a prop can be modelled around the origin and
@@ -316,6 +333,43 @@ class MeshBuilder(initialVertices: Int = 1024) {
             }
         }
         hexa(p)
+    }
+
+    /**
+     * Emits one part of a library model through the current transform. [style] decides each
+     * vertex's colour and material from what it is; positions are taken relative to
+     * ([ox], [oy], [oz]) in model space, so a wheel can be emitted about its own hub.
+     */
+    fun model(part: ModelPart, style: ModelStyle = ModelStyle.PLAIN, ox: Float = 0f, oy: Float = 0f, oz: Float = 0f) {
+        val n = part.indices.size
+        ensure(n)
+        val m = transform
+        // Normals go through the cofactor matrix so a squashed model is still lit correctly.
+        val c00 = m[5] * m[10] - m[6] * m[9]; val c01 = m[6] * m[8] - m[4] * m[10]; val c02 = m[4] * m[9] - m[5] * m[8]
+        val c10 = m[2] * m[9] - m[1] * m[10]; val c11 = m[0] * m[10] - m[2] * m[8]; val c12 = m[1] * m[8] - m[0] * m[9]
+        val c20 = m[1] * m[6] - m[2] * m[5]; val c21 = m[2] * m[4] - m[0] * m[6]; val c22 = m[0] * m[5] - m[1] * m[4]
+        val keep = material
+        // A mirroring transform turns triangles inside out: wind them the other way.
+        val mirrored = m[0] * c00 + m[4] * c01 + m[8] * c02 < 0f
+        val sign = if (mirrored) -1f else 1f
+        for (k0 in 0 until n) {
+            val k = if (mirrored) k0 - k0 % 3 + (2 - k0 % 3) else k0
+            val i = part.indices[k].toInt() and 0xffff
+            val x = part.pos[i * 3] - ox; val y = part.pos[i * 3 + 1] - oy; val z = part.pos[i * 3 + 2] - oz
+            val ax = part.nrm[i * 3].toFloat(); val ay = part.nrm[i * 3 + 1].toFloat(); val az = part.nrm[i * 3 + 2].toFloat()
+            var nx = (c00 * ax + c01 * ay + c02 * az) * sign
+            var ny = (c10 * ax + c11 * ay + c12 * az) * sign
+            var nz = (c20 * ax + c21 * ay + c22 * az) * sign
+            val l = sqrt(nx * nx + ny * ny + nz * nz)
+            if (l > 1e-9f) { nx /= l; ny /= l; nz /= l } else { nx = 0f; ny = 0f; nz = 1f }
+            val cls = part.cls[i].toInt()
+            material = style.material(cls, keep)
+            vertex(
+                Mat4.transformX(m, x, y, z), Mat4.transformY(m, x, y, z), Mat4.transformZ(m, x, y, z),
+                nx, ny, nz, style.color(cls, part.rgb[i]), param,
+            )
+        }
+        material = keep
     }
 
     /** Appends another builder's triangles, moved by the current transform. */

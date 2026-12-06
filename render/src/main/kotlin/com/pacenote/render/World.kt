@@ -1,6 +1,7 @@
 package com.pacenote.render
 
 import com.pacenote.core.game.Environment
+import com.pacenote.core.game.TimeOfDay
 import com.pacenote.core.track.AnimalKind
 import com.pacenote.core.track.Track
 
@@ -34,7 +35,10 @@ class World(
          * [reach] is the furthest the driver will ever see on this run, in metres; ground
          * further than that from every road is not built. [density] (0.5..1) thins the scenery.
          */
-        fun build(track: Track, environment: Environment, reach: Float, density: Float = 1f): World {
+        fun build(
+            track: Track, environment: Environment, reach: Float, density: Float = 1f,
+            library: ModelLibrary = ModelLibrary.EMPTY, time: TimeOfDay = TimeOfDay.DAY,
+        ): World {
             val terrain = Terrain(track, environment)
             val mesher = TrackMesher(terrain)
             val props = SceneryPlacer(terrain, density).place().filter { p ->

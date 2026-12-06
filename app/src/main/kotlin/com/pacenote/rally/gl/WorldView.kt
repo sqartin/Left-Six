@@ -23,6 +23,15 @@ class WorldView(context: Context, quality: Float, paint: Int) : WorldLayer {
     private val renderer = WorldRenderer(AndroidGl()).also {
         it.quality = quality
         it.carColor = paint
+        // The Kenney models, converted at build time; without them the plainer built-in ones are drawn.
+        val files = context.applicationContext.assets
+        it.assets = { name ->
+            try {
+                files.open("models/$name")
+            } catch (_: java.io.IOException) {
+                null
+            }
+        }
     }
 
     // Written on the game thread, read on the GL thread, both under [lock].

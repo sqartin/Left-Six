@@ -12,7 +12,11 @@ import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-enum class CameraMode { CHASE, HOOD }
+/**
+ * CHASE follows the car from behind, HOOD rides on the bonnet, COCKPIT is the driver's own eyes
+ * behind the wheel.
+ */
+enum class CameraMode { CHASE, HOOD, COCKPIT }
 
 /**
  * Where the driver's eye is. CHASE trails the car on a spring: about 7 m back and 2.8 m up,
@@ -43,9 +47,14 @@ internal class Camera {
     private var shake = 0f
     private var clock = 0f
     private val pos = TrackPos()
+    private var headSway = 0f
+    private var headNod = 0f
+    private var glance = 0f
+    private var primedHead = false
 
     fun reset() {
         primed = false
+        primedHead = false
         shake = 0f
     }
 
@@ -57,7 +66,7 @@ internal class Camera {
      * [groundZ] is the ground under the car. [body] is the car body's world matrix, used by the
      * hood camera. [terrain] may be null when there is no world (then nothing is avoided).
      */
-    fun update(mode: CameraMode, f: FrameState, groundZ: Float, grade: Float, body: FloatArray, terrain: Terrain?, dt: Float) {
+    fun update(mode: CameraMode, f: FrameState, groundZ: Float, grade: Float, body: FloatArray, terrain: Terrain?, car: CarModel, dt: Float) {
         clock += dt
         // A reset to the road after going off a cliff is a cut, not a pan.
         val jump = (f.carX - lastX) * (f.carX - lastX) + (f.carY - lastY) * (f.carY - lastY) > 15f * 15f
@@ -81,14 +90,47 @@ internal class Camera {
         val sz = shake * 0.3f * sin(clock * 43f + 2.1f)
 
         if (mode == CameraMode.HOOD) {
-            eyeX = Mat4.transformX(body, HOOD_X, 0f, HOOD_Z) + sx * 0.4f
-            eyeY = Mat4.transformY(body, HOOD_X, 0f, HOOD_Z) + sy * 0.4f
-            eyeZ = Mat4.transformZ(body, HOOD_X, 0f, HOOD_Z) + sz * 0.4f
+            val e = car.hoodEye
+            eyeX = Mat4.transformX(body, e[0], e[1], e[2]) + sx * 0.4f
+            eyeY = Mat4.transformY(body, e[0], e[1], e[2]) + sy * 0.4f
+            eyeZ = Mat4.transformZ(body, e[0], e[1], e[2]) + sz * 0.4f
             // Forward and up from the body, so the view rolls and pitches with the car.
             fx = body[0] - body[8] * 0.09f; fy = body[1] - body[9] * 0.09f; fz = body[2] - body[10] * 0.09f
             ux = body[8] * 0.6f; uy = body[9] * 0.6f; uz = body[10] * 0.6f + 0.4f
             fov = 1.13f
-            near = 0.12f
+            near = WORLD_NEAR
+            return
+        }
+        if (mode == CameraMode.COCKPIT) {
+            // The head lags the shell: thrown outwards in a corner, forwards under braking, and it
+            // turns a little towards where the car is being pointed.
+            val k = 1f - exp(-dt * 6f)
+            val wantSway = (f.roll * 0.35f).coerceIn(-0.05f, 0.05f)
+            val wantNod = (f.pitch * 0.5f).coerceIn(-0.05f, 0.06f)
+            val wantGlance = (f.steerAngle * 0.32f + f.driftAngle * 0.25f).coerceIn(-0.3f, 0.3f)
+            if (!primedHead || jump) { headSway = wantSway; headNod = wantNod; glance = wantGlance; primedHead = true }
+            headSway += (wantSway - headSway) * k
+            headNod += (wantNod - headNod) * k
+            glance += (wantGlance - glance) * (1f - exp(-dt * 3.5f))
+            val e = car.eye
+            // Road buzz: a small tremor that grows with speed, plus any impact.
+            val buzz = min(f.speed, 40f) * 0.00022f
+            val hx = e[0] + headNod + shake * 0.03f * sin(clock * 47f)
+            val hy = e[1] - headSway + shake * 0.035f * sin(clock * 61f + 1f) + buzz * sin(clock * 33f)
+            val hz = e[2] - abs(headNod) * 0.3f + shake * 0.04f * sin(clock * 53f + 2f) + buzz * sin(clock * 41f + 0.7f)
+            eyeX = Mat4.transformX(body, hx, hy, hz)
+            eyeY = Mat4.transformY(body, hx, hy, hz)
+            eyeZ = Mat4.transformZ(body, hx, hy, hz)
+            // Looking down the bonnet, turned by the glance (to the right for a right-hand turn: -y).
+            val cg = cos(glance); val sg = sin(glance)
+            val lx = cg; val ly = -sg; val lz = -0.07f
+            fx = body[0] * lx + body[4] * ly + body[8] * lz
+            fy = body[1] * lx + body[5] * ly + body[9] * lz
+            fz = body[2] * lx + body[6] * ly + body[10] * lz
+            // Mostly the car's own up, a little of the world's: the horizon tilts less than the dash does.
+            ux = body[8] * 0.75f; uy = body[9] * 0.75f; uz = body[10] * 0.75f + 0.25f
+            fov = 1.2f
+            near = WORLD_NEAR
             return
         }
 
@@ -127,8 +169,10 @@ internal class Camera {
     companion object {
         const val CHASE_HEIGHT = 2.8f
         const val LOOK_AHEAD = 7f
-        const val HOOD_X = 0.5f
-        const val HOOD_Z = 1.3f
+        /** Near plane for the world when the car itself is drawn in a second pass with its own. */
+        const val WORLD_NEAR = 0.5f
+        const val CABIN_NEAR = 0.04f
+        const val CABIN_FAR = 30f
 
         fun gradeAngle(grade: Float): Float = atan(grade)
     }

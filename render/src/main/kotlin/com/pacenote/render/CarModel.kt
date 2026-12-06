@@ -10,32 +10,299 @@ import com.pacenote.core.sim.CarSpec
  * +z up. Painted panels use [Material.PAINT] with a grey level as their colour; the shader
  * multiplies in the paint colour, so one mesh serves every livery.
  */
-class CarModel(val spec: CarSpec) {
-    val body = MeshBuilder(2048)
-    val door = MeshBuilder(128)
-    val wheel = MeshBuilder(512)
+/** Tyres and rims straight from the model, a touch darker. */
+private val TYRE = object : ModelStyle() {
+    override fun color(cls: Int, rgb: Int): Int = M.shade(rgb, 0.85f)
+}
 
-    val wheelRadius = 0.33f
+class CarModel(val spec: CarSpec, library: ModelLibrary = ModelLibrary.EMPTY) {
+    val body = MeshBuilder(2048)
+    /** The driver's door in door space: origin on the hinge line at ground level, reaching back along -x. */
+    val door = MeshBuilder(128)
+    /** The dark opening the door leaves in the shell, in car space; drawn only while it is open. */
+    val doorHole = MeshBuilder(16)
+    /** The inside of the driver's door, in door space; drawn from the cockpit. */
+    val doorTrim = MeshBuilder(64)
+    /** A left-hand wheel about its hub, axle along y; [wheelRight] is its mirror image. */
+    val wheel = MeshBuilder(512)
+    val wheelRight = MeshBuilder(512)
+    /** Everything the driver sees of the cabin, in car space. */
+    val interior = MeshBuilder(1024)
+    /** The steering wheel about its hub, turning about its own +x. */
+    val steering = MeshBuilder(512)
+
+    internal val kit = CarKit(spec, library)
+    /** True when the shell comes from the model library rather than being built here. */
+    val fromLibrary: Boolean get() = kit.model != null
+
+    var wheelRadius = 0.33f; private set
     /** Wheel centres in car space: front-left, front-right, rear-left, rear-right (x, y). */
     val wheelXY = floatArrayOf(
         spec.frontAxle, spec.trackWidth / 2f, spec.frontAxle, -spec.trackWidth / 2f,
         -spec.rearAxle, spec.trackWidth / 2f, -spec.rearAxle, -spec.trackWidth / 2f,
     )
     /** The door's hinge line in car space. */
-    val hingeX: Float
-    val hingeY: Float
+    var hingeX = 0.66f; private set
+    var hingeY = 0f; private set
+    /** Should the closed door be drawn? The library shell has its doors moulded in. */
+    val drawClosedDoor: Boolean get() = !fromLibrary
+
+    /** The driver's eye, the bonnet camera and the steering wheel hub, in car space. */
+    val eye = FloatArray(3)
+    val hoodEye = FloatArray(3)
+    val steeringHub = FloatArray(3)
+    val steeringTilt = 0.42f
+    /** Lamp centres for glows: x, |y|, z. */
+    val headLamp: FloatArray get() = kit.headLamp
+    val tailLamp: FloatArray get() = kit.tailLamp
 
     private val h8 = FloatArray(24)
     private val len = spec.halfLength
     private val wid = spec.halfWidth - 0.04f
 
     init {
-        hingeX = 0.66f
         hingeY = wid
-        buildBody()
-        buildDoor()
-        buildWheel()
+        val model = kit.model
+        if (model != null) {
+            libraryBody(model)
+            libraryWheels(model)
+            libraryDoor()
+        } else {
+            buildBody()
+            buildDoor()
+            buildWheel()
+            wheelRight.append(wheel)
+        }
+        eye[0] = kit.screenTopX - 0.42f; eye[1] = 0.36f * spec.halfWidth / 0.9f; eye[2] = kit.screenTopZ - 0.2f
+        hoodEye[0] = kit.screenBaseX + 0.12f; hoodEye[1] = 0f; hoodEye[2] = kit.screenBaseZ + 0.3f
+        buildInterior()
+        buildSteering()
     }
+
+    // --- from the model library -----------------------------------------------------------------
+
+    private fun libraryBody(model: Model) {
+        val b = body
+        b.material = Material.NO_SNOW
+        b.push()
+        b.translate(kit.shiftX, 0f, 0f)
+        b.scale(kit.sx, kit.sy, kit.sz)
+        b.model(model.part("body")!!)
+        b.pop()
+        b.material = Material.PLAIN
+    }
+
+    private fun libraryWheels(model: Model) {
+        val names = arrayOf("wheel-front-left", "wheel-front-right", "wheel-back-left", "wheel-back-right")
+        for (i in 0 until 4) {
+            val part = model.part(names[i]) ?: continue
+            wheelXY[i * 2] = kit.x(part.pivotX)
+            wheelXY[i * 2 + 1] = part.pivotY * kit.sy
+            if (i == 0) wheelRadius = (part.max[2] - part.min[2]) / 2f * kit.sz
+            if (i < 2) {
+                val b = if (i == 0) wheel else wheelRight
+                b.material = Material.NO_SNOW
+                b.push()
+                b.scale(kit.sz, kit.sy, kit.sz)
+                b.model(part, TYRE, part.pivotX, part.pivotY, part.pivotZ)
+                b.pop()
+                b.material = Material.PLAIN
+            }
+        }
+    }
+
+    private fun libraryDoor() {
+        // The door covers the shell from the foot of the windscreen back to just behind the driver.
+        hingeX = kit.screenBaseX - 0.05f
+        hingeY = spec.halfWidth
+        val length = 1.12f
+        val sill = 0.36f
+        val top = kit.roofZ - 0.06f
+        val part = kit.doorModel?.main
+        val b = door
+        b.material = Material.NO_SNOW
+        if (part != null) {
+            b.push()
+            // Model: 0.8 long centred on the hinge-to-latch axis, 0.9 high from its foot.
+            b.translate(-length / 2f, 0.03f, sill)
+            b.scale(length / (part.max[0] - part.min[0]), kit.sy, (top - sill) / (part.max[2] - part.min[2]))
+            b.model(part, ModelStyle.PLAIN, (part.max[0] + part.min[0]) / 2f, (part.max[1] + part.min[1]) / 2f, part.min[2])
+            b.pop()
+        }
+        val h = doorHole
+        h.material = Material.NO_SNOW
+        h.variation = 0f
+        h.color = 0x0b0b0c
+        val y = spec.halfWidth + 0.012f
+        h.quad(hingeX - length, y, sill, hingeX - length, y, kit.beltZ, hingeX, y, kit.beltZ, hingeX, y, sill)
+        h.material = Material.PLAIN
+        b.material = Material.PLAIN
+    }
+
+    // --- the cabin --------------------------------------------------------------------------------
+
+    private fun buildInterior() {
+        val b = interior
+        val k = kit
+        b.material = Material.NO_SNOW
+        b.variation = 0.03f
+        val bx = k.screenBaseX; val bz = k.screenBaseZ; val bh = k.screenBaseHalf
+        val tx = k.screenTopX; val tz = k.screenTopZ; val th = k.screenTopHalf
+        val wallY = spec.halfWidth - 0.07f
+        val dashBack = bx - 0.5f
+        // Dashboard: a top that runs from the foot of the screen back towards the crew, and its face.
+        b.color = 0x1b1c1f
+        b.quad(dashBack, -wallY, bz + 0.035f, bx + 0.05f, -wallY, bz - 0.01f, bx + 0.05f, wallY, bz - 0.01f, dashBack, wallY, bz + 0.035f)
+        b.color = 0x141517
+        b.quad(dashBack - 0.06f, -wallY, bz - 0.5f, dashBack, -wallY, bz + 0.035f, dashBack, wallY, bz + 0.035f, dashBack - 0.06f, wallY, bz - 0.5f)
+        // Instrument binnacle over the wheel, with two dials and a shift light.
+        val ey = eye[1]
+        b.color = 0x101113
+        b.taper(dashBack + 0.1f, ey, bz + 0.03f, 0.13f, 0.2f, dashBack + 0.08f, ey, bz + 0.125f, 0.1f, 0.17f)
+        b.variation = 0f
+        dial(b, dashBack - 0.031f, ey + 0.085f, bz + 0.055f, 0.06f, 0xd8d6cc, 0.6f)
+        dial(b, dashBack - 0.031f, ey - 0.085f, bz + 0.055f, 0.06f, 0xd8d6cc, 2.2f)
+        b.color = 0xc23a1c
+        b.box(dashBack - 0.03f, ey, bz + 0.105f, 0.004f, 0.012f, 0.008f)
+        b.variation = 0.03f
+        // Centre stack: switch panel and the navigator's trip meter on top of the dash.
+        b.color = 0x0c0c0d
+        b.box(dashBack - 0.032f, 0f, bz - 0.14f, 0.004f, 0.12f, 0.1f)
+        b.color = 0x8d949c
+        for (i in 0 until 4) b.box(dashBack - 0.04f, -0.08f + i * 0.053f, bz - 0.1f, 0.006f, 0.012f, 0.02f)
+        b.color = 0x202226
+        b.box(dashBack + 0.16f, -ey - 0.02f, bz + 0.075f, 0.05f, 0.1f, 0.045f)
+        b.color = 0x9fd27a
+        b.box(dashBack + 0.108f, -ey - 0.02f, bz + 0.08f, 0.002f, 0.075f, 0.022f)
+        // A-pillars, the header rail between them and the rails along the roof.
+        b.color = 0x17181a
+        for (side in -1..1 step 2) {
+            val s = side.toFloat()
+            b.beam(bx + 0.02f, s * (bh - 0.02f), bz - 0.04f, tx, s * (th - 0.01f), tz + 0.03f, 0.1f, 0.075f)
+            b.beam(tx, s * (th - 0.01f), tz + 0.02f, k.roofBackX, s * (th - 0.01f), tz + 0.02f, 0.07f, 0.07f)
+            // Door tops: the sill under each side window.
+            if (side < 0) {
+                b.color = 0x1d1e21
+                b.box((bx + eye[0] - 0.6f) / 2f, s * wallY, k.beltZ - 0.26f, (bx - eye[0] + 0.6f) / 2f, 0.035f, 0.27f)
+                b.color = 0x17181a
+            }
+            // B-pillar.
+            b.beam(eye[0] - 0.5f, s * (spec.halfWidth - 0.08f), k.beltZ - 0.1f, eye[0] - 0.5f, s * (th - 0.01f), tz + 0.02f, 0.1f, 0.06f)
+        }
+        b.box(tx - 0.02f, 0f, tz + 0.03f, 0.05f, th, 0.03f)
+        // Roof lining and the roll cage's front hoop just behind the screen.
+        b.color = 0x232427
+        b.quad(tx - 0.05f, -th, tz + 0.01f, tx - 0.05f, th, tz + 0.01f, k.roofBackX, th, tz + 0.01f, k.roofBackX, -th, tz + 0.01f)
+        b.color = 0xb9bcc0
+        for (side in -1..1 step 2) {
+            val s = side.toFloat()
+            b.beam(bx - 0.12f, s * (bh - 0.11f), bz - 0.45f, tx - 0.1f, s * (th - 0.09f), tz - 0.02f, 0.04f, 0.04f)
+        }
+        b.beam(tx - 0.1f, -(th - 0.09f), tz - 0.03f, tx - 0.1f, th - 0.09f, tz - 0.03f, 0.04f, 0.04f)
+        // Rear-view mirror.
+        b.color = 0x0e0e0f
+        b.box(tx + 0.06f, 0f, tz - 0.075f, 0.012f, 0.115f, 0.036f)
+        b.box(tx + 0.04f, 0f, tz - 0.02f, 0.012f, 0.012f, 0.03f)
+        b.material = Material.GLASS
+        b.color = 0x8fa3b5
+        b.variation = 0f
+        b.quad(tx + 0.046f, 0.105f, tz - 0.105f, tx + 0.046f, -0.105f, tz - 0.105f, tx + 0.046f, -0.105f, tz - 0.047f, tx + 0.046f, 0.105f, tz - 0.047f)
+        b.material = Material.NO_SNOW
+        b.variation = 0.04f
+        // The navigator: a forearm in from the right, a gloved hand, and the pace notes it holds against the dash.
+        b.color = 0x2b4a7a
+        b.beam(eye[0] + 0.12f, -ey - 0.22f, bz - 0.2f, dashBack - 0.02f, -ey - 0.06f, bz + 0.0f, 0.085f, 0.085f)
+        b.color = 0x1a1a1c
+        b.blob(dashBack + 0.0f, -ey - 0.05f, bz + 0.03f, 0.055f, 0.05f, 0.045f, 0.1f, 11)
+        b.color = 0xe9e4d2
+        b.push()
+        b.translate(dashBack + 0.02f, -ey + 0.07f, bz + 0.07f)
+        b.rotateY(-0.9f)
+        b.box(0f, 0f, 0f, 0.085f, 0.06f, 0.006f)
+        b.color = 0x3a3a40
+        for (i in 0 until 4) b.box(0.05f - i * 0.03f, 0f, 0.007f, 0.004f, 0.045f, 0.001f)
+        b.pop()
+        // Seat edge and harness on the navigator's side, for when the view swings.
+        b.color = 0x24262b
+        b.box(eye[0] - 0.12f, -ey, k.beltZ - 0.05f, 0.07f, 0.24f, 0.36f)
+        b.color = 0xc22a22
+        b.box(eye[0] - 0.045f, -ey + 0.1f, k.beltZ + 0.02f, 0.004f, 0.025f, 0.28f)
+        b.box(eye[0] - 0.045f, -ey - 0.1f, k.beltZ + 0.02f, 0.004f, 0.025f, 0.28f)
+        b.material = Material.PLAIN
+
+        // The inside of the driver's door, hung on the same hinge as the outside.
+        val t = doorTrim
+        t.material = Material.NO_SNOW
+        t.variation = 0.03f
+        t.color = 0x1d1e21
+        val doorLen = if (fromLibrary) 1.12f else 1.04f
+        val inY = wallY - hingeY
+        t.box(-doorLen / 2f, inY, k.beltZ - 0.26f, doorLen / 2f, 0.035f, 0.27f)
+        t.color = 0x2a2c30
+        t.box(-doorLen * 0.55f, inY - 0.04f, k.beltZ - 0.2f, 0.16f, 0.025f, 0.025f)   // pull handle
+        t.color = 0x17181a
+        // Window frame: up the back edge and along the top.
+        t.beam(-doorLen + 0.03f, inY, k.beltZ, -doorLen + 0.03f, k.screenTopHalf - hingeY, k.screenTopZ, 0.06f, 0.05f)
+        t.material = Material.PLAIN
+    }
+
+    /** A dial facing the driver: pale face, dark needle at [angle]. */
+    private fun dial(b: MeshBuilder, x: Float, y: Float, z: Float, r: Float, face: Int, angle: Float) {
+        b.push()
+        b.translate(x, y, z)
+        b.rotateY(-M.PI / 2f)   // local z now points back at the driver (-x)
+        b.color = face
+        b.prism(0f, 0f, 0f, r, 0.004f, r, 10)
+        b.color = 0x18181a
+        b.prism(0f, 0f, 0.004f, r * 0.2f, 0.007f, r * 0.2f, 6)
+        b.color = 0xd0331f
+        b.rotateZ(angle)
+        b.box(r * 0.45f, 0f, 0.006f, r * 0.45f, 0.006f, 0.002f)
+        b.pop()
+    }
+
+    private fun buildSteering() {
+        val k = kit
+        steeringHub[0] = k.screenBaseX - 0.5f - 0.16f; steeringHub[1] = eye[1]; steeringHub[2] = k.screenBaseZ - 0.1f
+        val b = steering
+        b.material = Material.NO_SNOW
+        b.variation = 0.04f
+        val r = 0.175f
+        val n = 14
+        // Rim: a ring of short beams in the y-z plane.
+        b.color = 0x101011
+        for (i in 0 until n) {
+            val a0 = i * M.TAU / n; val a1 = (i + 1) * M.TAU / n
+            b.beam(0f, kotlin.math.cos(a0) * r, kotlin.math.sin(a0) * r, 0f, kotlin.math.cos(a1) * r, kotlin.math.sin(a1) * r, 0.036f, 0.036f)
+        }
+        // A yellow mark at twelve o'clock, as rally wheels have.
+        b.color = 0xe2c21c
+        b.box(0f, 0f, r, 0.02f, 0.022f, 0.02f)
+        // Three spokes and the hub.
+        b.color = 0x2e3034
+        b.beam(0.02f, 0f, 0f, 0f, r, 0f, 0.012f, 0.04f)
+        b.beam(0.02f, 0f, 0f, 0f, -r, 0f, 0.012f, 0.04f)
+        b.beam(0.02f, 0f, 0f, 0f, 0f, -r, 0.04f, 0.012f)
+        b.color = 0x18191b
+        b.push()
+        b.rotateY(M.PI / 2f)   // prism axis z -> car x
+        b.prism(0f, 0f, -0.03f, 0.05f, 0.03f, 0.045f, 8)
+        // Column, running away from the driver into the dash.
+        b.color = 0x121214
+        b.prism(0f, 0f, 0.03f, 0.03f, 0.3f, 0.03f, 6, caps = false)
+        b.pop()
+        // The driver's gloves at a quarter to three, with a cuff of overall sleeve.
+        for (side in -1..1 step 2) {
+            val s = side.toFloat()
+            b.color = 0x1c1c1e
+            b.blob(-0.012f, s * r, 0.012f, 0.05f, 0.042f, 0.055f, 0.12f, 20 + side)
+            b.color = 0xb7262a
+            b.beam(-0.03f, s * (r + 0.01f), -0.03f, -0.2f, s * (r + 0.07f), -0.16f, 0.075f, 0.075f)
+        }
+        b.material = Material.PLAIN
+    }
+
+    // --- built here, when there is no library ------------------------------------------------------
 
     /** One slice of the shell between two stations: (x, bottom, top, half width) each. */
     private fun slice(b: MeshBuilder, x0: Float, zb0: Float, zt0: Float, w0: Float, x1: Float, zb1: Float, zt1: Float, w1: Float, back: Boolean, front: Boolean) {

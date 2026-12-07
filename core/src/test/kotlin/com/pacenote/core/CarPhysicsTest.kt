@@ -327,4 +327,32 @@ class CarPhysicsTest {
         c.run(2f, steer = 1f, throttle = 1f, surface = Surface.GRAVEL)
         assertEquals(c.spec.lockAt(c.forwardSpeed, Surface.GRAVEL), c.lock, 0.005f)
     }
+
+    @Test fun `braking with the wheel turned still turns the car`() {
+        // Full lock and full brake from 72 km/h. The front tyres used to go almost all to the brakes:
+        // the car turned 5.7 degrees on gravel in 1.2 s and ploughed straight on.
+        for (spec in Garage.cars) for (surface in listOf(Surface.GRAVEL, Surface.ASPHALT)) {
+            val c = CarPhysics(spec).apply { place(0f, 0f, 0f, 20f) }
+            var t = 0f
+            while (t < 1.2f) { c.step(1f / 120f, 1f, 0f, 1f, false, surface, 0f); t += 1f / 120f }
+            val turned = Math.toDegrees(abs(c.heading).toDouble())
+            assertTrue("${spec.name} on $surface turned $turned degrees", turned > 20.0)
+            assertTrue("${spec.name} on $surface still slows: ${c.speed}", c.speed < 12f)
+        }
+    }
+
+    @Test fun `full lock at 72 kph on gravel holds a corner tighter than 30 m`() {
+        // Was 34.5 m for the Kestrel: the car pushed wide with grip to spare.
+        for (spec in Garage.cars) {
+            val c = CarPhysics(spec).apply { place(0f, 0f, 0f, 20f) }
+            var t = 0f; var yaw = 0f; var n = 0
+            while (t < 3f) {
+                c.step(1f / 120f, 1f, 0.35f, 0f, false, Surface.GRAVEL, 0f)
+                if (t > 1.5f) { yaw += abs(c.yawRate); n++ }
+                t += 1f / 120f
+            }
+            val radius = c.speed / (yaw / n)
+            assertTrue("${spec.name}: $radius m", radius < 30f)
+        }
+    }
 }

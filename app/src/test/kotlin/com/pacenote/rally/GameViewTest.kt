@@ -156,7 +156,7 @@ class GameViewTest {
 
         view.run(0.25f)
         val part = view.hud.pad.input.steer
-        assertTrue("a quarter second at Normal is about half lock, was $part", part in 0.35f..0.6f)
+        assertTrue("a quarter second at Normal is about two thirds of the lock, was $part", part in 0.5f..0.75f)
         assertTrue(view.hud.pad.input.throttle)
         Screens.save(view, "driver-steer-right-held")
         view.run(0.5f)
@@ -220,8 +220,8 @@ class GameViewTest {
             v.touch(MotionEvent.ACTION_DOWN, v.hud.steerRight.centerX(), v.hud.steerRight.centerY())
             v.run(0.2f)
         }
-        assertEquals(0.9f * 0.2f, gentle.hud.pad.input.steer, 0.03f)
-        assertEquals(3.5f * 0.2f, quick.hud.pad.input.steer, 0.03f)
+        assertEquals(1.2f * 0.2f, gentle.hud.pad.input.steer, 0.03f)
+        assertEquals(4.6f * 0.2f, quick.hud.pad.input.steer, 0.03f)
 
         assertEquals(gentle.driverArea.width() * 0.25f, gentle.hud.pad.steerRange, 1f)
         assertEquals(quick.driverArea.width() * 0.08f, quick.hud.pad.steerRange, 1f)

@@ -65,8 +65,8 @@ oyun sırasında ekranın üstündeki küçük ışık kimin konuştuğunu göst
 **Driver.** Steer with the two big buttons bottom left, Left and Right: holding one winds the
 wheel towards full lock, letting go brings it back to the centre (quicker than it winds on), a
 short tap is a small correction and both together hold it straight; a thin gauge above them shows
-how much lock is on. Settings has "Steering sensitivity" in five steps (Very gentle 0.9, Gentle 1.3,
-Normal 1.8, Quick 2.5, Very quick 3.5 full locks a second) and "Steering: Buttons / Slide"; the
+how much lock is on. Settings has "Steering sensitivity" in five steps (Very gentle 1.2, Gentle 1.8,
+Normal 2.6, Quick 3.4, Very quick 4.6 full locks a second) and "Steering: Buttons / Slide"; the
 slide is the old way (a thumb anywhere on the left half, lock in proportion to how far it moves
 from where it landed, full lock at 25% down to 8% of the driver's width by sensitivity). Gas and
 brake are the big pads bottom right, the handbrake sits above the brake. The view is always from the driver's seat (the car is left-hand drive), with the
@@ -211,7 +211,7 @@ write listenable WAVs to `audio/build/demo/`.
 
 ## What has and has not been checked
 
-Checked here, on the build machine: 821 automated tests pass (core 500, online 142, audio 60,
+Checked here, on the build machine: 823 automated tests pass (core 502, online 142, audio 60,
 render 58, app 61) and the old relay's own 54; Android lint reports no errors; the release APK builds.
 On the Android 9 emulator (software GL) the new main menu shows the live 3D car at dusk
 (`docs/screens/emulator-menu.png`) and **Drive now** starts the stage with the new lighting
@@ -223,6 +223,11 @@ what was fixed and what was not, is in `docs/review.md`.
   have only run on Mesa (llvmpipe) and the emulator's SwiftShader. Frame time on a phone GPU and
   whether every driver handles the shadow map are unknown. The low-graphics setting turns off
   shadows and post-processing; medium and high add them (see `WorldRenderer.tier`).
+- **Turning and braking:** braking with the wheel turned keeps some front grip for steering
+  (`BRAKE_STEER_SHARE` in `CarPhysics`): from 72 km/h, full brake and full lock now turn the car
+  about 30° in 1.2 s instead of 6°. The rear grips less than before (`rearGrip` 1.02,
+  `rearStiff` 1.15) and yaw damping is lighter, so full lock at 72 km/h on gravel holds a
+  28 m corner instead of 34 m. Only measured in the simulation, not felt on a phone.
 - **Steering:** full lock is about 35° at low speed and follows tyre grip at speed
   (`CarSpec.lockAt`, `lockGrip`, `turnDriveCut` in `core/.../sim/CarPhysics.kt`); the cockpit wheel
   turns about 400° each way to match (`render/.../SteeringWheel.kt`).

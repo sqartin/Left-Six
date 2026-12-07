@@ -42,11 +42,11 @@ class DriverPad {
      * for full lock, as a share of the driver's width ([slideShare]).
      */
     enum class Sensitivity(val windPerSecond: Float, val returnPerSecond: Float, val slideShare: Float) {
-        VERY_GENTLE(0.9f, 2.2f, 0.25f),
-        GENTLE(1.3f, 2.9f, 0.19f),
-        NORMAL(1.8f, 3.6f, 0.15f),
-        QUICK(2.5f, 4.6f, 0.11f),
-        VERY_QUICK(3.5f, 6f, 0.08f),
+        VERY_GENTLE(1.2f, 2.6f, 0.25f),
+        GENTLE(1.8f, 3.4f, 0.19f),
+        NORMAL(2.6f, 4.4f, 0.15f),
+        QUICK(3.4f, 5.4f, 0.11f),
+        VERY_QUICK(4.6f, 7f, 0.08f),
     }
 
     var steering = Steering.BUTTONS

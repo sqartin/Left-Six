@@ -502,9 +502,9 @@ class DriverPadTest {
         assertTrue(buttons.isPressed(Zone.STEER_RIGHT))
 
         buttons.run(0.25f)
-        assertEquals(1.8f * 0.25f, buttons.input.steer, 0.02f)
+        assertEquals(2.6f * 0.25f, buttons.input.steer, 0.02f)
         buttons.run(0.25f)
-        assertEquals(0.9f, buttons.input.steer, 0.02f)
+        assertEquals("full lock in under half a second", 1f, buttons.input.steer, 0f)
         buttons.run(1f)
         assertEquals(1f, buttons.input.steer, 0f)
         assertEquals(1f, buttons.wheel, 0f)
@@ -519,7 +519,7 @@ class DriverPadTest {
         buttons.pointerUp(0)
         assertEquals("the wheel does not snap back", -1f, buttons.input.steer, 0f)
         buttons.run(0.15f)
-        assertEquals(-1f + 3.6f * 0.15f, buttons.input.steer, 0.02f)
+        assertEquals(-1f + 4.4f * 0.15f, buttons.input.steer, 0.02f)
         buttons.run(0.15f)
         assertEquals(0f, buttons.input.steer, 0f)
         buttons.run(1f)
@@ -553,7 +553,7 @@ class DriverPadTest {
             most = maxOf(most, buttons.input.steer)
         }
 
-        assertEquals(1.8f * DriverPad.MIN_TAP_SECONDS, most, 0.02f)
+        assertEquals(2.6f * DriverPad.MIN_TAP_SECONDS, most, 0.02f)
         assertTrue("small: $most", most in 0.1f..0.3f)
         assertEquals(0f, buttons.input.steer, 0f)
     }
@@ -566,8 +566,9 @@ class DriverPadTest {
         buttons.pointerDown(1, 400f, 300f)
 
         buttons.run(0.25f)
-        // 0.25 s at 3.6 a second unwinds 0.9 of the lock; holding right from the centre would only reach 0.45.
-        assertEquals(-0.1f, buttons.input.steer, 0.03f)
+        // 4.4 a second unwinds the whole lock in 0.23 s, then the wheel winds right at 2.6 a second;
+        // holding right from the centre would reach 0.65.
+        assertEquals(0.06f, buttons.input.steer, 0.03f)
         buttons.run(0.5f)
         assertTrue(buttons.input.steer > 0.6f)
     }
@@ -665,9 +666,9 @@ class DriverPadTest {
             assertTrue("a quicker slide is a shorter one", all[i].slideShare < all[i - 1].slideShare)
         }
         for (s in all) assertTrue("$s returns quicker than it winds", s.returnPerSecond > s.windPerSecond)
-        assertEquals(0.9f, all.first().windPerSecond, 0f)
-        assertEquals(3.5f, all.last().windPerSecond, 0f)
-        assertEquals(1.8f, DriverPad.Sensitivity.NORMAL.windPerSecond, 0f)
+        assertEquals(1.2f, all.first().windPerSecond, 0f)
+        assertEquals(4.6f, all.last().windPerSecond, 0f)
+        assertEquals(2.6f, DriverPad.Sensitivity.NORMAL.windPerSecond, 0f)
         assertEquals(0.25f, all.first().slideShare, 0f)
         assertEquals(0.08f, all.last().slideShare, 0f)
     }
@@ -684,8 +685,8 @@ class DriverPadTest {
             }
             t
         }
-        assertEquals(1f / 0.9f, seconds.first(), 0.03f)
-        assertEquals(1f / 1.8f, seconds[2], 0.03f)
-        assertEquals(1f / 3.5f, seconds.last(), 0.03f)
+        assertEquals(1f / 1.2f, seconds.first(), 0.03f)
+        assertEquals(1f / 2.6f, seconds[2], 0.03f)
+        assertEquals(1f / 4.6f, seconds.last(), 0.03f)
     }
 }

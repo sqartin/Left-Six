@@ -48,7 +48,7 @@ data class CarSpec(
      * Full lock at speed, as a share of the front tyres' peak slip angle on the surface (see
      * [lockAt]): 1 turns the wheels to about where the tyres grip hardest.
      */
-    val lockGrip: Float = 1.15f,
+    val lockGrip: Float = 1.2f,
     /**
      * Share of the engine's drive held back at full lock (with the square of the lock in between),
      * so a thumb held on the gas through a hairpin does not spend the front tyres' grip on pulling
@@ -68,8 +68,8 @@ data class CarSpec(
      * Rear tyres' sideways grip and stiffness against the fronts'. Above 1 the car runs out of
      * front grip first (it pushes wide) instead of the tail letting go: planted, predictable.
      */
-    val rearGrip: Float = 1.12f,
-    val rearStiff: Float = 1.4f,
+    val rearGrip: Float = 1.02f,
+    val rearStiff: Float = 1.15f,
     /**
      * Share of each axle's grip the engine and brakes may use while cornering hard (traction
      * control and brake proportioning); the rest is kept for holding the line, so a stamp on
@@ -307,7 +307,10 @@ class CarPhysics(val spec: CarSpec) {
         // Going straight they may have nearly all of it; the harder the car is cornering, the less.
         val cornering = min(1f, abs(lateralAccel) / (mu * G))
         val room = sqrt(1f - cornering * cornering) * STRAIGHT_LIMIT
-        val frontCap = max(p.frontLimit, room)
+        // Brakes and steering share the front tyres: the more lock is wound on, the less of their
+        // grip the brakes may take (as an ABS would), so the car still turns while braking.
+        val frontCap = if (brakeForce > 0f) min(max(p.frontLimit, room), 1f - BRAKE_STEER_SHARE * steer * steer)
+            else max(p.frontLimit, room)
         // The rear brakes are proportioned for a corner whatever the car is doing: locking them is the handbrake's job.
         val rearCap = if (brakeForce > 0f) p.rearLimit else max(p.rearLimit, room)
         frontLong = frontLong.coerceIn(-frontGrip * frontCap, frontGrip * frontCap)
@@ -461,6 +464,8 @@ class CarPhysics(val spec: CarSpec) {
         /** A locked rear axle's sideways hold against its sliding grip: low, so a pull swings the tail. */
         private const val HANDBRAKE_SIDE = 0.4f
         private const val STRAIGHT_LIMIT = 0.97f
+        /** Share of the front tyres' grip kept back from the brakes at full lock. */
+        private const val BRAKE_STEER_SHARE = 0.6f
         private const val CATCH_FULL_SPEED = 16f
         /** How fast full lock follows a change of surface (radians of peak slip a second). */
         private const val LOCK_EASE = 0.5f
@@ -472,7 +477,7 @@ class CarPhysics(val spec: CarSpec) {
         private const val SLIDE_LOOSE = 0.3f
         private const val SLIDE_PUSH = 10f
         private const val SPIN_DAMP = 5f
-        private const val YAW_DAMP = 0.15f
+        private const val YAW_DAMP = 0.08f
         private const val SLIP_ONSET = 0.13f
         private const val SLIP_RANGE = 0.3f
         private const val ROLL_PER_ACCEL = 0.0065f

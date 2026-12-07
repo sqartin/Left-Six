@@ -552,7 +552,7 @@ class AppFlowTest {
         val now = android.os.SystemClock.uptimeMillis()
         game().dispatchTouchEvent(android.view.MotionEvent.obtain(now, now, android.view.MotionEvent.ACTION_DOWN, right.centerX(), right.centerY(), 0))
         frames(0.2f)
-        assertEquals("Quick winds 2.5 locks a second", 0.5f, game().hud.pad.input.steer, 0.05f)
+        assertEquals("Quick winds 3.4 locks a second", 0.68f, game().hud.pad.input.steer, 0.05f)
         snap("solo-steering-buttons")
 
         // Back out, choose the slide: the next stage slides.

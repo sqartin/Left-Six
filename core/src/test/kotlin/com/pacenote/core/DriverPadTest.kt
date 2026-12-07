@@ -12,9 +12,13 @@ class DriverPadTest {
     /**
      * A pad 800 wide starting at x = 100: steering is the left half (to x = 500), brake and
      * handbrake share the next quarter (handbrake above y = 180), gas is the last quarter.
-     * Full lock is 80 pixels of slide.
+     * Full lock is 80 pixels of slide. Most tests here steer by slide; the buttons have their own
+     * section below.
      */
-    private val pad = DriverPad().apply { setRegion(100f, 0f, 900f, 400f) }
+    private val pad = DriverPad().apply {
+        steering = DriverPad.Steering.SLIDE
+        setRegion(100f, 0f, 900f, 400f)
+    }
 
     @Test
     fun `the zones tile the whole region with no gaps`() {
@@ -453,6 +457,12 @@ class DriverPadTest {
     }
 
     @Test
+    fun `buttons are the default way to steer`() {
+        assertEquals(DriverPad.Steering.BUTTONS, DriverPad().steering)
+        assertEquals(DriverPad.Sensitivity.NORMAL, DriverPad().sensitivity)
+    }
+
+    @Test
     fun `a held key is not moved by a stray pointer event`() {
         pad.press(1000, Zone.RIGHT)
 
@@ -460,5 +470,222 @@ class DriverPadTest {
 
         assertEquals(1f, pad.input.steer, 0f)
         assertFalse(pad.input.brake)
+    }
+
+    // --- steering buttons ---------------------------------------------------------------------
+
+    /** The same pad with buttons: Left is x 100 to 300, Right 300 to 500. */
+    private val buttons = DriverPad().apply { setRegion(100f, 0f, 900f, 400f) }
+    private val frame = 1f / 60f
+
+    private fun DriverPad.run(seconds: Float) = repeat(Math.round(seconds / frame)) { update(frame) }
+
+    @Test
+    fun `the steering area is a Left and a Right button`() {
+        assertEquals(300f, buttons.buttonSplit, 0.01f)
+        assertEquals(Zone.STEER_LEFT, buttons.zoneAt(100f, 0f))
+        assertEquals(Zone.STEER_LEFT, buttons.zoneAt(299f, 399f))
+        assertEquals(Zone.STEER_RIGHT, buttons.zoneAt(300f, 200f))
+        assertEquals(Zone.STEER_RIGHT, buttons.zoneAt(499f, 200f))
+        assertEquals(Zone.HANDBRAKE, buttons.zoneAt(500f, 0f))
+        assertEquals(Zone.GAS, buttons.zoneAt(800f, 300f))
+
+        buttons.setSplits(400f, 700f, 180f, buttons = 220f)
+        assertEquals(Zone.STEER_LEFT, buttons.zoneAt(219f, 300f))
+        assertEquals(Zone.STEER_RIGHT, buttons.zoneAt(220f, 300f))
+    }
+
+    @Test
+    fun `holding a button winds the wheel on at the sensitivity's rate, to full lock`() {
+        assertTrue(buttons.pointerDown(0, 400f, 300f))
+        assertEquals("pressing alone does not jump the wheel", 0f, buttons.input.steer, 0f)
+        assertTrue(buttons.isPressed(Zone.STEER_RIGHT))
+
+        buttons.run(0.25f)
+        assertEquals(1.8f * 0.25f, buttons.input.steer, 0.02f)
+        buttons.run(0.25f)
+        assertEquals(0.9f, buttons.input.steer, 0.02f)
+        buttons.run(1f)
+        assertEquals(1f, buttons.input.steer, 0f)
+        assertEquals(1f, buttons.wheel, 0f)
+    }
+
+    @Test
+    fun `letting go brings the wheel back to the centre, quicker than it wound on`() {
+        buttons.pointerDown(0, 150f, 300f)
+        buttons.run(2f)
+        assertEquals(-1f, buttons.input.steer, 0f)
+
+        buttons.pointerUp(0)
+        assertEquals("the wheel does not snap back", -1f, buttons.input.steer, 0f)
+        buttons.run(0.15f)
+        assertEquals(-1f + 3.6f * 0.15f, buttons.input.steer, 0.02f)
+        buttons.run(0.15f)
+        assertEquals(0f, buttons.input.steer, 0f)
+        buttons.run(1f)
+        assertEquals("it stays in the centre", 0f, buttons.input.steer, 0f)
+        assertTrue(buttons.sensitivity.returnPerSecond > buttons.sensitivity.windPerSecond)
+    }
+
+    @Test
+    fun `both buttons held is the centre`() {
+        buttons.pointerDown(0, 150f, 300f)
+        buttons.run(0.3f)
+        buttons.pointerDown(1, 400f, 300f)
+
+        buttons.run(0.5f)
+
+        assertEquals(0f, buttons.input.steer, 0f)
+        buttons.pointerUp(0)
+        buttons.run(0.3f)
+        assertTrue("right on again once left is let go", buttons.input.steer > 0.4f)
+    }
+
+    @Test
+    fun `a quick tap gives a small correction and comes back`() {
+        // Down and up inside one frame, the shortest tap there is.
+        buttons.pointerDown(0, 400f, 300f)
+        buttons.pointerUp(0)
+
+        var most = 0f
+        repeat(60) {
+            buttons.update(frame)
+            most = maxOf(most, buttons.input.steer)
+        }
+
+        assertEquals(1.8f * DriverPad.MIN_TAP_SECONDS, most, 0.02f)
+        assertTrue("small: $most", most in 0.1f..0.3f)
+        assertEquals(0f, buttons.input.steer, 0f)
+    }
+
+    @Test
+    fun `turning the other way unwinds at the quick rate first`() {
+        buttons.pointerDown(0, 150f, 300f)
+        buttons.run(2f)
+        buttons.pointerUp(0)
+        buttons.pointerDown(1, 400f, 300f)
+
+        buttons.run(0.25f)
+        // 0.25 s at 3.6 a second unwinds 0.9 of the lock; holding right from the centre would only reach 0.45.
+        assertEquals(-0.1f, buttons.input.steer, 0.03f)
+        buttons.run(0.5f)
+        assertTrue(buttons.input.steer > 0.6f)
+    }
+
+    @Test
+    fun `a steering thumb rolls between the buttons but never onto the pedals`() {
+        buttons.pointerDown(0, 150f, 300f)
+        buttons.run(0.5f)
+        assertTrue(buttons.input.steer < -0.8f)
+
+        buttons.pointerMove(0, 450f, 300f)
+        assertTrue(buttons.isPressed(Zone.STEER_RIGHT))
+        assertFalse(buttons.isPressed(Zone.STEER_LEFT))
+        buttons.pointerMove(0, 800f, 300f)
+        assertTrue("still steering right", buttons.isPressed(Zone.STEER_RIGHT))
+        assertFalse(buttons.input.throttle || buttons.input.brake)
+        buttons.run(1f)
+        assertEquals(1f, buttons.input.steer, 0f)
+    }
+
+    @Test
+    fun `buttons and pedals work together`() {
+        buttons.pointerDown(3, 400f, 300f)
+        buttons.pointerDown(5, 850f, 300f)
+        buttons.run(0.3f)
+
+        assertTrue(buttons.input.throttle)
+        assertTrue(buttons.input.steer > 0.4f)
+        buttons.pointerUp(5)
+        buttons.run(0.3f)
+        assertFalse(buttons.input.throttle)
+        assertTrue(buttons.input.steer > 0.9f)
+    }
+
+    @Test
+    fun `a pedal thumb that strays onto the buttons does not steer`() {
+        buttons.pointerDown(0, 600f, 300f)
+        buttons.pointerMove(0, 150f, 300f)
+        buttons.run(0.5f)
+
+        assertTrue(buttons.input.brake)
+        assertEquals(0f, buttons.input.steer, 0f)
+    }
+
+    @Test
+    fun `steering keys are still full lock at once, and give the buttons back when let go`() {
+        buttons.pointerDown(0, 150f, 300f)
+        buttons.run(0.2f)
+        val wound = buttons.input.steer
+
+        buttons.press(1000, Zone.RIGHT)
+        assertEquals(1f, buttons.input.steer, 0f)
+        buttons.pointerUp(1000)
+        assertEquals(wound, buttons.input.steer, 0.001f)
+    }
+
+    @Test
+    fun `cancel recentres the buttons at once`() {
+        buttons.pointerDown(0, 150f, 300f)
+        buttons.run(1f)
+
+        buttons.cancelAll()
+
+        assertEquals(0f, buttons.input.steer, 0f)
+        buttons.run(0.5f)
+        assertEquals(0f, buttons.input.steer, 0f)
+    }
+
+    @Test
+    fun `switching the way of steering lets go of everything`() {
+        buttons.pointerDown(0, 150f, 300f)
+        buttons.run(1f)
+
+        buttons.steering = DriverPad.Steering.SLIDE
+
+        assertEquals(0f, buttons.input.steer, 0f)
+        assertEquals(Zone.STEER, buttons.zoneAt(150f, 300f))
+        buttons.pointerDown(0, 300f, 200f)
+        buttons.pointerMove(0, 340f, 200f)
+        assertEquals(0.5f, buttons.input.steer, 0.001f)
+        buttons.run(1f)
+        assertEquals("time does not move a slid wheel", 0.5f, buttons.input.steer, 0.001f)
+    }
+
+    // --- sensitivity --------------------------------------------------------------------------
+
+    @Test
+    fun `the five sensitivities run from gentle to quick in every way`() {
+        val all = DriverPad.Sensitivity.entries
+        assertEquals(5, all.size)
+        assertEquals(DriverPad.Sensitivity.NORMAL, all[2])
+        for (i in 1 until all.size) {
+            assertTrue(all[i].windPerSecond > all[i - 1].windPerSecond)
+            assertTrue(all[i].returnPerSecond > all[i - 1].returnPerSecond)
+            assertTrue("a quicker slide is a shorter one", all[i].slideShare < all[i - 1].slideShare)
+        }
+        for (s in all) assertTrue("$s returns quicker than it winds", s.returnPerSecond > s.windPerSecond)
+        assertEquals(0.9f, all.first().windPerSecond, 0f)
+        assertEquals(3.5f, all.last().windPerSecond, 0f)
+        assertEquals(1.8f, DriverPad.Sensitivity.NORMAL.windPerSecond, 0f)
+        assertEquals(0.25f, all.first().slideShare, 0f)
+        assertEquals(0.08f, all.last().slideShare, 0f)
+    }
+
+    @Test
+    fun `the sensitivity sets how long the buttons take to reach full lock`() {
+        val seconds = DriverPad.Sensitivity.entries.map { s ->
+            val pad = DriverPad().apply { setRegion(100f, 0f, 900f, 400f); sensitivity = s }
+            pad.pointerDown(0, 400f, 300f)
+            var t = 0f
+            while (pad.input.steer < 1f) {
+                pad.update(frame)
+                t += frame
+            }
+            t
+        }
+        assertEquals(1f / 0.9f, seconds.first(), 0.03f)
+        assertEquals(1f / 1.8f, seconds[2], 0.03f)
+        assertEquals(1f / 3.5f, seconds.last(), 0.03f)
     }
 }

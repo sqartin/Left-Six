@@ -116,6 +116,8 @@ class GameView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
         val s = session ?: return
         val steering = s.drives && s.run?.phase != Phase.ENDED && s.run?.paused != true
         if (!steering) hud.pad.cancelAll()
+        // The steering buttons wind the wheel on over time.
+        hud.pad.update(dt)
         syncHolds()
         val hold = holdForWorld()
         hud.loading = hold

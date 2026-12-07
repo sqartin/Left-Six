@@ -40,6 +40,21 @@ class DriverHud(private val type: Type, private val words: Words) {
      */
     var minimal = true
 
+    /** Buttons (the default) or the sliding thumb. */
+    var steering: DriverPad.Steering
+        get() = pad.steering
+        set(value) {
+            pad.steering = value
+        }
+
+    /** How quick the steering is: the buttons' winding rate, or the slide's length to full lock. */
+    var sensitivity: DriverPad.Sensitivity
+        get() = pad.sensitivity
+        set(value) {
+            pad.sensitivity = value
+            pad.setSteerRange((pad.right - pad.left) * value.slideShare)
+        }
+
     /** True while the stage waits for its 3D world: the countdown says so instead of counting. */
     var loading = false
 
@@ -53,6 +68,9 @@ class DriverHud(private val type: Type, private val words: Words) {
     private var paceUrgent = false
     private val brake = RectF()
     private val gas = RectF()
+    /** Where the Left and Right steering buttons are drawn (their touch zones reach further). */
+    val steerLeft = RectF()
+    val steerRight = RectF()
     private var unit = 1f
 
     private var note: String? = null
@@ -79,12 +97,17 @@ class DriverHud(private val type: Type, private val words: Words) {
         gas.set(area.right - margin - padW, top, area.right - margin, bottom)
         brake.set(gas.left - gap - padW, top, gas.left - gap, bottom)
         hand.set(brake.left, top - gap - u * 5.2f, brake.right, top - gap)
+        // The steering buttons mirror the pedals in the other corner, a little narrower so the
+        // road between them stays open.
+        val steerW = min(u * 7.6f, area.width() * 0.17f)
+        steerLeft.set(area.left + margin, top, area.left + margin + steerW, bottom)
+        steerRight.set(steerLeft.right + gap * 1.6f, top, steerLeft.right + gap * 1.6f + steerW, bottom)
 
         // The touch zones tile the whole view; the drawn pads sit inside them.
         pad.setRegion(area.left, area.top, area.right, area.bottom)
-        pad.setSplits(brake.left - gap, brake.right + gap / 2f, top - gap / 2f)
+        pad.setSplits(brake.left - gap, brake.right + gap / 2f, top - gap / 2f, (steerLeft.right + steerRight.left) / 2f)
         // A longer slide to full lock than the pad's default: a phone thumb is not that precise.
-        pad.setSteerRange((pad.right - pad.left) * STEER_SHARE)
+        pad.setSteerRange((pad.right - pad.left) * pad.sensitivity.slideShare)
         glass.set(area)
 
         val side = u * 4.4f
@@ -231,13 +254,46 @@ class DriverHud(private val type: Type, private val words: Words) {
     // --- touch pads ---------------------------------------------------------------------------
 
     private fun drawPads(canvas: Canvas) {
-        drawWheel(canvas)
+        if (pad.steering == DriverPad.Steering.BUTTONS) drawSteerButtons(canvas) else drawWheel(canvas)
         drawPadBody(canvas, hand, pad.isPressed(Zone.HANDBRAKE), Ink.AMBER)
         drawPadWord(canvas, hand, words.handbrake, pad.isPressed(Zone.HANDBRAKE), Ink.ASPHALT, 1.7f)
         drawPadBody(canvas, brake, pad.isPressed(Zone.BRAKE), Ink.RED)
         drawPadWord(canvas, brake, words.brakePedal, pad.isPressed(Zone.BRAKE), Ink.HEADLAMP)
         drawPadBody(canvas, gas, pad.isPressed(Zone.GAS), Ink.HEADLAMP)
         drawPadWord(canvas, gas, words.gasPedal, pad.isPressed(Zone.GAS), Ink.ASPHALT)
+    }
+
+    /**
+     * The Left and Right buttons, each with its arrow, and over them a thin gauge of where the
+     * wheel is: the buttons wind it on over time, so the driver needs to see how much is on.
+     */
+    private fun drawSteerButtons(canvas: Canvas) {
+        val u = unit
+        val l = pad.isPressed(Zone.STEER_LEFT) || pad.isPressed(Zone.LEFT)
+        val r = pad.isPressed(Zone.STEER_RIGHT) || pad.isPressed(Zone.RIGHT)
+        for (right in booleanArrayOf(false, true)) {
+            val rect = if (right) steerRight else steerLeft
+            val pressed = if (right) r else l
+            drawPadBody(canvas, rect, pressed, Ink.HEADLAMP)
+            fill.color = if (pressed) Ink.ASPHALT else Ink.HEADLAMP
+            val g = min(rect.width() * 0.3f, u * 2.6f)
+            val cx = rect.centerX()
+            val cy = rect.centerY()
+            if (right) triangle(canvas, cx + g, cy, cx - g * 0.75f, cy - g, cx - g * 0.75f, cy + g)
+            else triangle(canvas, cx - g, cy, cx + g * 0.75f, cy - g, cx + g * 0.75f, cy + g)
+        }
+        // The wheel: a track as wide as both buttons, a mark at the centre, the lock filled in.
+        val left = steerLeft.left
+        val right = steerRight.right
+        val mid = (left + right) / 2f
+        val y = steerLeft.top - u * 1.1f
+        val h = u * 0.32f
+        fill.color = Ink.alpha(Ink.ASPHALT, 0.62f)
+        canvas.drawRect(left, y - h, right, y + h, fill)
+        val amount = pad.input.steer
+        fill.color = Ink.HEADLAMP
+        canvas.drawRect(if (amount < 0f) mid + amount * (mid - left) else mid, y - h, if (amount > 0f) mid + amount * (right - mid) else mid, y + h, fill)
+        canvas.drawRect(mid - u * 0.1f, y - h * 2.2f, mid + u * 0.1f, y + h * 2.2f, fill)
     }
 
     /**
@@ -417,8 +473,6 @@ class DriverHud(private val type: Type, private val words: Words) {
 
     companion object {
         private const val LOW_TIME = 10f
-        /** Full lock after a slide of this share of the driver's half of the screen. */
-        const val STEER_SHARE = 0.15f
         private const val NOTE_SECONDS = 2.2f
         private const val GO_SECONDS = 0.8f
         private const val PACE_SECONDS = 3.2f

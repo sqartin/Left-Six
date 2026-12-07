@@ -2,6 +2,7 @@ package com.pacenote.rally.data
 
 import android.content.Context
 import com.pacenote.core.game.Garage
+import com.pacenote.core.input.DriverPad
 import com.pacenote.core.nav.Personality
 import com.pacenote.core.net.Codec
 
@@ -56,6 +57,23 @@ class Prefs(context: Context) {
     var minimalHud: Boolean
         get() = store.getBoolean("minimal_hud", true)
         set(value) = store.edit().putBoolean("minimal_hud", value).apply()
+
+    /** Steering by the Left and Right buttons (the default), or by sliding a thumb. */
+    var steering: DriverPad.Steering
+        get() = if (store.getBoolean("steer_slide", false)) DriverPad.Steering.SLIDE else DriverPad.Steering.BUTTONS
+        set(value) = store.edit().putBoolean("steer_slide", value == DriverPad.Steering.SLIDE).apply()
+
+    /** How quick the steering is, Very gentle to Very quick; Normal by default. */
+    var sensitivity: DriverPad.Sensitivity
+        get() = DriverPad.Sensitivity.entries[
+            store.getInt("steer_sensitivity", DriverPad.Sensitivity.NORMAL.ordinal).coerceIn(0, DriverPad.Sensitivity.entries.lastIndex)
+        ]
+        set(value) = store.edit().putInt("steer_sensitivity", value.ordinal).apply()
+
+    /** The last room server that answered: kept to fill in the online screen next time. */
+    var lastGoodServer: String
+        get() = store.getString("server_good", "") ?: ""
+        set(value) = store.edit().putString("server_good", value.trim()).apply()
 
     companion object {
         /** Body colours offered in the garage, 0xRRGGBB. */

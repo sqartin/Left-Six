@@ -7,6 +7,7 @@ import android.view.MotionEvent
 import com.pacenote.core.game.Callout
 import com.pacenote.core.game.Hold
 import com.pacenote.core.game.StageRun
+import com.pacenote.core.input.DriverPad
 import com.pacenote.core.input.NavigatorPad
 import com.pacenote.core.game.Phase
 import com.pacenote.core.session.Session
@@ -43,6 +44,17 @@ class GameViewTest {
     private fun GameView.touch(action: Int, x: Float, y: Float) {
         val now = SystemClock.uptimeMillis()
         val event = MotionEvent.obtain(now, now, action, x, y, 0)
+        dispatchTouchEvent(event)
+        event.recycle()
+    }
+
+    /** Sends one multi-touch event: [action] for pointer [index] of [points] (id to x, y). */
+    private fun GameView.multi(action: Int, index: Int, vararg points: Triple<Int, Float, Float>) {
+        val now = SystemClock.uptimeMillis()
+        val props = Array(points.size) { MotionEvent.PointerProperties().apply { id = points[it].first; toolType = MotionEvent.TOOL_TYPE_FINGER } }
+        val coords = Array(points.size) { MotionEvent.PointerCoords().apply { x = points[it].second; y = points[it].third; pressure = 1f; size = 1f } }
+        val masked = if (action == MotionEvent.ACTION_MOVE) action else action or (index shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
+        val event = MotionEvent.obtain(now, now, masked, points.size, props, coords, 0, 0, 1f, 1f, 0, 0, 0, 0)
         dispatchTouchEvent(event)
         event.recycle()
     }
@@ -120,6 +132,7 @@ class GameViewTest {
     @Test
     fun `sliding a thumb on the left steers, and letting go centres the wheel`() {
         val view = splitGame()
+        view.hud.steering = DriverPad.Steering.SLIDE
         view.run(4f)
         view.touch(MotionEvent.ACTION_DOWN, 300f, 800f)
         view.touch(MotionEvent.ACTION_MOVE, 300f + view.hud.pad.steerRange, 800f)
@@ -127,6 +140,119 @@ class GameViewTest {
 
         view.touch(MotionEvent.ACTION_UP, 300f, 800f)
         assertEquals(0f, view.hud.pad.input.steer, 0f)
+    }
+
+    @Test
+    fun `the steering buttons wind the wheel on while held, with the gas held too, and centre it when let go`() {
+        val view = splitGame()
+        assertEquals("buttons by default", DriverPad.Steering.BUTTONS, view.hud.steering)
+        view.run(3.5f)
+        val gas = Triple(0, view.driverArea.right - 80f, view.height - 100f)
+        val right = Triple(1, view.hud.steerRight.centerX(), view.hud.steerRight.centerY())
+        view.multi(MotionEvent.ACTION_DOWN, 0, gas)
+        view.run(2f)
+        view.multi(MotionEvent.ACTION_POINTER_DOWN, 1, gas, right)
+        assertEquals("pressing does not jump the wheel", 0f, view.hud.pad.input.steer, 0.05f)
+
+        view.run(0.25f)
+        val part = view.hud.pad.input.steer
+        assertTrue("a quarter second at Normal is about half lock, was $part", part in 0.35f..0.6f)
+        assertTrue(view.hud.pad.input.throttle)
+        Screens.save(view, "driver-steer-right-held")
+        view.run(0.5f)
+        assertEquals(1f, view.hud.pad.input.steer, 0f)
+        assertTrue("the car's own wheel follows", view.session!!.run!!.steer > 0.2f)
+
+        // Lift the steering thumb only: the gas stays, the wheel comes back.
+        view.multi(MotionEvent.ACTION_POINTER_UP, 1, gas, right)
+        assertTrue(view.hud.pad.input.throttle)
+        view.run(0.5f)
+        assertEquals(0f, view.hud.pad.input.steer, 0f)
+    }
+
+    @Test
+    fun `Left and Right turn the car opposite ways, and both together keep it straight`() {
+        fun yawAfter(vararg buttons: Boolean): Float {
+            val view = splitGame()
+            view.run(3.5f)
+            val points = ArrayList<Triple<Int, Float, Float>>()
+            points += Triple(0, view.driverArea.right - 80f, view.height - 100f)
+            view.multi(MotionEvent.ACTION_DOWN, 0, *points.toTypedArray())
+            view.run(2f)
+            for ((i, isRight) in buttons.withIndex()) {
+                val rect = if (isRight) view.hud.steerRight else view.hud.steerLeft
+                points += Triple(i + 1, rect.centerX(), rect.centerY())
+                view.multi(MotionEvent.ACTION_POINTER_DOWN, points.lastIndex, *points.toTypedArray())
+            }
+            view.run(0.6f)
+            if (buttons.size == 2) assertEquals(0f, view.hud.pad.input.steer, 0f)
+            return view.session!!.run!!.yawRate
+        }
+        val left = yawAfter(false)
+        val right = yawAfter(true)
+        val both = yawAfter(false, true)
+        assertTrue("left $left and right $right should turn opposite ways", left * right < 0f)
+        assertTrue("both held $both should be straighter", kotlin.math.abs(both) < kotlin.math.abs(right) * 0.3f)
+    }
+
+    @Test
+    fun `a quick tap on a steering button is a small correction`() {
+        val view = splitGame()
+        view.run(3.5f)
+        val left = view.hud.steerLeft
+        view.touch(MotionEvent.ACTION_DOWN, left.centerX(), left.centerY())
+        view.touch(MotionEvent.ACTION_UP, left.centerX(), left.centerY())
+        var most = 0f
+        repeat(30) {
+            view.advance(frame)
+            most = minOf(most, view.hud.pad.input.steer)
+        }
+        assertTrue("a tap gave $most", most < -0.1f && most > -0.35f)
+        assertEquals(0f, view.hud.pad.input.steer, 0f)
+    }
+
+    @Test
+    fun `the sensitivity sets how fast the buttons wind and how long the slide is`() {
+        val gentle = splitGame().also { it.hud.sensitivity = DriverPad.Sensitivity.VERY_GENTLE }
+        val quick = splitGame().also { it.hud.sensitivity = DriverPad.Sensitivity.VERY_QUICK }
+        for (v in listOf(gentle, quick)) {
+            v.run(3.5f)
+            v.touch(MotionEvent.ACTION_DOWN, v.hud.steerRight.centerX(), v.hud.steerRight.centerY())
+            v.run(0.2f)
+        }
+        assertEquals(0.9f * 0.2f, gentle.hud.pad.input.steer, 0.03f)
+        assertEquals(3.5f * 0.2f, quick.hud.pad.input.steer, 0.03f)
+
+        assertEquals(gentle.driverArea.width() * 0.25f, gentle.hud.pad.steerRange, 1f)
+        assertEquals(quick.driverArea.width() * 0.08f, quick.hud.pad.steerRange, 1f)
+    }
+
+    @Test
+    fun `the steering buttons on a phone of its own leave the road clear`() {
+        val session = Session.solo(com.pacenote.core.nav.Personality.entries[0]) { 7L }
+        session.selectStage(0)
+        session.start()
+        val view = GameView(context).also {
+            it.session = session
+            Screens.size(it, 2400, 1080)
+        }
+        view.run(3.5f)
+        Screens.save(view, "driver-buttons")
+        val l = view.hud.steerLeft
+        val r = view.hud.steerRight
+        // Thumb sized: at least 7 mm on a 2400 x 1080 phone (about 400 dpi, so 110 px).
+        assertTrue(l.width() > 110f && l.height() > 110f)
+        assertTrue("side by side", r.left > l.right)
+        assertTrue("bottom left", l.left < 100f && l.bottom > 1000f)
+        assertTrue("the buttons take under 22% of the width, ${r.right}", r.right < 2400f * 0.22f)
+
+        val gas = Triple(0, view.width - 80f, view.height - 100f)
+        val leftThumb = Triple(1, l.centerX(), l.centerY())
+        view.multi(MotionEvent.ACTION_DOWN, 0, gas)
+        view.multi(MotionEvent.ACTION_POINTER_DOWN, 1, gas, leftThumb)
+        view.run(0.3f)
+        Screens.save(view, "driver-buttons-left-held")
+        assertTrue(view.hud.pad.input.steer < -0.3f)
     }
 
     @Test

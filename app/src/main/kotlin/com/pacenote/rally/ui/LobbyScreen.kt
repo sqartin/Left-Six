@@ -7,6 +7,8 @@ import android.widget.TextView
 import com.pacenote.core.game.Role
 import com.pacenote.core.session.Session
 import com.pacenote.online.RelayLink
+import com.pacenote.online.RelayUrl
+import com.pacenote.online.RoomInvite
 import com.pacenote.rally.MainActivity
 import com.pacenote.rally.R
 import com.pacenote.rally.ui.Ui.add
@@ -20,6 +22,8 @@ class LobbyScreen(activity: MainActivity) : Screen(activity, Ui.Page(activity, R
     private val you: TextView
     private val them: TextView
     private val link: TextView
+    private val serverLine: TextView
+    private var remembered = false
     private val roles: Ui.Chooser
     private val setup: SetupPanel
     private val act: TextView
@@ -41,6 +45,8 @@ class LobbyScreen(activity: MainActivity) : Screen(activity, Ui.Page(activity, R
         }
         side.add(Ui.text(c, R.style.Text_Body, c.getString(R.string.lobby_code)), top = 4f)
         side.add(code)
+        serverLine = Ui.text(c, R.style.Text_Body, c.getString(R.string.lobby_server, RelayUrl.display(c.prefs.server) ?: c.prefs.server))
+        side.add(serverLine)
         link = Ui.text(c, R.style.Text_Body)
         side.add(link, top = 6f)
         you = Ui.text(c, R.style.Text_Status)
@@ -64,10 +70,16 @@ class LobbyScreen(activity: MainActivity) : Screen(activity, Ui.Page(activity, R
         if (s.mode == Session.Mode.HOST) s.start() else s.setReady(!s.myReady)
     }
 
+    /** What is sent to the other phone: the room code and the server, which Join reads back whole. */
+    fun shareText(): String? {
+        val room = activity.relay?.code ?: return null
+        return RoomInvite.text(room, activity.prefs.server)
+    }
+
     private fun share() {
-        val room = activity.relay?.code ?: return
+        val text = shareText() ?: return
         val send = Intent(Intent.ACTION_SEND).setType("text/plain")
-            .putExtra(Intent.EXTRA_TEXT, activity.getString(R.string.lobby_share, room))
+            .putExtra(Intent.EXTRA_TEXT, text)
         try {
             activity.startActivity(Intent.createChooser(send, null))
         } catch (_: RuntimeException) {
@@ -88,6 +100,11 @@ class LobbyScreen(activity: MainActivity) : Screen(activity, Ui.Page(activity, R
             return
         }
         val host = s.mode == Session.Mode.HOST
+        if (relay.code != null && !remembered) {
+            // The server worked: offer it next time.
+            remembered = true
+            activity.prefs.lastGoodServer = activity.prefs.server
+        }
         code.show(relay.code ?: "•••••")
         link.show(
             when (relay.status) {

@@ -34,27 +34,62 @@ second late, smoothly, and sends back calls and cabin chores. There are never tw
 
 ## Hızlı başlangıç (Türkçe)
 
-1. **Oda sunucusunu kur (bir kez, telefondan yapılabilir).** <https://dashboard.render.com>
-   adresinde GitHub ile giriş yap, **New → Blueprint** seç, bu depoyu seç, **Apply** de. Kurulum
-   bitince Render sana `pacenote-relay-xxxx.onrender.com` gibi bir adres gösterir. Ücretsiz plan
-   boşta uyur; ilk bağlantı bir dakika kadar sürebilir.
-2. **APK'yı iki telefona kur.** `dist/pacenote-rally.apk` dosyasını GitHub'dan telefona indir ve
-   aç (Android "bilinmeyen kaynaklardan yükleme" izni ister).
-3. **Telefon A:** Online co-op → adını ve sunucu adresini yaz → **Make a room**. Ekranda beş
-   harfli oda kodu çıkar; koda dokununca paylaşabilirsin.
-4. **Telefon B:** Online co-op → aynı sunucu adresi → kodu yaz → **Join** → **Ready**.
-5. **Telefon A:** etabı, saati, havayı ve arabayı seç, **Start**. A sürer, B okur.
+**A. Oda sunucusunu kur (bir kez; telefondan yapılabilir, yaklaşık 5 dakika).**
 
-Wi-Fi ya da mobil veri fark etmez; iki telefonun aynı ağda olması gerekmez.
+1. Telefonun tarayıcısında <https://dashboard.render.com> adresini aç.
+2. **GitHub ile giriş yap** (Sign in with GitHub) ve Render'ın GitHub'a erişmesine izin ver.
+3. Sağ üstteki **New** düğmesine bas, açılan listeden **Blueprint**'i seç.
+4. Depo listesinden **sqartin/RightRightRight**'ı seç (listede yoksa "Configure GitHub" ile bu
+   depoya izin ver). Dal olarak `ccr-a8c90ff0-6esj93` gelir; o deponun varsayılan dalı, değiştirme.
+5. Render bir **Blueprint Name** ister: ne yazdığın önemli değil, örneğin `pacenote` yaz.
+   Altında `render.yaml`'dan okunan tek servis görünür: **pacenote-relay** (Free).
+6. **Apply** (ya da **Deploy Blueprint**) düğmesine bas. Kart, ödeme ya da başka bir ayar istemez.
+7. Birkaç dakika bekle. Dashboard'da **pacenote-relay** servisine dokun; durumu **Live** olunca hazır.
+8. Servis sayfasının en üstünde, adının altında `https://pacenote-relay-xxxx.onrender.com` gibi
+   bir adres var (`xxxx` sana özel). Ona uzun basıp **kopyala**.
+
+**B. Oyunu kur.** `dist/pacenote-rally.apk` dosyasını GitHub'dan iki telefona indir ve aç
+(Android "bilinmeyen kaynaklardan yükleme" izni ister).
+
+**C. Oyna.**
+
+1. **Telefon A:** Online co-op → **Room server address** kutusuna adresi yapıştır (başında
+   `https://` olsun olmasın, sonunda `/` olsun olmasın, araya boşluk girsin, fark etmez) →
+   **Check server**. "… is up" yazarsa sunucu hazır. "The server is waking up" yazarsa bekle:
+   ücretsiz plan 15 dakika kullanılmayınca uyur ve uyanması bir dakikayı bulabilir; uygulama
+   90 saniye boyunca dener. Başka bir hata çıkarsa (adres yanlış, internet yok, Render'da böyle bir
+   servis yok) ne yapılacağını orada yazar.
+2. **Telefon A:** **Make a room**. Beş harfli oda kodu çıkar. **Koda dokun** ve WhatsApp ya da
+   başka bir uygulamayla B'ye gönder. Giden mesaj sunucu adresini de içerir:
+   `Pacenote Rally room K7QPZ on pacenote-relay-xxxx.onrender.com`.
+3. **Telefon B:** Online co-op → gelen **mesajın tamamını** kopyala ve "Room code, or paste the
+   message" kutusuna yapıştır. Uygulama kodu ve sunucuyu kendisi ayırır, sunucu kutusunu doldurur.
+   **Join** → **Ready**.
+4. **Telefon A:** etabı, saati, havayı ve arabayı seç, **Start**. A sürer, B okur.
+
+Çalışan son sunucu hatırlanır: bir dahaki sefere kutu dolu gelir ve altında "Last used server"
+yazar. Wi-Fi ya da mobil veri fark etmez; iki telefonun aynı ağda olması gerekmez.
+
+**Direksiyon:** sol alttaki iki büyük düğme, **◀** ve **▶**. Basılı tuttukça direksiyon o yöne
+döner, bırakınca ortaya (döndüğünden daha hızlı) geri gelir; kısa dokunuş küçük bir düzeltmedir,
+ikisi birden basılıysa direksiyon düzdür. Gaz, fren ve el freni sağ altta. **Settings →
+Steering sensitivity** ile direksiyonun ne kadar çabuk döneceğini beş adımda seçebilirsin (Very
+gentle … Very quick, varsayılan Normal). Eski "parmağı kaydır" direksiyonu **Settings → Steering:
+Slide** ile hâlâ seçilebilir; o zaman hassasiyet tam kilit için ne kadar kaydırılacağını belirler.
 
 **Sesli sohbet:** odada mikrofonu aç (Android izin ister). Açık mikrofon ya da bas-konuş seçilebilir;
 oyun sırasında ekranın üstündeki küçük ışık kimin konuştuğunu gösterir, bas-konuşta ona basılı tut.
 
 ## How it plays
 
-**Driver.** Slide a thumb left or right anywhere on the left half to steer; the further from where
-the thumb landed, the more lock. Gas and brake are the big pads bottom right, the handbrake sits
-above the brake. The view is always from the driver's seat (the car is left-hand drive), with the
+**Driver.** Steer with the two big buttons bottom left, Left and Right: holding one winds the
+wheel towards full lock, letting go brings it back to the centre (quicker than it winds on), a
+short tap is a small correction and both together hold it straight; a thin gauge above them shows
+how much lock is on. Settings has "Steering sensitivity" in five steps (Very gentle 0.9, Gentle 1.3,
+Normal 1.8, Quick 2.5, Very quick 3.5 full locks a second) and "Steering: Buttons / Slide"; the
+slide is the old way (a thumb anywhere on the left half, lock in proportion to how far it moves
+from where it landed, full lock at 25% down to 8% of the driver's width by sensitivity). Gas and
+brake are the big pads bottom right, the handbrake sits above the brake. The view is always from the driver's seat (the car is left-hand drive), with the
 navigator sitting beside you holding the tablet. On a keyboard: A/D or arrows steer, W gas,
 S brake, Space handbrake, P pause.
 
@@ -90,7 +125,12 @@ clear it. A hard hit can open the door, which slows the car until the navigator 
 knock the tablet to the floor. Animals wander onto the road and move off if you use the horn.
 Off the edge of a mountain road the car is put back with a time penalty. Damage costs power.
 
-**Modes.** Online co-op (two phones, room code, roles swapped in the room). Solo rally (a computer
+**Modes.** Online co-op (two phones, room code, roles swapped in the room). The online screen's
+Check server asks the room server's `/health` page whether it is up, says when a sleeping free
+server is waking (it keeps asking for 90 s), and explains a wrong address, no internet or no such
+service on Render; the last server that worked is filled in next time. Tapping the room code in
+the room shares "Pacenote Rally room K7QPZ on pacenote-relay-xxxx.onrender.com"; pasted whole into
+the other phone's code box, it fills in both the code and the server. Solo rally (a computer
 navigator who reads the real road ahead, in one of three personalities and voices: Marta, calm
 and early; Dede, late and loud; Unit 7, a machine). Play on the menu goes straight into a solo
 stage. Settings has "Play both seats here", both roles side by side on one device, for trying
@@ -148,7 +188,9 @@ Needs JDK 17 and the Android SDK (platform 36).
 
 Room server, locally: `cd server && npm ci && npm start` (port 8080). In the app, type
 `192.168.x.y:8080` as the server for a local test; a bare host such as `name.onrender.com` is
-used as `wss://name.onrender.com/ws`.
+used as `wss://name.onrender.com/ws` (and checked at `https://name.onrender.com/health`). What a
+person may paste is cleaned up first: spaces anywhere, quotes, a trailing dot or slash, an
+`https://` in front (`RelayUrl` in `online/`; invites are `RoomInvite`, the check `RelayCheck`).
 
 ## Test
 
@@ -167,6 +209,7 @@ write listenable WAVs to `audio/build/demo/`.
 | To change | Edit |
 | --- | --- |
 | Handling of a car: power, mass, grip, brakes, steering speed | `core/.../game/Garage.kt` (`CarSpec`) |
+| Steering buttons' wind-on and return rates, slide length per sensitivity | `DriverPad.Sensitivity` in `core/.../input/DriverPad.kt` |
 | Grip and drag of each surface | `Surface` in `core/.../track/Track.kt` |
 | A stage: road, clock, medals, weather turn | `core/.../game/Stages.kt` |
 | How far the driver sees by time and weather | `core/.../game/Conditions.kt` |
@@ -177,14 +220,18 @@ write listenable WAVs to `audio/build/demo/`.
 
 ## What has and has not been checked
 
-Checked here, on the build machine: 696 automated tests pass (core 474, online 77, audio 51,
-render 51, app 43) and the relay's own 54; Android lint reports no errors; the debug APK builds.
+Checked here, on the build machine: 740 automated tests pass (core 489, online 96, audio 51,
+render 51, app 53) and the relay's own 54; Android lint reports no errors; the debug APK builds.
 
 - Two phones over the internet were simulated by two app instances on the JVM talking through the
   real relay process: making a room, joining by code, stage choice reaching the guest, Ready,
   Start, the guest's phone following the host's car (within 12 m, without simulating its own),
   calls and cabin chores reaching the driver, the same result on both phones, back to the room,
-  leaving, a wrong code, and the stage being held when the connection drops.
+  leaving, a wrong code, and the stage being held when the connection drops. Check server was run
+  against the real relay (up), a port with nothing on it, a name that does not exist, a stand-in
+  for a sleeping server that holds its first answer, and one that answers 503 while starting; the
+  room invite was shared from one app and pasted whole into the other's Join box. Check server
+  has not been run against a real sleeping Render service from here.
 - The 3D renderer's real GLSL ran on Mesa (OpenGL ES 3.2) offscreen, and over 100 frames were
   looked at: every stage from the driver's seat and the passenger seat, each condition, each car, the open door.
 - The audio mixer was checked by measurement (levels, spectra, speed, no allocation), not by ear;
@@ -201,7 +248,7 @@ render 51, app 43) and the relay's own 54; Android lint reports no errors; the d
 
 Not checked on a real phone, because the build machine has none. So these are untested in
 practice: the GL view on a real GPU and its frame rate, how long a phone takes to build a stage,
-the `AudioTrack` stream and the text-to-speech voice, haptics, touch feel (including holding the grip with one thumb while the other hand works), the
+the `AudioTrack` stream and the text-to-speech voice, haptics, touch feel (including holding the grip with one thumb while the other hand works, and how the steering buttons' rates feel), the
 microphone, echo and voice delay on real phones, and two real phones on
 mobile data through Render. The APK in `dist/` is a release build (shrunk and optimised by R8), signed with a debug key so
 it installs from a download.

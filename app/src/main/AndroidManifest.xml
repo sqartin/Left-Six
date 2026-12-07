@@ -4,6 +4,8 @@
 
     <!-- Sockets between the two phones on the same Wi-Fi. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Only to tell "no internet on this phone" from "wrong server address" when Check server fails. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Voice chat with the other player (com.pacenote.rally.voice); asked for when the mic is first turned on. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />

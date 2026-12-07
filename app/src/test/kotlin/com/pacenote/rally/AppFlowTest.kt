@@ -14,6 +14,7 @@ import com.pacenote.core.game.Phase
 import com.pacenote.core.game.StageRun
 import com.pacenote.core.game.TimeOfDay
 import com.pacenote.core.game.Weather
+import com.pacenote.core.input.DriverPad
 import com.pacenote.core.nav.Personality
 import com.pacenote.core.session.Session
 import com.pacenote.core.sim.EventType
@@ -320,13 +321,13 @@ class AppFlowTest {
         tap(activity.getString(R.string.menu_settings))
         snap("settings")
         val p = activity.prefs
-        val was = listOf(p.engineLevel, p.effectsLevel, p.voice, p.haptics, p.reducedGraphics, p.minimalHud)
+        val was = listOf(p.engineLevel, p.effectsLevel, p.voice, p.haptics, p.reducedGraphics, p.minimalHud, p.steering, p.sensitivity)
 
-        for (row in listOf(R.string.set_engine, R.string.set_effects, R.string.set_voice, R.string.set_haptics, R.string.set_graphics, R.string.set_hud)) {
+        for (row in listOf(R.string.set_engine, R.string.set_effects, R.string.set_voice, R.string.set_haptics, R.string.set_graphics, R.string.set_hud, R.string.set_steering, R.string.set_sensitivity)) {
             arrow(activity.getString(row))
         }
 
-        val now = listOf(p.engineLevel, p.effectsLevel, p.voice, p.haptics, p.reducedGraphics, p.minimalHud)
+        val now = listOf(p.engineLevel, p.effectsLevel, p.voice, p.haptics, p.reducedGraphics, p.minimalHud, p.steering, p.sensitivity)
         for (i in was.indices) assertNotEquals("setting $i did not change", was[i], now[i])
         assertFalse(activity.feedback!!.enabled)
     }
@@ -342,6 +343,50 @@ class AppFlowTest {
 
         assertFalse(activity.prefs.minimalHud)
         assertFalse(game().hud.minimal)
+    }
+
+    @Test
+    fun `steering and its sensitivity are set in Settings and reach the stage`() {
+        val p = activity.prefs
+        assertEquals(DriverPad.Steering.BUTTONS, p.steering)
+        assertEquals(DriverPad.Sensitivity.NORMAL, p.sensitivity)
+        tap(activity.getString(R.string.menu_settings))
+        assertTrue(says(activity.getString(R.string.steering_buttons)))
+        assertTrue(says("Normal"))
+        arrow(activity.getString(R.string.set_sensitivity))
+        arrow(activity.getString(R.string.set_sensitivity))
+        assertTrue(says("Very quick"))
+        assertEquals(DriverPad.Sensitivity.VERY_QUICK, p.sensitivity)
+        arrow(activity.getString(R.string.set_sensitivity), forward = false)
+        assertEquals(DriverPad.Sensitivity.QUICK, p.sensitivity)
+        snap("settings-steering")
+
+        // Buttons, at Quick, in the stage.
+        tap(activity.getString(R.string.lobby_back))
+        tap(activity.getString(R.string.menu_play))
+        assertEquals(DriverPad.Steering.BUTTONS, game().hud.steering)
+        assertEquals(DriverPad.Sensitivity.QUICK, game().hud.sensitivity)
+        frames(4f)
+        val right = game().hud.steerRight
+        val now = android.os.SystemClock.uptimeMillis()
+        game().dispatchTouchEvent(android.view.MotionEvent.obtain(now, now, android.view.MotionEvent.ACTION_DOWN, right.centerX(), right.centerY(), 0))
+        frames(0.2f)
+        assertEquals("Quick winds 2.5 locks a second", 0.5f, game().hud.pad.input.steer, 0.05f)
+        snap("solo-steering-buttons")
+
+        // Back out, choose the slide: the next stage slides.
+        activity.showMenu()
+        settle()
+        tap(activity.getString(R.string.menu_settings))
+        arrow(activity.getString(R.string.set_steering))
+        assertTrue(says(activity.getString(R.string.steering_slide)))
+        assertTrue(says(activity.getString(R.string.sensitivity_slide_note)))
+        tap(activity.getString(R.string.lobby_back))
+        tap(activity.getString(R.string.menu_play))
+        assertEquals(DriverPad.Steering.SLIDE, game().hud.steering)
+        assertEquals(game().driverArea.width() * DriverPad.Sensitivity.QUICK.slideShare, game().hud.pad.steerRange, 1f)
+        // And it is kept for the next launch.
+        assertEquals(DriverPad.Steering.SLIDE, com.pacenote.rally.data.Prefs(activity).steering)
     }
 
     @Test
@@ -382,6 +427,132 @@ class AppFlowTest {
 
         await("the refusal") { activity.screen is OnlineScreen }
         assertTrue(says(activity.getString(R.string.lost_no_room)))
+    }
+
+    @Test
+    fun `Check server says the real room server is up, and it is offered next time`() {
+        val relay = RelayServer.start().also { server = it }
+        tap(activity.getString(R.string.menu_online))
+        assertTrue(says(activity.getString(R.string.server_where)))
+        field(R.string.field_server).setText("  http://${relay.address}/  ")
+        tap(activity.getString(R.string.online_check))
+        await("the answer") { says(" is up (") }
+        assertTrue(says("127.0.0.1:${relay.port} is up"))
+        snap("online-check-up")
+        assertEquals("http://${relay.address}/", activity.prefs.lastGoodServer)
+
+        // Next time the online screen opens with it filled in.
+        tap(activity.getString(R.string.lobby_back))
+        activity.prefs.server = ""
+        tap(activity.getString(R.string.menu_online))
+        assertEquals("http://${relay.address}/", field(R.string.field_server).text.toString())
+        assertTrue(says(activity.getString(R.string.server_last_used, relay.address)))
+        snap("online-last-used")
+    }
+
+    @Test
+    fun `Check server explains each way it can go wrong`() {
+        tap(activity.getString(R.string.menu_online))
+        val note = { text: String -> says(text) }
+
+        tap(activity.getString(R.string.online_check))
+        await("empty") { note(activity.getString(R.string.online_need_server)) }
+
+        field(R.string.field_server).setText("ftp://pacenote")
+        tap(activity.getString(R.string.online_check))
+        await("malformed") { note(activity.getString(R.string.check_malformed)) }
+
+        val port = java.net.ServerSocket(0).use { it.localPort }
+        field(R.string.field_server).setText("127.0.0.1:$port")
+        tap(activity.getString(R.string.online_check))
+        await("refused") { note(activity.getString(R.string.check_refused, "127.0.0.1:$port")) }
+        snap("online-check-refused")
+
+        // Plain http: the build machine sends https through a proxy, which a phone does not have.
+        field(R.string.field_server).setText("http://pacenote-relay-nope.invalid")
+        tap(activity.getString(R.string.online_check))
+        await("no such host", seconds = 30f) { note(activity.getString(R.string.check_no_such_host, "http://pacenote-relay-nope.invalid")) }
+
+        // The same messages stop a room being made with a bad address.
+        field(R.string.field_server).setText("ftp://pacenote")
+        tap(activity.getString(R.string.online_create))
+        assertTrue(activity.screen is OnlineScreen)
+        assertTrue(says(activity.getString(R.string.check_malformed)))
+        field(R.string.field_server).setText("127.0.0.1:$port")
+        field(R.string.field_code).setText("hi")
+        tap(activity.getString(R.string.online_join))
+        assertTrue(activity.screen is OnlineScreen)
+        assertTrue(says(activity.getString(R.string.online_need_code)))
+    }
+
+    @Test
+    fun `Check server waits for a sleeping server to wake, and says so`() {
+        // Stands in for a free Render server: the first request is held while it starts.
+        val web = java.net.ServerSocket(0, 8, java.net.InetAddress.getByName("127.0.0.1"))
+        Thread {
+            while (!web.isClosed) {
+                val socket = try { web.accept() } catch (_: java.io.IOException) { break }
+                Thread {
+                    socket.use {
+                        val reader = it.getInputStream().bufferedReader()
+                        while (reader.readLine()?.isNotEmpty() == true) Unit
+                        Thread.sleep(2_500)
+                        it.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok".toByteArray())
+                    }
+                }.apply { isDaemon = true }.start()
+            }
+        }.apply { isDaemon = true }.start()
+        val was = OnlineScreen.options
+        OnlineScreen.options = com.pacenote.online.CheckOptions(totalMs = 10_000, slowMs = 300, attemptMs = 8_000, retryMs = 200)
+        try {
+            tap(activity.getString(R.string.menu_online))
+            field(R.string.field_server).setText("127.0.0.1:${web.localPort}")
+            tap(activity.getString(R.string.online_check))
+            await("waking") { says("The server is waking up") }
+            await("a second counted") { says("1 s of up to 10 s") }
+            snap("online-check-waking")
+            await("up") { says(" is up (") }
+        } finally {
+            OnlineScreen.options = was
+            web.close()
+        }
+    }
+
+    @Test
+    fun `the room code is shared with the server, and the whole message pasted into Join finds both`() {
+        val relay = RelayServer.start().also { server = it }
+        val driver = activity
+        val navigator = launch()
+        tap(driver.getString(R.string.menu_online), driver)
+        field(R.string.field_server, driver).setText(relay.address)
+        tap(driver.getString(R.string.online_create), driver)
+        await("a room code") { driver.relay?.code != null }
+        val code = driver.relay!!.code!!
+        driver.step(frame)
+        assertTrue(says(driver.getString(R.string.lobby_server, relay.address), driver))
+
+        // Tapping the code sends the code and the server.
+        find(code, driver)!!.performClick()
+        val chooser = shadowOf(driver).nextStartedActivity
+        assertEquals(android.content.Intent.ACTION_CHOOSER, chooser.action)
+        @Suppress("DEPRECATION")
+        val sent = chooser.getParcelableExtra<android.content.Intent>(android.content.Intent.EXTRA_INTENT)!!
+        val text = sent.getStringExtra(android.content.Intent.EXTRA_TEXT)!!
+        assertEquals("text/plain", sent.type)
+        assertEquals("Pacenote Rally room $code on ${relay.address}", text.lines().first())
+        snap("lobby-share-server", driver)
+
+        // The other phone has nothing typed: the whole message goes into the code box.
+        tap(navigator.getString(R.string.menu_online), navigator)
+        field(R.string.field_server, navigator).setText("")
+        field(R.string.field_code, navigator).setText("Ada: $text")
+        assertEquals(code, field(R.string.field_code, navigator).text.toString())
+        assertEquals(relay.address, field(R.string.field_server, navigator).text.toString())
+        assertTrue(says(navigator.getString(R.string.server_from_message, relay.address), navigator))
+        snap("online-pasted-invite", navigator)
+        tap(navigator.getString(R.string.online_join), navigator)
+        await("the two phones to meet", navigator) { driver.session?.peerConnected == true && navigator.session?.peerConnected == true }
+        assertEquals(code, navigator.relay!!.code)
     }
 
     /** Steps both phones until [done], as two real frame loops would. */

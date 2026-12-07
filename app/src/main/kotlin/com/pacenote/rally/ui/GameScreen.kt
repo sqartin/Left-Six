@@ -50,6 +50,11 @@ class GameScreen(activity: MainActivity, private val world: WorldLayer? = null) 
         game.onCameraRequested = { toggleCamera() }
         game.onGameEvent = ::onEvent
         game.onArranged = ::placeWorld
+        game.holdForWorld = {
+            val s = activity.session
+            val run = s?.run
+            world != null && s?.drives == true && run != null && !world.ready(run)
+        }
         if (world != null && session?.drives == true) {
             world.camera = activity.prefs.camera
             worldHolder.addView(world.view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))

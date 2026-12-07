@@ -12,6 +12,12 @@ interface WorldLayer {
 
     /** Hands the renderer the car and the world as they are this frame. */
     fun show(run: RunView, dt: Float)
+
+    /**
+     * Whether the world of [run] is built and on screen. Building a stage takes a phone a
+     * while; until this is true the stage waits (the clock does not run), and [show] starts it.
+     */
+    fun ready(run: RunView): Boolean = true
     fun onEvent(event: GameEvent)
     fun pause()
     fun resume()

@@ -19,7 +19,7 @@ private val TYRE = object : ModelStyle() {
  * +z up. Painted panels use [Material.PAINT] with a grey level as their colour; the shader
  * multiplies in the paint colour, so one mesh serves every livery.
  */
-class CarModel(val spec: CarSpec, library: ModelLibrary = ModelLibrary.EMPTY) {
+class CarModel(val spec: CarSpec, val library: ModelLibrary = ModelLibrary.EMPTY) {
     val body = MeshBuilder(2048)
     /** The part of [body] ahead of the windscreen, drawn instead of it from the driver's seat; empty when there is no library. */
     val bodyAhead = MeshBuilder(1024)

@@ -22,6 +22,8 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            // Signed with the debug key so it installs from a download; a store build would use its own key.
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
 

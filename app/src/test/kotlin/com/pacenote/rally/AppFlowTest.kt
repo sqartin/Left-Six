@@ -1,5 +1,7 @@
 package com.pacenote.rally
 
+import com.pacenote.core.game.RunView
+import com.pacenote.rally.game.WorldLayer
 import android.os.Looper
 import android.view.KeyEvent
 import android.view.View
@@ -162,6 +164,58 @@ class AppFlowTest {
         assertTrue("the car should be moving, it does ${run.speed} m/s", run.speed > 8f)
         assertTrue("the navigator read nothing in ten seconds of driving", read > 0)
         snap("solo-driving")
+    }
+
+    /** A 3D layer that is as slow as the test wants: not ready until [built] is set. */
+    private class SlowWorld(context: android.content.Context) : WorldLayer {
+        override val view = View(context)
+        override var camera = 0
+        var built = false
+        var shown = 0
+        override fun show(run: RunView, dt: Float) { shown++ }
+        override fun ready(run: RunView) = built
+        override fun onEvent(event: com.pacenote.core.sim.GameEvent) = Unit
+        override fun pause() = Unit
+        override fun resume() = Unit
+    }
+
+    @Test
+    fun `a tap on a text field puts the cursor in it`() {
+        tap(activity.getString(R.string.menu_online))
+        for (hint in listOf(R.string.field_name, R.string.field_server, R.string.field_code)) {
+            val f = field(hint)
+            assertTrue("${activity.getString(hint)} cannot take focus from a touch", f.isFocusableInTouchMode)
+            val down = android.os.SystemClock.uptimeMillis()
+            f.dispatchTouchEvent(android.view.MotionEvent.obtain(down, down, android.view.MotionEvent.ACTION_DOWN, 20f, 20f, 0))
+            f.dispatchTouchEvent(android.view.MotionEvent.obtain(down, down + 50, android.view.MotionEvent.ACTION_UP, 20f, 20f, 0))
+            settle()
+            assertTrue("a tap did not focus ${activity.getString(hint)}", f.isFocused)
+        }
+    }
+
+    @Test
+    fun `the stage waits for its 3D world before the countdown runs`() {
+        activity.showMenu()
+        var world: SlowWorld? = null
+        MainActivity.worldFactory = { SlowWorld(it).also { w -> world = w } }
+        tap(activity.getString(R.string.menu_play))
+        val run = activity.session!!.run!!
+        val countdown = run.countdown
+
+        frames(6f)
+
+        val w = world ?: throw AssertionError("the game made no 3D layer")
+        assertTrue("the layer was never asked to build the stage", w.shown > 0)
+        assertEquals(Phase.COUNTDOWN, run.phase)
+        assertEquals("the countdown ran with nothing on screen", countdown, run.countdown, 0f)
+        assertTrue(game().hud.loading)
+        snap("loading-stage")
+
+        w.built = true
+        frames(6f)
+        assertFalse(game().hud.loading)
+        assertEquals(Phase.RUNNING, run.phase)
+        assertTrue(run.elapsed > 0f)
     }
 
     @Test

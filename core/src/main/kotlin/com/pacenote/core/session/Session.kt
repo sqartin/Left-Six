@@ -128,7 +128,12 @@ class Session private constructor(
 
     // --- every frame ------------------------------------------------------------------------
 
-    fun update(dt: Float, input: DriverInput) {
+    /**
+     * One frame. With [hold] the run does not move (its clock and countdown wait) while
+     * everything else, the link included, carries on: the driving phone holds the stage while it
+     * is still building the 3D world, and the other phone sees the countdown wait with it.
+     */
+    fun update(dt: Float, input: DriverInput, hold: Boolean = false) {
         events.clear()
         val step = min(dt, MAX_FRAME)
 
@@ -140,7 +145,7 @@ class Session private constructor(
         }
 
         val auth = authority ?: return
-        accumulator += step
+        if (hold) accumulator = 0f else accumulator += step
         while (accumulator >= StageRun.TICK) {
             accumulator -= StageRun.TICK
             auth.step(input)

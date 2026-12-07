@@ -9,13 +9,16 @@ import com.pacenote.core.sim.GameEvent
 import com.pacenote.rally.game.WorldLayer
 import com.pacenote.render.CameraMode
 import com.pacenote.render.FrameState
+import com.pacenote.render.World
 import com.pacenote.render.WorldRenderer
+import java.util.concurrent.Executors
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 
 /**
  * The 3D stage on a real phone. The game thread copies the run into a [FrameState] once a
- * frame and asks for one draw; the GL thread draws the latest copy. Nothing else crosses over.
+ * frame and asks for one draw; the GL thread draws the latest copy. The stage's world is built
+ * once per run on a background thread, so neither the game nor the GL thread stalls on it.
  */
 class WorldView(context: Context, quality: Float, paint: Int) : WorldLayer {
 
@@ -45,6 +48,16 @@ class WorldView(context: Context, quality: Float, paint: Int) : WorldLayer {
     private var hasFrame = false
     @Volatile private var mode = CameraMode.CHASE
 
+    // The world being built, and the last one finished, for which run. Under [lock].
+    private var buildingFor: RunView? = null
+    private var preparedFor: RunView? = null
+    private var prepared: World? = null
+    // Set on the GL thread once the world of that run has been drawn.
+    @Volatile private var onScreen: RunView? = null
+    private val builder = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "world-builder").apply { isDaemon = true; priority = Thread.NORM_PRIORITY }
+    }
+
     override val view: View get() = surface
 
     override var camera: Int
@@ -62,12 +75,35 @@ class WorldView(context: Context, quality: Float, paint: Int) : WorldLayer {
         surface.renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
     }
 
+    override fun ready(run: RunView): Boolean = onScreen === run
+
     override fun show(run: RunView, dt: Float) {
         synchronized(lock) {
+            if (buildingFor !== run && preparedFor !== run) {
+                buildingFor = run
+                builder.execute { build(run) }
+            }
             pending.capture(run)
             pendingRun = run
             pendingDt += dt
             hasFrame = true
+        }
+        surface.requestRender()
+    }
+
+    private fun build(run: RunView) {
+        val world = try {
+            renderer.buildWorld(run)
+        } catch (e: Throwable) {
+            // Drawn without a world rather than not at all: the GL thread builds it inline.
+            null
+        }
+        synchronized(lock) {
+            if (buildingFor === run) {
+                buildingFor = null
+                preparedFor = run
+                prepared = world
+            }
         }
         surface.requestRender()
     }
@@ -95,19 +131,29 @@ class WorldView(context: Context, quality: Float, paint: Int) : WorldLayer {
             val run: RunView?
             val dt: Float
             val kick: Float
+            val world: World?
+            val worldReady: Boolean
             synchronized(lock) {
                 if (!hasFrame) return
-                drawing.copyFrom(pending)
                 run = pendingRun
+                worldReady = run != null && preparedFor === run
+                world = prepared
+                if (run !== builtFor && !worldReady) {
+                    // Still building: keep the frame waiting, draw the sky meanwhile.
+                    renderer.clearOnly()
+                    return
+                }
+                drawing.copyFrom(pending)
                 dt = pendingDt
                 kick = pendingShake
                 pendingDt = 0f
                 pendingShake = 0f
             }
             if (run !== builtFor) {
-                renderer.setRun(run)
+                renderer.setRun(run, world)
                 builtFor = run
             }
+            onScreen = run
             renderer.cameraMode = mode
             if (kick > 0f) renderer.shake(kick)
             renderer.draw(drawing, dt.coerceAtMost(0.1f))

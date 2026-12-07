@@ -94,6 +94,7 @@ class Words(context: Context) {
     val damage: String = res.getString(R.string.hud_damage)
     val finish: String = res.getString(R.string.hud_finish)
     val go: String = res.getString(R.string.hud_go)
+    val loading: String = res.getString(R.string.hud_loading)
     val brakePedal: String = res.getString(R.string.pad_brake)
     val gasPedal: String = res.getString(R.string.pad_gas)
     val flare: String = res.getString(R.string.nav_flare)

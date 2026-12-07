@@ -183,6 +183,24 @@ class SessionTest {
     }
 
     @Test
+    fun `a held session keeps its run still until the hold lifts`() {
+        val session = Session.both(seeds)
+        session.start()
+        val run = session.run!!
+        val countdown = run.countdown
+
+        repeat(300) { session.update(1f / 60f, DriverInput(throttle = true), hold = true) }
+
+        assertEquals(Phase.COUNTDOWN, run.phase)
+        assertEquals(countdown, run.countdown, 0f)
+        assertEquals(0f, run.elapsed, 0f)
+
+        repeat(300) { session.update(1f / 60f, DriverInput(throttle = true)) }
+        assertEquals(Phase.RUNNING, run.phase)
+        assertTrue(run.elapsed > 0f)
+    }
+
+    @Test
     fun `the lobby's choices shape the run`() {
         val session = Session.both(seeds)
         session.selectStage(2)

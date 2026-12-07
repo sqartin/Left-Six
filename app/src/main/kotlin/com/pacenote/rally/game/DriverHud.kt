@@ -43,6 +43,9 @@ class DriverHud(private val type: Type, private val words: Words) {
      * callouts, warnings and the computer navigator's line stay.
      */
     var minimal = true
+
+    /** True while the stage waits for its 3D world: the countdown says so instead of counting. */
+    var loading = false
     private val hand = RectF()
     private val glass = RectF()
     private var wiperPhase = 0f
@@ -464,7 +467,9 @@ class DriverHud(private val type: Type, private val words: Words) {
     private fun drawCountdown(canvas: Canvas, area: RectF, run: RunView) {
         val u = unit
         val y = area.top + area.height() * 0.36f + u * 4.2f
-        if (run.phase == Phase.COUNTDOWN) {
+        if (run.phase == Phase.COUNTDOWN && loading) {
+            type.tight(canvas, words.loading, area.centerX(), y - u * 3f, u * 3.6f, Ink.HEADLAMP, Paint.Align.CENTER)
+        } else if (run.phase == Phase.COUNTDOWN) {
             val count = ceil(run.countdown).toInt().coerceAtLeast(1)
             type.tight(canvas, count.toString(), area.centerX(), y, u * 12f, Ink.HEADLAMP, Paint.Align.CENTER)
         } else if (goAge < GO_SECONDS && run.phase == Phase.RUNNING) {

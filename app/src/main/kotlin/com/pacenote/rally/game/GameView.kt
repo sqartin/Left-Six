@@ -95,12 +95,17 @@ class GameView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
     }
 
     /** Steps the game by [dt] seconds and schedules a redraw. */
+    /** Asked once a frame: true holds the stage (clock and countdown) until the 3D world is up. */
+    var holdForWorld: () -> Boolean = { false }
+
     fun advance(dt: Float) {
         val s = session ?: return
         val steering = s.drives && s.run?.phase != Phase.ENDED && s.run?.paused != true
         if (!steering) hud.pad.cancelAll()
         syncHolds()
-        s.update(dt, if (steering) hud.pad.input else idle)
+        val hold = holdForWorld()
+        hud.loading = hold
+        s.update(dt, if (steering) hud.pad.input else idle, hold)
         for (i in s.events.indices) {
             val event = s.events[i]
             hud.onEvent(event)

@@ -93,7 +93,7 @@ class WorldRenderer(private val gl: Gl) {
     private var shadeFrom = IntArray(0)
     private var shadeRuns = 0
 
-    private var library: ModelLibrary? = null
+    @Volatile private var library: ModelLibrary? = null
     private var carModel = CarModel(CarSpec())
     private val projCabin = FloatArray(16)
     private val viewProjCabin = FloatArray(16)
@@ -192,14 +192,37 @@ class WorldRenderer(private val gl: Gl) {
 
     /** The model library, read on first use. */
     private fun models(): ModelLibrary {
+        val l = library()
+        // The car built before the library was known is the plain one: build it again.
+        if (carModel.library !== l) carModel = CarModel(carModel.spec, l)
+        return l
+    }
+
+    /** The model library, read once; safe from any thread. */
+    private fun library(): ModelLibrary = synchronized(libraryLock) {
         var l = library
         if (l == null) {
             l = try { ModelLibrary.read(assets?.invoke(ModelLibrary.FILE)) } catch (e: Exception) { ModelLibrary.EMPTY }
             library = l
-            // The car built before the library was known is the plain one: build it again.
-            carModel = CarModel(carModel.spec, l)
         }
-        return l
+        l
+    }
+
+    private val libraryLock = Any()
+
+    /**
+     * Builds the static world for [run] without touching GL: the slow part of [setRun]. Safe on
+     * a background thread, so a phone can build the stage while the screen stays live; hand the
+     * result to [setRun].
+     */
+    fun buildWorld(run: RunView): World {
+        val stage = run.stage
+        // The furthest the driver can ever see on this run: the weather may turn part way through.
+        var reach = Conditions.sight(run.time, run.weather, stage.sightScale)
+        val turn = stage.weatherTurn
+        if (turn != null) reach = max(reach, Conditions.sight(run.time, turn, stage.sightScale))
+        val q = quality.coerceIn(0.5f, 1f)
+        return World.build(run.track, stage.environment, reach * q, q, library(), run.time)
     }
 
     fun onResize(width: Int, height: Int) {
@@ -211,18 +234,12 @@ class WorldRenderer(private val gl: Gl) {
      * Builds (or, for null, drops) the static world for this run's track, stage and conditions.
      * Call on the GL thread; it meshes the whole stage, which takes a moment.
      */
-    fun setRun(run: RunView?) {
+    fun setRun(run: RunView?, built: World? = null) {
         releaseWorld()
         world = null
         if (run == null) return
-        val stage = run.stage
-        // The furthest the driver can ever see on this run: the weather may turn part way through.
-        var reach = Conditions.sight(run.time, run.weather, stage.sightScale)
-        val turn = stage.weatherTurn
-        if (turn != null) reach = max(reach, Conditions.sight(run.time, turn, stage.sightScale))
-        val q = quality.coerceIn(0.5f, 1f)
         val lib = models()
-        val w = World.build(run.track, stage.environment, reach * q, q, lib, run.time)
+        val w = built ?: buildWorld(run)
         world = w
         if (run.car != carModel.spec) {
             carModel = CarModel(run.car, lib)
@@ -373,6 +390,15 @@ class WorldRenderer(private val gl: Gl) {
     }
 
     // --- one frame ----------------------------------------------------------------------------
+
+    /** Clears the view to the loading colour: what shows while a stage's world is still being built. */
+    fun clearOnly() {
+        if (!ready) return
+        gl.viewport(0, 0, width, height)
+        gl.clearColor(0.08f, 0.09f, 0.10f, 1f)
+        gl.depthMask(true)
+        gl.clear(Gl.COLOR_BUFFER_BIT or Gl.DEPTH_BUFFER_BIT)
+    }
 
     fun draw(frame: FrameState, dt: Float) {
         if (!ready) return

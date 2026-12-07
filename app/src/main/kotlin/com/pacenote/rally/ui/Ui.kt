@@ -36,6 +36,12 @@ object Ui {
             setText(value)
             setBackgroundResource(R.drawable.field)
             isSingleLine = true
+            // Built without the platform's EditText style, so it must be told it takes touches and focus.
+            isFocusable = true
+            isFocusableInTouchMode = true
+            isClickable = true
+            isLongClickable = true
+            isCursorVisible = true
             imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or
                 (if (capitals) InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS else 0)

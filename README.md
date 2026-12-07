@@ -121,11 +121,18 @@ the Android SDK, built and tested in a cloud container, with the APK committed f
 | `app` | The Android app: menus, room, game screen, HUD, navigator tablet, the GL view, sound and voice glue. |
 | `server` | The room relay (Node 20+, one dependency). |
 
+## When a stage starts
+
+The whole stage's 3D world (road, ground, trees, fences, houses) is built when the stage starts.
+That happens on a background thread; until it is done the driver's screen says "Building the
+stage…" and the countdown and the clock wait. On the navigator's phone the countdown waits too.
+
 ## Build and run
 
 Needs JDK 17 and the Android SDK (platform 36).
 
 ```bash
+./gradlew :app:assembleRelease        # app/build/outputs/apk/release/app-release.apk (what dist/ holds)
 ./gradlew :app:assembleDebug          # app/build/outputs/apk/debug/app-debug.apk
 ```
 
@@ -160,8 +167,8 @@ write listenable WAVs to `audio/build/demo/`.
 
 ## What has and has not been checked
 
-Checked here, on the build machine: 669 automated tests pass (core 452, online 77, audio 51,
-render 51, app 38) and the relay's own 54; Android lint reports no errors; the debug APK builds.
+Checked here, on the build machine: 672 automated tests pass (core 453, online 77, audio 51,
+render 51, app 40) and the relay's own 54; Android lint reports no errors; the debug APK builds.
 
 - Two phones over the internet were simulated by two app instances on the JVM talking through the
   real relay process: making a room, joining by code, stage choice reaching the guest, Ready,
@@ -173,11 +180,21 @@ render 51, app 38) and the relay's own 54; Android lint reports no errors; the d
 - The audio mixer was checked by measurement (levels, spectra, speed, no allocation), not by ear;
   WAVs are in `audio/build/demo/`.
 
-Not checked: nothing has run on a phone or an emulator, because the build machine has neither.
-So these are untested in practice: the GL view and `AndroidGl` on a real GPU and its frame rate,
+- The APK in `dist/` was installed on an Android 9 emulator (x86, software CPU and GPU, so very
+  slow): the menu, a solo stage (it waits on "Building the stage…", then the 3D world from the
+  driver's seat, the clock starting only once the world is up, running out of time), typing in
+  the text fields, and making a room on a relay on the build machine.
+
+| Emulator: waiting for the world | Emulator: the stage |
+| --- | --- |
+| ![Building](docs/screens/emulator-building-stage.png) | ![Cockpit](docs/screens/emulator-cockpit.png) |
+
+Not checked on a real phone, because the build machine has none. So these are untested in
+practice: the GL view on a real GPU and its frame rate, how long a phone takes to build a stage,
 the `AudioTrack` stream and the text-to-speech voice, haptics, touch feel (including holding the grip with one thumb while the other hand works), the
 microphone, echo and voice delay on real phones, and two real phones on
-mobile data through Render. The APK in `dist/` is a debug build, signed with a debug key.
+mobile data through Render. The APK in `dist/` is a release build (shrunk and optimised by R8), signed with a debug key so
+it installs from a download.
 
 Known gaps: after a dropped connection comes back, the stage stays paused until someone taps
 Resume. On Switchback Pass a driver alone is about as fast as a crew, so the navigator matters

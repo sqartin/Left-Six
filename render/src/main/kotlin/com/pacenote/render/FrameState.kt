@@ -91,8 +91,8 @@ class FrameState {
             wheelTravel[1] = -heave + r - f
             wheelTravel[2] = -heave - r + b
             wheelTravel[3] = -heave + r + b
-            val fade = (speed / car.lockFadeSpeed).coerceIn(0f, 1f)
-            steerAngle = steer * (car.lockSlow + (car.lockFast - car.lockSlow) * fade)
+            // The same lock the driver's phone gives the car, from the same steer, speed and surface.
+            steerAngle = car.roadWheelAngle(steer, speed, surface)
             wheelspin = if (handbrake) 0f else slip * 0.5f
         }
     }

@@ -116,7 +116,7 @@ internal class Particles {
                     vz[i] = 0.6f + rnd() * 1.4f; gravity[i] = -0.12f
                     size[i] = 0.3f + rnd() * 0.2f; grow[i] = 2.0f + rnd() * 0.8f; span[i] = 1.6f + rnd() * 1.6f
                     val tone = 0.92f + rnd() * 0.12f
-                    cr[i] = 0.86f * tone; cg[i] = 0.80f * tone; cb[i] = 0.68f * tone; ca[i] = 0.34f + rnd() * 0.12f
+                    cr[i] = 0.86f * tone; cg[i] = 0.80f * tone; cb[i] = 0.68f * tone; ca[i] = 0.24f + rnd() * 0.1f
                 }
                 else -> {
                     // Tyre smoke on dry tarmac.

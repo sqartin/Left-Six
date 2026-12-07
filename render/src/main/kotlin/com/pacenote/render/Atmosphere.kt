@@ -99,7 +99,7 @@ internal class Atmosphere {
                 elevation = 0.86f
             }
             TimeOfDay.DUSK -> {
-                set(0, 0.17f, 0.21f, 0.43f); set(1, 0.92f, 0.60f, 0.42f); set(2, 0.75f, 0.34f, 0.08f)
+                set(0, 0.19f, 0.26f, 0.46f); set(1, 0.95f, 0.66f, 0.42f); set(2, 0.75f, 0.34f, 0.08f)
                 set(4, 0.74f, 0.47f, 0.30f); set(5, 0.38f, 0.39f, 0.52f); set(6, 0.25f, 0.22f, 0.23f)
                 elevation = 0.14f
             }
@@ -158,7 +158,7 @@ internal class Atmosphere {
         target[10][2] = sunDisc
         when (time) {
             TimeOfDay.DAY -> { set(11, 1.0f, 1.0f, 1.0f); target[11][3] = 0.46f }
-            TimeOfDay.DUSK -> { set(11, 1.0f, 0.72f, 0.58f); target[11][3] = 0.5f }
+            TimeOfDay.DUSK -> { set(11, 1.0f, 0.7f, 0.46f); target[11][3] = 0.5f }
             TimeOfDay.NIGHT -> { set(11, 0.07f, 0.085f, 0.13f); target[11][3] = 0.4f }
         }
         if (weather != Weather.CLEAR) target[11][3] = 0f
@@ -167,8 +167,8 @@ internal class Atmosphere {
         // violet in the shade; night blue and dim, with the headlights the warmest thing in it.
         val tn = target[12]; val gn = target[14]; val ai = target[15]
         when (time) {
-            TimeOfDay.DAY -> { tn[0] = 1.0f; tn[1] = 1.1f; tn[2] = 0.2f; tn[3] = 0.6f; set(13, 0.012f, 0.014f, 0.024f); set(14, 1.02f, 1.0f, 0.96f); ai[3] = 2.3f }
-            TimeOfDay.DUSK -> { tn[0] = 1.2f; tn[1] = 1.14f; tn[2] = 0.24f; tn[3] = 1f; set(13, 0.04f, 0.018f, 0.06f); set(14, 1.08f, 0.98f, 0.86f); ai[3] = 3.0f }
+            TimeOfDay.DAY -> { tn[0] = 0.95f; tn[1] = 1.0f; tn[2] = 0.2f; tn[3] = 0.6f; set(13, 0.012f, 0.014f, 0.024f); set(14, 1.02f, 1.0f, 0.96f); ai[3] = 2.1f }
+            TimeOfDay.DUSK -> { tn[0] = 1.2f; tn[1] = 1.14f; tn[2] = 0.24f; tn[3] = 1f; set(13, 0.035f, 0.02f, 0.035f); set(14, 1.08f, 0.98f, 0.84f); ai[3] = 3.0f }
             TimeOfDay.NIGHT -> { tn[0] = 1.5f; tn[1] = 0.85f; tn[2] = 0.12f; tn[3] = 0.3f; set(13, 0.006f, 0.012f, 0.03f); set(14, 0.92f, 0.98f, 1.1f); ai[3] = 1.4f }
         }
         ai[0] = when (time) { TimeOfDay.DAY -> 0.0015f; TimeOfDay.DUSK -> 0.004f; TimeOfDay.NIGHT -> 0.002f }

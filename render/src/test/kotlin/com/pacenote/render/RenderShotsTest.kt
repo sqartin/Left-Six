@@ -112,13 +112,18 @@ class RenderShotsTest {
         sheet += full to img
         val run = session.run
         println(
-            "SHOT %-28s s=%6.0f lat=%5.1f v=%4.1f  draws=%2d tris=%6d (land %5d)  %s/%s sight=%.0f".format(
-                full, run.carS, run.carLat, run.speed, gl.drawCalls, renderer.lastTriangles, renderer.lastTerrainTriangles, run.time, run.weather, run.sight,
+            "SHOT %-28s s=%6.0f lat=%5.1f v=%4.1f  draws=%2d tris=%6d (land %5d) shadow=%2d/%6d post=%d  %s/%s sight=%.0f".format(
+                full, run.carS, run.carLat, run.speed, gl.drawCalls, renderer.lastTriangles, renderer.lastTerrainTriangles,
+                renderer.lastShadowDrawCalls, renderer.lastShadowTriangles, renderer.lastPostDrawCalls, run.time, run.weather, run.sight,
             ),
         )
         assertEquals(gl.drawCalls, renderer.lastDrawCalls)
-        maxDraws = maxOf(maxDraws, gl.drawCalls)
-        maxTris = maxOf(maxTris, renderer.lastTriangles)
+        // The scene's own budget, as before; the shadow map and the post passes are counted on their own.
+        val sceneDraws = gl.drawCalls - renderer.lastShadowDrawCalls - renderer.lastPostDrawCalls
+        maxDraws = maxOf(maxDraws, sceneDraws)
+        maxTris = maxOf(maxTris, renderer.lastTriangles - renderer.lastShadowTriangles)
+        maxShadowDraws = maxOf(maxShadowDraws, renderer.lastShadowDrawCalls)
+        maxShadowTris = maxOf(maxShadowTris, renderer.lastShadowTriangles)
         renderer.cameraMode = CameraMode.CHASE
         renderer.headTurn = 0f
         // Not a flat image: something was drawn.
@@ -410,6 +415,143 @@ class RenderShotsTest {
         shoot(s, "02_hit")
     }
 
+    /** Every hour and weather from both seats, on the high tier: the look of the grade, sky and light. */
+    @Test
+    fun lookByHourAndWeather() {
+        for ((tag, cond) in listOf(
+            "gfxday" to Conditions(TimeOfDay.DAY, Weather.CLEAR),
+            "gfxdusk" to Conditions(TimeOfDay.DUSK, Weather.CLEAR),
+            "gfxnight" to Conditions(TimeOfDay.NIGHT, Weather.CLEAR),
+            "gfxrain" to Conditions(TimeOfDay.DAY, Weather.RAIN),
+            "gfxfog" to Conditions(TimeOfDay.DAY, Weather.FOG),
+            "gfxsnow" to Conditions(TimeOfDay.DAY, Weather.SNOW),
+        )) {
+            if (!wanted(tag)) continue
+            val s = open(0, cond, tag)
+            driveTo(s, 290f)
+            shoot(s, "cockpit", CameraMode.COCKPIT)
+            shoot(s, "passenger", CameraMode.PASSENGER)
+            shoot(s, "chase")
+        }
+    }
+
+    /** The sun's shadow map: the car's shadow darkens the road beside it, and only there. */
+    @Test
+    fun carCastsShadow() {
+        if (!wanted("shadow")) return
+        val s = open(0, Conditions(TimeOfDay.DAY, Weather.CLEAR), "shadow")
+        s.run.startNow()
+        s.run.placeAt(200f, 0f, 0f)
+        repeat(30) { warm(s, 0.1f) }
+        try {
+            renderer.sunShadows = false
+            shoot(s, "off")
+            val off = context.readPixels()
+            renderer.sunShadows = true
+            shoot(s, "on")
+            val on = context.readPixels()
+            assertTrue("the high tier draws a shadow map", renderer.lastShadowed)
+            // Around the car (the middle of the lower half of a chase shot): darker with the map.
+            var darker = 0; var lighter = 0
+            for (y in HEIGHT / 2 until HEIGHT * 9 / 10 step 2) for (x in WIDTH * 3 / 10 until WIDTH * 7 / 10 step 2) {
+                val a = luma(off.getRGB(x, y)); val b = luma(on.getRGB(x, y))
+                if (b < a - 18) darker++
+                if (b > a + 18) lighter++
+            }
+            println("SHADOW pixels darker=$darker lighter=$lighter")
+            assertTrue("no shadow beside the car ($darker darker pixels)", darker > 1500)
+            // A few lighter ones: with the map on, the soft contact patch under the car is drawn tighter.
+            assertTrue("the shadow map brightened things ($lighter)", lighter < darker / 3)
+        } finally {
+            renderer.sunShadows = null
+        }
+    }
+
+    /** The same frame with and without the post pass (bloom, FXAA, vignette), and on the low tier. */
+    @Test
+    fun postProcessOnOff() {
+        if (!wanted("post")) return
+        val s = open(0, Conditions(TimeOfDay.DUSK, Weather.CLEAR), "post")
+        driveTo(s, 290f)
+        try {
+            renderer.postProcess = false
+            shoot(s, "off", CameraMode.COCKPIT)
+            assertTrue(!renderer.lastPostProcessed)
+            val off = context.readPixels()
+            renderer.postProcess = true
+            shoot(s, "on", CameraMode.COCKPIT)
+            assertTrue(renderer.lastPostProcessed)
+            val on = context.readPixels()
+            var differ = 0
+            for (y in 0 until HEIGHT step 4) for (x in 0 until WIDTH step 4) if (abs(luma(on.getRGB(x, y)) - luma(off.getRGB(x, y))) > 6) differ++
+            println("POST pixels that differ: $differ")
+            assertTrue("post pass changed nothing", differ > 500)
+            renderer.postProcess = null
+            for ((tag, q) in listOf("tier_low" to 0.6f, "tier_medium" to 0.85f, "tier_high" to 1f)) {
+                renderer.quality = q
+                shoot(s, tag, CameraMode.COCKPIT)
+                println("TIER %-12s %s shadow=%b post=%b draws=%d (shadow %d, post %d) tris=%d (shadow %d)".format(
+                    tag, renderer.tier, renderer.lastShadowed, renderer.lastPostProcessed, renderer.lastDrawCalls,
+                    renderer.lastShadowDrawCalls, renderer.lastPostDrawCalls, renderer.lastTriangles, renderer.lastShadowTriangles,
+                ))
+            }
+        } finally {
+            renderer.postProcess = null
+            renderer.quality = 1f
+        }
+    }
+
+    /** The menu's showcase: the parked car at golden hour, from the headlamp close-up out to the orbit. */
+    @Test
+    fun showcase() {
+        if (!wanted("showcase")) return
+        val shots = listOf(
+            Triple("showcase_farm", 0, Conditions(TimeOfDay.DUSK, Weather.CLEAR)),
+            Triple("showcase_pass", 1, Conditions(TimeOfDay.DUSK, Weather.CLEAR)),
+            Triple("showcase_wood_rain", 2, Conditions(TimeOfDay.DAY, Weather.RAIN)),
+        )
+        try {
+            for ((tag, stage, cond) in shots) {
+                if (!wanted(tag) && !wanted("showcase")) continue
+                val scene = renderer.prepareShowcase(Stages.all[stage], Garage.cars[stage % Garage.cars.size], intArrayOf(0xc8362b, 0x1f6fd0, 0xe3b21c)[stage], cond.time, cond.weather)
+                renderer.showcase(scene)
+                assertTrue(renderer.showingShowcase)
+                // Let the light settle, then take the intro's start, its middle, and the orbit.
+                renderer.onResize(96, 54)
+                repeat(40) { renderer.drawShowcase(0.1f) }
+                for ((name, t) in listOf("1_intro" to 0.2f, "2_mid" to 2.4f, "3_wide" to 5f, "4_orbit" to 14f)) {
+                    if (tag != "showcase_farm" && name != "3_wide" && name != "4_orbit") continue
+                    renderer.showcaseTime = t
+                    renderer.onResize(96, 54)
+                    repeat(4) { renderer.drawShowcase(0f) }
+                    renderer.onResize(WIDTH, HEIGHT)
+                    gl.drawCalls = 0
+                    renderer.drawShowcase(1f / 60f)
+                    assertEquals("GL error in $tag", Gl.NO_ERROR, gl.getError())
+                    assertEquals(gl.drawCalls, renderer.lastDrawCalls)
+                    val img = context.savePng(File(dir, "${tag}_$name.png"))
+                    sheet += "${tag}_$name" to img
+                    println("SHOT %-28s draws=%2d tris=%6d shadow=%2d/%6d post=%d".format(
+                        "${tag}_$name", gl.drawCalls, renderer.lastTriangles, renderer.lastShadowDrawCalls, renderer.lastShadowTriangles, renderer.lastPostDrawCalls,
+                    ))
+                    var lo = 255; var hi = 0
+                    for (y in 0 until HEIGHT step 16) for (x in 0 until WIDTH step 16) {
+                        val g = luma(img.getRGB(x, y)); lo = minOf(lo, g); hi = maxOf(hi, g)
+                    }
+                    assertTrue("$tag $name is blank", hi - lo > 20)
+                }
+            }
+            // Setting a run ends it.
+            renderer.setRun(null)
+            assertTrue(!renderer.showingShowcase)
+        } finally {
+            renderer.cameraMode = CameraMode.CHASE
+            renderer.carColor = 0x1f6fd0
+        }
+    }
+
+    private fun luma(rgb: Int): Int = (((rgb shr 16) and 255) * 3 + ((rgb shr 8) and 255) * 6 + (rgb and 255)) / 10
+
     @Test
     fun lowQualityStaysWithinBudget() {
         if (!wanted("quality")) return
@@ -434,6 +576,8 @@ class RenderShotsTest {
         private val sheet = ArrayList<Pair<String, BufferedImage>>()
         private var maxDraws = 0
         private var maxTris = 0
+        private var maxShadowDraws = 0
+        private var maxShadowTris = 0
 
         @BeforeClass
         @JvmStatic
@@ -451,7 +595,7 @@ class RenderShotsTest {
         @AfterClass
         @JvmStatic
         fun tearDown() {
-            println("BUDGET worst frame: draws=$maxDraws tris=$maxTris")
+            println("BUDGET worst frame: scene draws=$maxDraws tris=$maxTris; shadow map draws=$maxShadowDraws tris=$maxShadowTris")
             // Contact sheets: six shots to a page, for a quick look over everything.
             val sorted = sheet.sortedBy { it.first }
             val perPage = 6
@@ -471,6 +615,8 @@ class RenderShotsTest {
             }
             assertTrue("too many draw calls: $maxDraws", maxDraws < 40)
             assertTrue("too many triangles: $maxTris", maxTris < 150_000)
+            assertTrue("too many shadow draw calls: $maxShadowDraws", maxShadowDraws < 30)
+            assertTrue("too many shadow triangles: $maxShadowTris", maxShadowTris < 100_000)
             renderer.setRun(null)
             context.close()
         }

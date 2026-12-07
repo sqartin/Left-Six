@@ -93,6 +93,10 @@ vec3 finish(vec3 c) {
     // ACES, as fitted by Narkowicz.
     c = clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0);
     c = sqrt(c) * 0.86 + c * 0.14;   // ~ gamma 2.2, cheaper than pow
+    // Greens pulled towards olive: fields, not felt.
+    float lush = max(c.g - max(c.r, c.b), 0.0);
+    c.g -= lush * 0.28;
+    c.r += lush * 0.14;
     // Grade: lift the shadows towards one colour, tint the highlights, saturation, contrast.
     c = c * u_gain + u_lift * (1.0 - c);
     float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
@@ -174,9 +178,9 @@ float shadowAt(vec3 p, float soft) {
             + textureLod(u_shadowMap, vec3(p.xy + vec2(t, t * 0.4), p.z), 0.0)
             + textureLod(u_shadowMap, vec3(p.xy + vec2(-t * 0.4, t), p.z), 0.0)
             + textureLod(u_shadowMap, vec3(p.xy + vec2(t * 0.4, -t), p.z), 0.0);
-    // Fade out towards the edge of the map, where nothing beyond is known.
-    vec2 e = min(p.xy, 1.0 - p.xy);
-    float edge = smoothstep(0.0, 0.08, min(e.x, e.y));
+    // Fade out well inside the edge of the map, in a circle: no square line where it ends.
+    vec2 e = (p.xy - 0.5) * 2.0;
+    float edge = 1.0 - smoothstep(0.6, 0.95, length(e));
     return mix(1.0, s * 0.25, edge * u_shadowInfo.x);
 }
 
@@ -221,7 +225,7 @@ void main() {
         float tracks = (1.0 - smoothstep(0.03, 0.22, lineA)) * (0.6 + 0.4 * blotch);
         // Water stands where the road dips: puddles in the ruts, and in patches.
         float pool = vnoise(v_world.xy * 0.21 + 3.1) * 0.7 + vnoise(v_world.xy * 0.9) * 0.3;
-        puddle = wet * smoothstep(0.58, 0.66, pool + 0.12 * rut) * (1.0 - snow);
+        puddle = wet * smoothstep(0.56, 0.7, pool + 0.12 * rut) * (1.0 - snow);
         float h = pebble * 0.6 + grain * 0.8;
         if (mat == 1 || mat == 4) {
             float w = mat == 4 ? 1.0 : wet;
@@ -236,7 +240,7 @@ void main() {
             h *= 0.4;
             if (mat == 4) puddle = max(puddle, smoothstep(0.6, 0.68, pool + 0.15 * rut));
         } else if (mat == 2) {
-            albedo *= 0.84 + 0.26 * blotch + pebble * 0.22 + grain * 0.22;
+            albedo *= 0.74 + 0.26 * blotch + pebble * 0.22 + grain * 0.22;
             // Bare, packed lines where the wheels run; loose stone thrown up between and beside them.
             albedo *= 1.0 - 0.2 * tracks;
             float loose = smoothstep(1.2, 2.2, abs(lat)) + (1.0 - smoothstep(0.1, 0.45, abs(lat))) * 0.6;
@@ -261,20 +265,21 @@ void main() {
         gloss *= 1.0 - snow;
         if (detail > 0.0) n = bump(n, h * (1.0 - puddle), 0.06 * detail);
     } else if (mat == 0) {
+        float flatUp = n.z;
         if (derived) {
             // Open ground: mottled turf on the flat, banded rock where it is steep.
             float mott = vnoise(v_world.xy * 0.31) * 0.6 + vnoise(v_world.xy * 1.9) * 0.4;
             albedo *= 0.8 + 0.4 * mott;
             // Broad patches of drier and lusher grass.
-            float patch = vnoise(v_world.xy * 0.035 + 7.0);
-            albedo *= mix(vec3(1.0), LIN(vec3(1.16, 1.04, 0.72)), smoothstep(0.45, 0.8, patch) * 0.8);
-            albedo *= mix(vec3(1.0), LIN(vec3(0.86, 1.0, 0.86)), smoothstep(0.45, 0.15, patch) * 0.7);
+            float field = vnoise(v_world.xy * 0.035 + 7.0);
+            albedo *= mix(vec3(1.0), LIN(vec3(1.16, 1.04, 0.72)), smoothstep(0.45, 0.8, field) * 0.8);
+            albedo *= mix(vec3(1.0), LIN(vec3(0.86, 1.0, 0.86)), smoothstep(0.45, 0.15, field) * 0.7);
             float steep = 1.0 - smoothstep(0.45, 0.78, n.z);
             if (detail > 0.0) {
                 // Close by: tufts and blades, as a fine dark-light grain with a slope to catch the light.
                 float blades = vnoise(v_world.xy * vec2(9.0, 13.0)) * 0.6 + vnoise(v_world.xy * 31.0) * 0.4;
-                albedo *= 1.0 + (blades - 0.5) * 0.45 * detail * (1.0 - steep);
-                n = bump(n, blades, 0.05 * detail);
+                albedo *= 1.0 + (blades - 0.5) * 0.45 * detail * (1.0 - steep) * (1.0 - snow);
+                n = bump(n, blades, 0.05 * detail * (1.0 - snow));
             }
             if (steep > 0.0) {
                 // Beds of rock lie nearly level, tilting and pinching out along the face.
@@ -286,7 +291,7 @@ void main() {
             }
         }
         // Snow settles on whatever faces up.
-        albedo = mix(albedo, LIN(vec3(0.93, 0.95, 0.98)), snow * smoothstep(0.35, 0.75, n.z));
+        albedo = mix(albedo, LIN(vec3(0.93, 0.95, 0.98)), snow * smoothstep(0.35, 0.75, flatUp));
         albedo *= 1.0 - 0.3 * wet;
         gloss = 0.08 * wet;
     } else if (mat == 12) {
@@ -310,12 +315,12 @@ void main() {
         emitColor = vec3(1.0, 0.72, 0.32) * 3.5;
     } else if (mat == 14) {
         // Instrument faces: backlit once the lamps are on.
-        emit = min(1.0, u_misc.z) * 0.85;
-        emitColor = albedo * vec3(1.0, 0.85, 0.6) * 1.2;
+        emit = min(1.0, u_misc.z) * 0.7;
+        emitColor = albedo * vec3(1.0, 0.8, 0.55) * 0.45;
     } else if (mat == 15) {
         // A small lit display or warning lamp.
-        emit = 0.35 + 0.65 * min(1.0, u_misc.z);
-        emitColor = albedo * 2.5;
+        emit = 0.3 + 0.7 * min(1.0, u_misc.z);
+        emitColor = albedo * 0.9;
     }
 
     // Sun, plus a hemisphere of sky above and bounce from the ground below.
@@ -324,8 +329,10 @@ void main() {
     if (u_shadowInfo.x > 0.0 && nl > 0.0) sun = shadowAt(v_shadow, 1.0 + u_shadowInfo.z);
     float up = n.z * 0.5 + 0.5;
     vec3 amb = mix(u_ambGround, u_ambSky, up * up * (3.0 - 2.0 * up));
-    // Inside the car the roof hides most of the sky.
-    amb *= mix(1.0, 0.5 + 0.2 * sun, u_shadowInfo.z);
+    // Inside the car the roof hides most of the sky, but the bright world outside fills the cabin.
+    amb = mix(amb, amb * (0.8 + 0.2 * sun) + u_ambSky * 0.35 + u_sunColor * 0.04, u_shadowInfo.z);
+    // ... and at night the instruments light it a little.
+    amb += vec3(0.022, 0.016, 0.01) * u_misc.z * u_shadowInfo.z;
     vec3 light = amb * occlusion + u_sunColor * nl * sun;
 
     // Headlights: a cone ahead of the car, fading with distance.
@@ -358,7 +365,7 @@ void main() {
         float fres = 1.0 - max(dot(-view, wn), 0.0);
         fres = 0.3 + 0.7 * fres * fres;
         vec3 mirror = skyColor(reflect(view, wn)) + u_lampColor * lampLit * 1.5;
-        vec3 water = mix(col * 0.5, mirror, fres * (1.0 - 0.7 * snow));
+        vec3 water = mix(col * 0.5, mirror * (mat == 6 ? 1.0 : 0.6), fres * (1.0 - 0.7 * snow));
         col = mat == 6 ? water : mix(col, water, puddle);
     } else if (gloss > 0.0) {
         float fres = 1.0 - max(dot(-view, n), 0.0);
@@ -502,6 +509,8 @@ void main() {
     vec3 p = a_pos + u_offset;
     float fog = clamp((length(p - u_carRel) - u_fog.x) * u_fog.y, 0.0, 1.0);
     v_fog = fog * fog * (3.0 - 2.0 * fog);
+    // Nothing soft right in the eye: puffs fade out as the camera goes into them.
+    if (a_uv.z < 0.5 || (a_uv.z > 1.5 && a_uv.z < 2.5)) v_fog = max(v_fog, 1.0 - smoothstep(0.8, 3.0, length(p)));
     // Dust looking towards the sun glows: light scattered forwards through it.
     float s = max(dot(normalize(p), u_sunDir), 0.0);
     v_sun = s * s * s * s;
@@ -526,7 +535,7 @@ void main() {
     vec3 c = v_color.rgb;
     if (kind == 0) {
         // Soft lit puff: dust, spray, snowflakes. Billowing: lumpier at the edge than a disc.
-        float lump = 0.85 + 0.15 * sin(atan(v_uv.y, v_uv.x) * 5.0 + c.r * 40.0);
+        float lump = 0.92 + 0.08 * sin(atan(v_uv.y, v_uv.x) * 5.0 + c.r * 40.0);
         float e = 1.0 - smoothstep(0.2 * lump, lump, r);
         a *= e * (1.0 - v_fog);
         o_color = vec4(c * (u_light + u_back * v_sun) * a, a);

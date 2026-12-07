@@ -2,6 +2,8 @@ package com.pacenote.rally.game
 
 import android.view.View
 import com.pacenote.core.game.RunView
+import com.pacenote.core.game.TimeOfDay
+import com.pacenote.core.game.Weather
 import com.pacenote.core.sim.GameEvent
 
 /**
@@ -24,6 +26,21 @@ interface WorldLayer {
     fun onEvent(event: GameEvent)
     fun pause()
     fun resume()
+
+    /**
+     * The menu's showcase: the car [carIndex] of `Garage.cars`, painted [paint] (0xRRGGBB),
+     * parked on stage [stageIndex] of `Stages.all` at [time] in [weather] (golden hour by
+     * default), with a slow cinematic camera: it opens close on a headlamp, pulls back over a
+     * few seconds and then circles the car. No HUD is drawn by the layer. The stage is built in
+     * the background (the view shows a plain dark frame until then, typically a second or two
+     * on a phone) and then animates on its own, redrawing continuously while the view is
+     * attached and resumed. Calling it again with other arguments switches scene; [show] (a
+     * stage starting) or [stopShowcase] ends it. The default does nothing.
+     */
+    fun showcase(stageIndex: Int, carIndex: Int, paint: Int, time: TimeOfDay = TimeOfDay.DUSK, weather: Weather = Weather.CLEAR) {}
+
+    /** Ends the showcase and stops the continuous redraw. The default does nothing. */
+    fun stopShowcase() {}
 }
 
 /** Everything the game makes the speaker do. */

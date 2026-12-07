@@ -185,13 +185,13 @@ class CarModel(val spec: CarSpec, val library: ModelLibrary = ModelLibrary.EMPTY
         val wallY = spec.halfWidth - 0.07f
         val dashBack = bx - 0.5f
         // Dashboard: a top that runs from the foot of the screen back towards the crew, and its face.
-        b.color = 0x1b1c1f
+        b.color = 0x45474c
         b.quad(dashBack, -wallY, bz + 0.035f, bx + 0.05f, -wallY, bz - 0.01f, bx + 0.05f, wallY, bz - 0.01f, dashBack, wallY, bz + 0.035f)
-        b.color = 0x141517
+        b.color = 0x3a3c41
         b.quad(dashBack - 0.06f, -wallY, bz - 0.5f, dashBack, -wallY, bz + 0.035f, dashBack, wallY, bz + 0.035f, dashBack - 0.06f, wallY, bz - 0.5f)
         // Instrument binnacle over the wheel, with two dials and a shift light.
         val ey = eye[1]
-        b.color = 0x101113
+        b.color = 0x333539
         b.taper(dashBack + 0.1f, ey, bz + 0.03f, 0.13f, 0.2f, dashBack + 0.08f, ey, bz + 0.125f, 0.1f, 0.17f)
         b.variation = 0f
         dial(b, dashBack - 0.031f, ey + 0.085f, bz + 0.055f, 0.06f, 0xd8d6cc, 0.6f)
@@ -202,34 +202,34 @@ class CarModel(val spec: CarSpec, val library: ModelLibrary = ModelLibrary.EMPTY
         b.material = Material.NO_SNOW
         b.variation = 0.03f
         // Centre stack: switch panel and the navigator's trip meter on top of the dash.
-        b.color = 0x0c0c0d
+        b.color = 0x1e1f21
         b.box(dashBack - 0.032f, 0f, bz - 0.14f, 0.004f, 0.12f, 0.1f)
         b.color = 0x8d949c
         for (i in 0 until 4) b.box(dashBack - 0.04f, -0.08f + i * 0.053f, bz - 0.1f, 0.006f, 0.012f, 0.02f)
-        b.color = 0x202226
+        b.color = 0x303338
         b.box(dashBack + 0.16f, -ey - 0.02f, bz + 0.075f, 0.05f, 0.1f, 0.045f)
         b.material = Material.DISPLAY
         b.color = 0x9fd27a
         b.box(dashBack + 0.108f, -ey - 0.02f, bz + 0.08f, 0.002f, 0.075f, 0.022f)
         b.material = Material.NO_SNOW
         // A-pillars, the header rail between them and the rails along the roof.
-        b.color = 0x17181a
+        b.color = 0x3c3e43
         for (side in -1..1 step 2) {
             val s = side.toFloat()
             b.beam(bx + 0.02f, s * (bh - 0.02f), bz - 0.04f, tx, s * (th - 0.01f), tz + 0.03f, 0.075f, 0.07f)
             b.beam(tx, s * (th - 0.01f), tz + 0.02f, k.roofBackX, s * (th - 0.01f), tz + 0.02f, 0.07f, 0.07f)
             // Door tops: the sill under each side window.
             if (side < 0) {
-                b.color = 0x1d1e21
+                b.color = 0x46484c
                 b.box((bx + eye[0] - 0.6f) / 2f, s * wallY, k.beltZ - 0.26f, (bx - eye[0] + 0.6f) / 2f, 0.035f, 0.27f)
-                b.color = 0x17181a
+                b.color = 0x3c3e43
             }
             // B-pillar.
             b.beam(eye[0] - 0.5f, s * (spec.halfWidth - 0.08f), k.beltZ - 0.1f, eye[0] - 0.5f, s * (th - 0.01f), tz + 0.02f, 0.1f, 0.06f)
         }
         b.box(tx - 0.02f, 0f, tz + 0.03f, 0.05f, th, 0.03f)
         // Roof lining and the roll cage's front hoop just behind the screen.
-        b.color = 0x232427
+        b.color = 0x55565a
         b.quad(tx - 0.05f, -th, tz + 0.01f, tx - 0.05f, th, tz + 0.01f, k.roofBackX, th, tz + 0.01f, k.roofBackX, -th, tz + 0.01f)
         b.color = 0x6e7379
         for (side in -1..1 step 2) {
@@ -238,7 +238,7 @@ class CarModel(val spec: CarSpec, val library: ModelLibrary = ModelLibrary.EMPTY
         }
         b.beam(tx - 0.06f, -(th - 0.07f), tz - 0.03f, tx - 0.06f, th - 0.07f, tz - 0.03f, 0.035f, 0.035f)
         // Rear-view mirror.
-        b.color = 0x0e0e0f
+        b.color = 0x1c1c1e
         b.box(tx + 0.06f, 0f, tz - 0.075f, 0.012f, 0.115f, 0.036f)
         b.box(tx + 0.04f, 0f, tz - 0.02f, 0.012f, 0.012f, 0.03f)
         b.material = Material.GLASS
@@ -253,13 +253,13 @@ class CarModel(val spec: CarSpec, val library: ModelLibrary = ModelLibrary.EMPTY
         val t = doorTrim
         t.material = Material.NO_SNOW
         t.variation = 0.03f
-        t.color = 0x1d1e21
+        t.color = 0x46484c
         val doorLen = if (fromLibrary) 1.12f else 1.04f
         val inY = wallY - hingeY
         t.box(-doorLen / 2f, inY, k.beltZ - 0.26f, doorLen / 2f, 0.035f, 0.27f)
         t.color = 0x2a2c30
         t.box(-doorLen * 0.55f, inY - 0.04f, k.beltZ - 0.2f, 0.16f, 0.025f, 0.025f)   // pull handle
-        t.color = 0x17181a
+        t.color = 0x3c3e43
         // Window frame: up the back edge and along the top.
         t.beam(-doorLen + 0.03f, inY, k.beltZ, -doorLen + 0.03f, k.screenTopHalf - hingeY, k.screenTopZ, 0.06f, 0.05f)
         t.material = Material.PLAIN
@@ -311,7 +311,7 @@ class CarModel(val spec: CarSpec, val library: ModelLibrary = ModelLibrary.EMPTY
         val d = driver
         d.material = Material.NO_SNOW
         d.variation = 0.04f
-        person(d, ex, ey, ez, suit = 0x7d2226, helmet = 0xe2c21c, stripe = 0x18191b)
+        person(d, ex, ey, ez, suit = 0x7d2226, helmet = 0xe2c21c, stripe = 0x2a2b2e)
         val hub = steeringHub
         for (side in -1..1 step 2) {
             val s = side.toFloat()
@@ -329,7 +329,7 @@ class CarModel(val spec: CarSpec, val library: ModelLibrary = ModelLibrary.EMPTY
     private fun person(b: MeshBuilder, ex: Float, y: Float, ez: Float, suit: Int, helmet: Int, stripe: Int) {
         val hipZ = ez - 0.72f
         // The seat: cushion, back, side bolsters and a head rest.
-        b.color = 0x24262b
+        b.color = 0x3c3f46
         b.box(ex + 0.02f, y, hipZ - 0.08f, 0.26f, 0.24f, 0.05f)
         b.taper(ex - 0.24f, y, hipZ - 0.06f, 0.06f, 0.25f, ex - 0.32f, y, ez - 0.08f, 0.05f, 0.23f)
         for (side in -1..1 step 2) {
@@ -347,7 +347,7 @@ class CarModel(val spec: CarSpec, val library: ModelLibrary = ModelLibrary.EMPTY
         }
         // Body, leaning back into the seat, and the neck.
         b.taper(ex - 0.08f, y, hipZ - 0.02f, 0.13f, 0.17f, ex - 0.14f, y, ez - 0.2f, 0.11f, 0.21f)
-        b.color = 0x1b1c1f
+        b.color = 0x45474c
         b.prism(ex - 0.1f, y, ez - 0.22f, 0.05f, ez - 0.1f, 0.045f, 6)
         // Harness: two red shoulder straps and the lap belt.
         b.color = 0xc22a22
@@ -391,7 +391,7 @@ class CarModel(val spec: CarSpec, val library: ModelLibrary = ModelLibrary.EMPTY
         val r = 0.175f
         val n = 14
         // Rim: a ring of short beams in the y-z plane.
-        b.color = 0x101011
+        b.color = 0x2f3034
         for (i in 0 until n) {
             val a0 = i * M.TAU / n; val a1 = (i + 1) * M.TAU / n
             b.beam(0f, kotlin.math.cos(a0) * r, kotlin.math.sin(a0) * r, 0f, kotlin.math.cos(a1) * r, kotlin.math.sin(a1) * r, 0.036f, 0.036f)
@@ -400,16 +400,16 @@ class CarModel(val spec: CarSpec, val library: ModelLibrary = ModelLibrary.EMPTY
         b.color = 0xe2c21c
         b.box(0f, 0f, r, 0.02f, 0.022f, 0.02f)
         // Three spokes and the hub.
-        b.color = 0x2e3034
+        b.color = 0x45474c
         b.beam(0.02f, 0f, 0f, 0f, r, 0f, 0.012f, 0.04f)
         b.beam(0.02f, 0f, 0f, 0f, -r, 0f, 0.012f, 0.04f)
         b.beam(0.02f, 0f, 0f, 0f, 0f, -r, 0.04f, 0.012f)
-        b.color = 0x18191b
+        b.color = 0x2a2b2e
         b.push()
         b.rotateY(M.PI / 2f)   // prism axis z -> car x
         b.prism(0f, 0f, -0.03f, 0.05f, 0.03f, 0.045f, 8)
         // Column, running away from the driver into the dash.
-        b.color = 0x121214
+        b.color = 0x222326
         b.prism(0f, 0f, 0.03f, 0.03f, 0.3f, 0.03f, 6, caps = false)
         b.pop()
         b.material = Material.PLAIN

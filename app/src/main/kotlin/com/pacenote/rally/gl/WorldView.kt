@@ -3,7 +3,11 @@ package com.pacenote.rally.gl
 import android.content.Context
 import android.opengl.GLSurfaceView
 import android.view.View
+import com.pacenote.core.game.Garage
 import com.pacenote.core.game.RunView
+import com.pacenote.core.game.Stages
+import com.pacenote.core.game.TimeOfDay
+import com.pacenote.core.game.Weather
 import com.pacenote.core.sim.EventType
 import com.pacenote.core.sim.GameEvent
 import com.pacenote.rally.game.WorldLayer
@@ -20,7 +24,7 @@ import javax.microedition.khronos.opengles.GL10
  * frame and asks for one draw; the GL thread draws the latest copy. The stage's world is built
  * once per run on a background thread, so neither the game nor the GL thread stalls on it.
  */
-class WorldView(context: Context, quality: Float, paint: Int) : WorldLayer {
+class WorldView(context: Context, quality: Float, private val paint: Int) : WorldLayer {
 
     private val surface = GLSurfaceView(context)
     private val renderer = WorldRenderer(AndroidGl()).also {
@@ -58,6 +62,14 @@ class WorldView(context: Context, quality: Float, paint: Int) : WorldLayer {
         Thread(r, "world-builder").apply { isDaemon = true; priority = Thread.NORM_PRIORITY }
     }
 
+    // The showcase: what is wanted (under [lock]), what has been built for it, and whether it is on.
+    private data class ShowKey(val stage: Int, val car: Int, val paint: Int, val time: TimeOfDay, val weather: Weather)
+    private var showWanted: ShowKey? = null
+    private var showBuilt: WorldRenderer.Showcase? = null
+    private var showBuiltFor: ShowKey? = null
+    private var showOnScreen: ShowKey? = null
+    private var lastShowNanos = 0L
+
     override val view: View get() = surface
 
     override var passenger: Boolean
@@ -76,7 +88,52 @@ class WorldView(context: Context, quality: Float, paint: Int) : WorldLayer {
 
     override fun ready(run: RunView): Boolean = onScreen === run
 
+    override fun showcase(stageIndex: Int, carIndex: Int, paint: Int, time: TimeOfDay, weather: Weather) {
+        val key = ShowKey(
+            stageIndex.coerceIn(0, Stages.all.size - 1), carIndex.coerceIn(0, Garage.cars.size - 1), paint, time, weather,
+        )
+        synchronized(lock) {
+            if (showWanted == key) return
+            showWanted = key
+            if (showBuiltFor != key) {
+                builder.execute {
+                    val scene = try {
+                        renderer.prepareShowcase(Stages.all[key.stage], Garage.cars[key.car], key.paint, key.time, key.weather)
+                    } catch (e: Throwable) {
+                        null
+                    }
+                    synchronized(lock) {
+                        if (showWanted == key && scene != null) { showBuilt = scene; showBuiltFor = key }
+                    }
+                    surface.requestRender()
+                }
+            }
+        }
+        surface.renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
+    }
+
+    override fun stopShowcase() {
+        val was: Boolean
+        synchronized(lock) {
+            was = showWanted != null
+            showWanted = null
+            showBuilt = null
+            showBuiltFor = null
+        }
+        if (!was) return
+        surface.renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
+        surface.queueEvent {
+            // Let the stage's world go, unless a run has taken over meanwhile.
+            if (showOnScreen != null) {
+                showOnScreen = null
+                renderer.setRun(null)
+                builtFor = null
+            }
+        }
+    }
+
     override fun show(run: RunView, dt: Float) {
+        if (showWanted != null) stopShowcase()
         synchronized(lock) {
             if (buildingFor !== run && preparedFor !== run) {
                 buildingFor = run
@@ -117,6 +174,34 @@ class WorldView(context: Context, quality: Float, paint: Int) : WorldLayer {
 
     override fun resume() = surface.onResume()
 
+    /** Draws a frame of the showcase if one is wanted; false to draw the game as usual. GL thread. */
+    private fun drawShowcase(): Boolean {
+        val want: ShowKey?
+        val scene: WorldRenderer.Showcase?
+        synchronized(lock) {
+            want = showWanted
+            scene = if (showBuiltFor == want) showBuilt else null
+        }
+        if (want == null) return false
+        val now = System.nanoTime()
+        if (scene == null) {
+            // Still building: a plain frame meanwhile.
+            renderer.clearOnly()
+            lastShowNanos = now
+            return true
+        }
+        if (showOnScreen != want || !renderer.showingShowcase) {
+            renderer.showcase(scene)
+            showOnScreen = want
+            builtFor = null
+            lastShowNanos = now
+        }
+        val dt = ((now - lastShowNanos) / 1e9f).coerceIn(0f, 0.1f)
+        lastShowNanos = now
+        renderer.drawShowcase(dt)
+        return true
+    }
+
     private inner class Draw : GLSurfaceView.Renderer {
         override fun onSurfaceCreated(unused: GL10?, config: EGLConfig?) {
             renderer.onSurfaceCreated()
@@ -127,6 +212,7 @@ class WorldView(context: Context, quality: Float, paint: Int) : WorldLayer {
         override fun onSurfaceChanged(unused: GL10?, width: Int, height: Int) = renderer.onResize(width, height)
 
         override fun onDrawFrame(unused: GL10?) {
+            if (drawShowcase()) return
             val run: RunView?
             val dt: Float
             val kick: Float
@@ -148,11 +234,13 @@ class WorldView(context: Context, quality: Float, paint: Int) : WorldLayer {
                 pendingDt = 0f
                 pendingShake = 0f
             }
-            if (run !== builtFor) {
+            if (run !== builtFor || showOnScreen != null) {
+                showOnScreen = null
                 renderer.setRun(run, world)
                 builtFor = run
             }
             onScreen = run
+            renderer.carColor = paint
             renderer.cameraMode = mode
             if (kick > 0f) renderer.shake(kick)
             renderer.draw(drawing, dt.coerceAtMost(0.1f))

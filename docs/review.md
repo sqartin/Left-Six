@@ -1,4 +1,4 @@
-# Pacenote Rally: a critic's review (in-race experience)
+# Left Six: a critic's review (in-race experience)
 
 Reviewed from the code, the renderer's test frames (`render/build/shots/`), the app's saved screens
 (`app/build/screens/`) and the real emulator frame (`docs/screens/emulator-cockpit.png`). Nothing here

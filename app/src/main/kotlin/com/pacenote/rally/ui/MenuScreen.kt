@@ -8,6 +8,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -47,9 +48,11 @@ class MenuScreen(activity: MainActivity, message: String? = null) : Screen(activ
         content.setPadding(pad, Ui.dp(c, TOP_PAD), pad, Ui.dp(c, BOTTOM_PAD))
 
         val stack = Ui.column(c)
-        val wordmark = shadowed(Ui.text(c, R.style.Text_Title, c.getString(R.string.app_name))).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 40f)
-            letterSpacing = -0.01f
+        // The Left Six lockup: the road 6 beside LEFT over SIX.
+        val wordmark = ImageView(c).apply {
+            setImageResource(R.drawable.logo_lockup)
+            contentDescription = c.getString(R.string.app_name)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
         }
         stack.add(wordmark, wide = false)
         if (message != null) {

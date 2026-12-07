@@ -1,4 +1,9 @@
-# Pacenote Rally
+# Left Six
+
+The name is a pace note: "left six" is the fastest, gentlest left bend a co-driver can call. The
+icon is that call drawn as a road, a 6 that bends left off the horizon and runs down to you.
+
+![Left Six icon and menu lockup](docs/screens/brand.png)
 
 A two-phone co-op rally game for Android. One phone drives. The other phone, anywhere else with
 an internet connection, sits in the passenger seat with the map on a tablet, and has to say what is coming.
@@ -42,7 +47,7 @@ veri; aynı ağda olmaları gerekmez).
 2. **Telefon A:** **Play online** → **Make a room**. Kısa bir "Connecting…" sonrası beş harfli
    oda kodu çıkar (ör. `K7QPZ`).
 3. **Telefon A:** **Koda dokun** ve WhatsApp ya da başka bir uygulamayla B'ye gönder. Giden mesaj
-   yalnızca kodu içerir: `Pacenote Rally room code: K7QPZ`.
+   yalnızca kodu içerir: `Left Six room code: K7QPZ`.
 4. **Telefon B:** **Play online** → kodu kutuya yaz (küçük harf de olur; mesajın tamamını
    yapıştırmak da olur) → **Join** → **Ready**.
 5. **Telefon A:** etabı, saati, havayı ve arabayı seç, **Start**. A sürer, B okur.
@@ -116,7 +121,7 @@ knock the tablet to the floor. Animals wander onto the road and move off if you 
 Off the edge of a mountain road the car is put back with a time penalty. Damage costs power.
 
 **Modes.** Online co-op (two phones, room code, roles swapped in the room): Make a room gives a
-five-character code, tapping it shares "Pacenote Rally room code: K7QPZ", and the other phone types
+five-character code, tapping it shares "Left Six room code: K7QPZ", and the other phone types
 the code (or pastes the whole message) and taps Join. Nothing else is set up. Solo rally (a computer
 navigator who reads the real road ahead, in one of three personalities and voices: Marta, calm
 and early; Dede, late and loud; Unit 7, a machine). Play on the menu goes straight into a solo

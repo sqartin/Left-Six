@@ -10,6 +10,10 @@
         <item name="android:navigationBarColor">@color/asphalt</item>
         <item name="android:windowLayoutInDisplayCutoutMode" xmlns:tools="http://schemas.android.com/tools" tools:targetApi="p">shortEdges</item>
         <item name="android:fontFamily">@font/barlow_medium</item>
+        <!-- Launch (Android 12+): the road 6 on its amber disc, on asphalt. Older phones open on plain asphalt. -->
+        <item name="android:windowSplashScreenBackground" xmlns:tools="http://schemas.android.com/tools" tools:targetApi="s">@color/asphalt</item>
+        <item name="android:windowSplashScreenAnimatedIcon" xmlns:tools="http://schemas.android.com/tools" tools:targetApi="s">@drawable/ic_launcher_foreground</item>
+        <item name="android:windowSplashScreenIconBackgroundColor" xmlns:tools="http://schemas.android.com/tools" tools:targetApi="s">@color/ic_launcher_background</item>
     </style>
 
     <style name="Text.Title" parent="">

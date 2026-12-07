@@ -13,7 +13,7 @@ object RoomInvite {
     /** The first line names the room and its server; the second says what to do with it. */
     fun text(code: String, server: String): String {
         val where = RelayUrl.display(server) ?: server.trim()
-        return "Pacenote Rally room ${code.uppercase()} on $where\n" +
+        return "Left Six room ${code.uppercase()} on $where\n" +
             "In the app: Online co-op, paste this whole message into the room code box and tap Join."
     }
 

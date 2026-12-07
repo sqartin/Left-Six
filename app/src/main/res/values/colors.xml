@@ -18,5 +18,6 @@
     <color name="glass">#B80E1217</color>
     <color name="glass_lit">#D9232B35</color>
     <color name="hairline">#33F3EBDD</color>
-    <color name="ic_launcher_background">#12161B</color>
+    <!-- The brand: the road 6 in asphalt on this amber, the colour of the pace-note signal. -->
+    <color name="ic_launcher_background">#F5A800</color>
 </resources>

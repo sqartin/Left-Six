@@ -25,7 +25,7 @@ class RoomCodeTest {
 
     @Test
     fun `the shared message is plain and reads back`() {
-        assertEquals("Pacenote Rally room code: K7QPZ", RoomCode.shareText("k7qpz"))
+        assertEquals("Left Six room code: K7QPZ", RoomCode.shareText("k7qpz"))
         assertEquals("K7QPZ", RoomCode.parse(RoomCode.shareText("K7QPZ")))
     }
 
@@ -33,11 +33,11 @@ class RoomCodeTest {
     fun `what people type or paste gives the code`() {
         assertEquals("K7QPZ", RoomCode.parse("k7qpz"))
         assertEquals("K7QPZ", RoomCode.parse("  K7 QPZ \n"))
-        assertEquals("K7QPZ", RoomCode.parse("[12:01] Ada: Pacenote Rally room code: K7QPZ"))
+        assertEquals("K7QPZ", RoomCode.parse("[12:01] Ada: Left Six room code: K7QPZ"))
         assertEquals("K7QPZ", RoomCode.parse("oda kodu: k7qpz gel!"))
         assertEquals("K7QPZ", RoomCode.parse("join me, K7QPZ"))
         assertNull(RoomCode.parse(""))
-        assertNull(RoomCode.parse("Pacenote Rally"))
+        assertNull(RoomCode.parse("Left Six"))
         assertNull(RoomCode.parse("K7QP"))
         assertFalse(RoomCode.isValid("HELLO"))
     }

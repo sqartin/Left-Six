@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Pacenote Rally</string>
+    <string name="app_name">Left Six</string>
 
     <!-- Menu -->
     <string name="best_time">Best %1$s</string>
@@ -263,7 +263,7 @@
     <string name="voice_you_talking">You: talking</string>
     <string name="voice_both_talking">You and %1$s: talking</string>
     <string name="voice_asking">Allow the microphone to talk to the other player.</string>
-    <string name="voice_denied">Microphone not allowed. The buttons still work; to talk, allow the microphone for Pacenote Rally in Android settings.</string>
+    <string name="voice_denied">Microphone not allowed. The buttons still work; to talk, allow the microphone for Left Six in Android settings.</string>
     <string name="voice_unavailable">No microphone free (another app may be using it). The buttons still work.</string>
     <string name="hud_loading">Building the stage…</string>
     <string name="hud_waiting_navigator">Waiting for the navigator\'s phone…</string>

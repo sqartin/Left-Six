@@ -732,7 +732,7 @@ class AppFlowTest {
         val sent = chooser.getParcelableExtra<android.content.Intent>(android.content.Intent.EXTRA_INTENT)!!
         val text = sent.getStringExtra(android.content.Intent.EXTRA_TEXT)!!
         assertEquals("text/plain", sent.type)
-        assertEquals("Pacenote Rally room code: $code", text)
+        assertEquals("Left Six room code: $code", text)
 
         // The other phone pastes the whole message, as a chat app gives it.
         tap(navigator.getString(R.string.menu_online), navigator)

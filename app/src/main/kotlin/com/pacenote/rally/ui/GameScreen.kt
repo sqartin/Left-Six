@@ -263,7 +263,9 @@ class GameScreen(activity: MainActivity, private val world: WorldLayer? = null) 
         val session = activity.session
         when {
             session == null || !online -> activity.leaveStage()
-            session.inCharge -> session.backToLobby()
+            // The guest's button says Back to lobby too: it asks the host to take both phones
+            // there, rather than leaving the room. With the host gone there is nobody to ask.
+            session.inCharge || (session.peerConnected && session.peerPresent) -> session.backToLobby()
             else -> activity.showMenu()
         }
     }

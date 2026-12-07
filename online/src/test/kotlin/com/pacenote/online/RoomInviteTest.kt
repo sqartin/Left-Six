@@ -11,7 +11,7 @@ class RoomInviteTest {
     @Test
     fun `the invite names the room and the server in its first line`() {
         val text = RoomInvite.text("abcde", server)
-        assertEquals("Pacenote Rally room ABCDE on pacenote-relay-ab12.onrender.com", text.lines().first())
+        assertEquals("Left Six room ABCDE on pacenote-relay-ab12.onrender.com", text.lines().first())
         assertTrue(text.contains("Join"))
     }
 
@@ -42,9 +42,9 @@ class RoomInviteTest {
     @Test
     fun `chat apps mangle the message and it still reads`() {
         val cases = listOf(
-            "Pacenote Rally room XY7Q2 on pacenote-relay-ab12.onrender.com",
+            "Left Six room XY7Q2 on pacenote-relay-ab12.onrender.com",
             "pacenote rally room xy7q2 on pacenote-relay-ab12.onrender.com.",
-            "[12:01] Ada: Pacenote Rally room XY7Q2 on pacenote-relay-ab12.onrender.com\nIn the app: Online co-op, paste this whole message",
+            "[12:01] Ada: Left Six room XY7Q2 on pacenote-relay-ab12.onrender.com\nIn the app: Online co-op, paste this whole message",
             "Room code: XY7Q2 — server https://pacenote-relay-ab12.onrender.com/ (gel!)",
             "server: \"pacenote-relay-ab12.onrender.com\", room XY7Q2",
             "https://pacenote-relay-ab12.onrender.com/?room=XY7Q2",
@@ -59,8 +59,8 @@ class RoomInviteTest {
     @Test
     fun `the words of the message are not taken for a code or a server`() {
         // RALLY is five letters of the code alphabet, but it is not after "room".
-        assertNull(RoomInvite.parse("Pacenote Rally").code)
-        assertNull(RoomInvite.parse("Pacenote Rally room").code)
+        assertNull(RoomInvite.parse("Left Six").code)
+        assertNull(RoomInvite.parse("Left Six room").code)
         assertNull(RoomInvite.parse("join my room please").server)
         assertNull(RoomInvite.parse("In the app: Online co-op, paste this whole message").server)
         assertEquals(RoomInvite.Found(null, "pacenote-relay-ab12.onrender.com"), RoomInvite.parse("pacenote-relay-ab12.onrender.com"))

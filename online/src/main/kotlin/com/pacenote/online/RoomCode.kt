@@ -31,8 +31,8 @@ object RoomCode {
 
     fun isValid(code: String): Boolean = code.length == LENGTH && code.all { it in ALPHABET }
 
-    /** "Pacenote Rally room code: K7QPZ": what tapping the code in the room shares. */
-    fun shareText(code: String): String = "Pacenote Rally room code: ${code.uppercase()}"
+    /** "Left Six room code: K7QPZ": what tapping the code in the room shares. */
+    fun shareText(code: String): String = "Left Six room code: ${code.uppercase()}"
 
     private val AFTER_WORD = Regex("(?i)\\b(?:room|code|oda|kod|kodu)\\s*(?:code|kodu)?\\s*[:#]?\\s*([a-z0-9]{5})\\b")
     private val WORD = Regex("\\b[A-Za-z0-9]{5}\\b")

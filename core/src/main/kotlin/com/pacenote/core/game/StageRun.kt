@@ -420,6 +420,7 @@ class StageRun(
         hazards()
         lane()
         edges()
+        backstop()
         if (!counts) {
             while (events.size > before) events.removeAt(events.size - 1)
             return
@@ -506,6 +507,21 @@ class StageRun(
                 }
             }
         }
+    }
+
+    /**
+     * The road starts a little behind the start line and nothing is built behind that: backing or
+     * rolling down it, the car stops there as against a bank instead of carrying on into the void.
+     */
+    private fun backstop() {
+        if (pos.s >= BACKSTOP) return
+        val h = track.headingAt(BACKSTOP)
+        val nx = cos(h)
+        val ny = sin(h)
+        val distance = BACKSTOP - pos.s
+        body.shift(nx * distance, ny * distance)
+        pos.s = BACKSTOP
+        body.bounce(nx, ny, 0f, BANK_RUB)
     }
 
     /**
@@ -794,6 +810,8 @@ class StageRun(
         private const val WALL_MARGIN = 0.8f
         private const val CLIFF_MARGIN = 1.4f
         private const val RESET_BACK = 12f
+        /** Distance along the road behind which the car cannot go: the near end of the road as built. */
+        private const val BACKSTOP = Track.STEP
         private const val RESET_PAUSE = 0.7f
         private const val SCRAPE_INTERVAL = 0.25f
     }

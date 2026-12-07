@@ -58,6 +58,33 @@ class LwjglGl : Gl {
     override fun clearColor(r: Float, g: Float, b: Float, a: Float) = GLES20.glClearColor(r, g, b, a)
     override fun clear(mask: Int) = GLES20.glClear(mask)
     override fun getError(): Int = GLES20.glGetError()
+    override fun blendFuncSeparate(srcRgb: Int, dstRgb: Int, srcAlpha: Int, dstAlpha: Int) =
+        GLES20.glBlendFuncSeparate(srcRgb, dstRgb, srcAlpha, dstAlpha)
+    override fun colorMask(r: Boolean, g: Boolean, b: Boolean, a: Boolean) = GLES20.glColorMask(r, g, b, a)
+    override fun polygonOffset(factor: Float, units: Float) = GLES20.glPolygonOffset(factor, units)
+    override fun getInteger(pname: Int): Int = GLES20.glGetInteger(pname)
+    override fun getString(name: Int): String = GLES20.glGetString(name) ?: ""
+    override fun genTexture(): Int = GLES20.glGenTextures()
+    override fun deleteTexture(texture: Int) = GLES20.glDeleteTextures(texture)
+    override fun activeTexture(unit: Int) = GLES20.glActiveTexture(unit)
+    override fun bindTexture(target: Int, texture: Int) = GLES20.glBindTexture(target, texture)
+    override fun texParameteri(target: Int, pname: Int, value: Int) = GLES20.glTexParameteri(target, pname, value)
+    override fun texImage2D(target: Int, internalFormat: Int, width: Int, height: Int, format: Int, type: Int) =
+        GLES20.glTexImage2D(target, 0, internalFormat, width, height, 0, format, type, null as ByteBuffer?)
+    override fun genFramebuffer(): Int = GLES20.glGenFramebuffers()
+    override fun deleteFramebuffer(framebuffer: Int) = GLES20.glDeleteFramebuffers(framebuffer)
+    override fun bindFramebuffer(target: Int, framebuffer: Int) = GLES20.glBindFramebuffer(target, framebuffer)
+    override fun framebufferTexture2D(target: Int, attachment: Int, texTarget: Int, texture: Int) =
+        GLES20.glFramebufferTexture2D(target, attachment, texTarget, texture, 0)
+    override fun checkFramebufferStatus(target: Int): Int = GLES20.glCheckFramebufferStatus(target)
+    override fun genRenderbuffer(): Int = GLES20.glGenRenderbuffers()
+    override fun deleteRenderbuffer(renderbuffer: Int) = GLES20.glDeleteRenderbuffers(renderbuffer)
+    override fun bindRenderbuffer(renderbuffer: Int) = GLES20.glBindRenderbuffer(GLES20.GL_RENDERBUFFER, renderbuffer)
+    override fun renderbufferStorage(internalFormat: Int, width: Int, height: Int) =
+        GLES20.glRenderbufferStorage(GLES20.GL_RENDERBUFFER, internalFormat, width, height)
+    override fun framebufferRenderbuffer(target: Int, attachment: Int, renderbuffer: Int) =
+        GLES20.glFramebufferRenderbuffer(target, attachment, GLES20.GL_RENDERBUFFER, renderbuffer)
+    override fun invalidateFramebuffer(target: Int, attachment: Int) = GLES30.glInvalidateFramebuffer(target, attachment)
 
     /** The renderer only ever hands over direct byte buffers; LWJGL sizes the upload from the buffer's remaining bytes. */
     private fun slice(data: Buffer, sizeBytes: Int): ByteBuffer {

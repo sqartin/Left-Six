@@ -28,8 +28,25 @@ internal class Atmosphere {
     val ground = FloatArray(3)
     /** Lit cloud colour rgb, and how much of the sky it covers. */
     val cloud = FloatArray(4)
+    /** Colour grade: exposure, saturation, contrast (0..1 of an S-curve), haze warmth. */
+    val tone = FloatArray(4)
+    /** Grade: what the shadows are lifted towards, and what the highlights are multiplied by. */
+    val lift = FloatArray(3)
+    val gain = FloatArray(3)
+    /** x: density of the low haze in the hollows, y: 1 / its thickness in metres, z: overcast deck amount, w: sun power. */
+    val air = FloatArray(4)
 
-    private val all = arrayOf(zenith, horizon, glow, sunDir, sunColor, ambSky, ambGround, backdrop, ridge, misc, ground, cloud)
+    // Linear-light versions of the display-authored colours, scaled to their intensity: what the shaders are given.
+    val sunL = FloatArray(3)
+    val ambSkyL = FloatArray(3)
+    val ambGroundL = FloatArray(3)
+    val zenithL = FloatArray(3)
+    val horizonL = FloatArray(3)
+    val glowL = FloatArray(3)
+    val backdropL = FloatArray(3)
+    val cloudL = FloatArray(3)
+
+    private val all = arrayOf(zenith, horizon, glow, sunDir, sunColor, ambSky, ambGround, backdrop, ridge, misc, ground, cloud, tone, lift, gain, air)
     private val target = Array(all.size) { FloatArray(all[it].size) }
     private var primed = false
 
@@ -45,6 +62,19 @@ internal class Atmosphere {
             val a = all[i]; val t = target[i]
             for (j in a.indices) a[j] += (t[j] - a[j]) * k
         }
+        val sp = air[3]
+        lin(sunColor, sunL, sp)
+        lin(ambSky, ambSkyL, 1f)
+        lin(ambGround, ambGroundL, 1f)
+        lin(zenith, zenithL, 1f)
+        lin(horizon, horizonL, 1f)
+        lin(glow, glowL, 2.5f)
+        lin(backdrop, backdropL, 1f)
+        lin(cloud, cloudL, 1.15f)
+    }
+
+    private fun lin(src: FloatArray, out: FloatArray, k: Float) {
+        for (j in 0 until 3) out[j] = Math.pow(src[j].coerceAtLeast(0f).toDouble(), 2.2).toFloat() * k
     }
 
     private fun set(i: Int, r: Float, g: Float, b: Float) {
@@ -132,5 +162,23 @@ internal class Atmosphere {
             TimeOfDay.NIGHT -> { set(11, 0.07f, 0.085f, 0.13f); target[11][3] = 0.4f }
         }
         if (weather != Weather.CLEAR) target[11][3] = 0f
+
+        // The grade of the hour: a clean, slightly warm day; golden hour warm in the light and
+        // violet in the shade; night blue and dim, with the headlights the warmest thing in it.
+        val tn = target[12]; val gn = target[14]; val ai = target[15]
+        when (time) {
+            TimeOfDay.DAY -> { tn[0] = 1.0f; tn[1] = 1.1f; tn[2] = 0.2f; tn[3] = 0.6f; set(13, 0.012f, 0.014f, 0.024f); set(14, 1.02f, 1.0f, 0.96f); ai[3] = 2.3f }
+            TimeOfDay.DUSK -> { tn[0] = 1.2f; tn[1] = 1.14f; tn[2] = 0.24f; tn[3] = 1f; set(13, 0.04f, 0.018f, 0.06f); set(14, 1.08f, 0.98f, 0.86f); ai[3] = 3.0f }
+            TimeOfDay.NIGHT -> { tn[0] = 1.5f; tn[1] = 0.85f; tn[2] = 0.12f; tn[3] = 0.3f; set(13, 0.006f, 0.012f, 0.03f); set(14, 0.92f, 0.98f, 1.1f); ai[3] = 1.4f }
+        }
+        ai[0] = when (time) { TimeOfDay.DAY -> 0.0015f; TimeOfDay.DUSK -> 0.004f; TimeOfDay.NIGHT -> 0.002f }
+        ai[1] = 0.12f
+        ai[2] = 0f
+        when (weather) {
+            Weather.FOG -> { tn[1] *= 0.8f; tn[2] *= 0.3f; set(13, 0.03f, 0.032f, 0.036f); ai[0] = 0.02f; ai[1] = 0.08f }
+            Weather.RAIN -> { tn[1] *= 0.78f; tn[2] *= 0.8f; set(14, gn[0] * 0.95f, gn[1] * 0.99f, gn[2] * 1.06f); ai[0] = 0.006f; ai[2] = 1f }
+            Weather.SNOW -> { tn[1] *= 0.85f; set(14, gn[0] * 0.97f, gn[1], gn[2] * 1.04f); ai[0] = 0.005f; ai[2] = 0.7f }
+            Weather.CLEAR -> {}
+        }
     }
 }

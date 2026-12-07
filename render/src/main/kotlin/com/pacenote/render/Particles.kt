@@ -48,6 +48,8 @@ internal class Particles {
             vz[i] -= gravity[i] * dt
             val damp = 1f - min(1f, dt * 1.6f)
             vx[i] *= damp; vy[i] *= damp
+            // Smoke and dust float: their climb dies away too.
+            if (gravity[i] < 0f) vz[i] *= damp
             px[i] += vx[i] * dt; py[i] += vy[i] * dt; pz[i] += vz[i] * dt
             if (pz[i] < groundZ - 0.3f) life[i] = 0f
             size[i] += grow[i] * dt
@@ -61,6 +63,7 @@ internal class Particles {
         val moving = M.clamp01(f.speed / 12f)
         val rate = when {
             surface == Surface.FORD -> 110f * moving
+            surface == Surface.GRAVEL -> (16f + 80f * slide) * max(moving, slide)
             loose -> (10f + 80f * slide) * max(moving, slide)
             surface == Surface.WET -> (16f + 40f * slide) * moving
             else -> 55f * max(0f, slide - 0.35f)
@@ -109,9 +112,11 @@ internal class Particles {
                     cr[i] = 0.42f; cg[i] = 0.40f; cb[i] = 0.24f; ca[i] = 0.55f
                 }
                 Surface.GRAVEL -> {
-                    vz[i] = 0.8f + rnd() * 1.6f; gravity[i] = 0.6f
-                    size[i] = 0.3f + rnd() * 0.15f; grow[i] = 1.7f; span[i] = 1.0f + rnd() * 0.7f
-                    cr[i] = 0.88f; cg[i] = 0.83f; cb[i] = 0.72f; ca[i] = 0.5f
+                    // A plume: thrown low, then hanging and spreading in the air behind the car.
+                    vz[i] = 0.6f + rnd() * 1.4f; gravity[i] = -0.12f
+                    size[i] = 0.3f + rnd() * 0.2f; grow[i] = 2.0f + rnd() * 0.8f; span[i] = 1.6f + rnd() * 1.6f
+                    val tone = 0.92f + rnd() * 0.12f
+                    cr[i] = 0.86f * tone; cg[i] = 0.80f * tone; cb[i] = 0.68f * tone; ca[i] = 0.34f + rnd() * 0.12f
                 }
                 else -> {
                     // Tyre smoke on dry tarmac.
@@ -178,7 +183,7 @@ internal class Particles {
     }
 
     companion object {
-        const val MAX = 320
+        const val MAX = 440
         const val RAIN_COUNT = 420
         const val SNOW_COUNT = 520
     }

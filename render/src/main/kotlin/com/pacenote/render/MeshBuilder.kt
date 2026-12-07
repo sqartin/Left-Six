@@ -31,6 +31,10 @@ object Material {
     const val PAINT = 12
     /** A lamp: dark by day, lit when the sky is dark. */
     const val LAMP = 13
+    /** An instrument face: backlit when the headlights are on. */
+    const val GAUGE = 14
+    /** A small display or warning lamp in the cabin: always faintly lit, bright at night. */
+    const val DISPLAY = 15
 }
 
 /**

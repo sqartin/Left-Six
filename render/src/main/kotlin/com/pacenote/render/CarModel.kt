@@ -36,6 +36,13 @@ class CarModel(val spec: CarSpec, val library: ModelLibrary = ModelLibrary.EMPTY
     val interior = MeshBuilder(1024)
     /** The steering wheel about its hub, turning about its own +x. */
     val steering = MeshBuilder(512)
+    /** The driver's gloves on the rim, about the same hub; they turn with the wheel only so far ([SteeringWheel.handAngle]). */
+    val hands = MeshBuilder(256)
+    /** A sleeve one metre long along +x from the origin: posed each frame from a glove to its elbow. */
+    val forearm = MeshBuilder(64)
+    /** Where each glove grips the rim in the wheel's own frame (left then right: x, y, z), and the elbows in car space. */
+    val gloveAt = FloatArray(6)
+    val elbowAt = FloatArray(6)
     /**
      * The navigator in the right-hand seat, in car space: seat, body, helmet, arms and the
      * tablet held in the lap. Drawn from the driver's seat.
@@ -189,8 +196,10 @@ class CarModel(val spec: CarSpec, val library: ModelLibrary = ModelLibrary.EMPTY
         b.variation = 0f
         dial(b, dashBack - 0.031f, ey + 0.085f, bz + 0.055f, 0.06f, 0xd8d6cc, 0.6f)
         dial(b, dashBack - 0.031f, ey - 0.085f, bz + 0.055f, 0.06f, 0xd8d6cc, 2.2f)
+        b.material = Material.DISPLAY
         b.color = 0xc23a1c
         b.box(dashBack - 0.03f, ey, bz + 0.105f, 0.004f, 0.012f, 0.008f)
+        b.material = Material.NO_SNOW
         b.variation = 0.03f
         // Centre stack: switch panel and the navigator's trip meter on top of the dash.
         b.color = 0x0c0c0d
@@ -199,8 +208,10 @@ class CarModel(val spec: CarSpec, val library: ModelLibrary = ModelLibrary.EMPTY
         for (i in 0 until 4) b.box(dashBack - 0.04f, -0.08f + i * 0.053f, bz - 0.1f, 0.006f, 0.012f, 0.02f)
         b.color = 0x202226
         b.box(dashBack + 0.16f, -ey - 0.02f, bz + 0.075f, 0.05f, 0.1f, 0.045f)
+        b.material = Material.DISPLAY
         b.color = 0x9fd27a
         b.box(dashBack + 0.108f, -ey - 0.02f, bz + 0.08f, 0.002f, 0.075f, 0.022f)
+        b.material = Material.NO_SNOW
         // A-pillars, the header rail between them and the rails along the roof.
         b.color = 0x17181a
         for (side in -1..1 step 2) {
@@ -359,8 +370,10 @@ class CarModel(val spec: CarSpec, val library: ModelLibrary = ModelLibrary.EMPTY
         b.push()
         b.translate(x, y, z)
         b.rotateY(-M.PI / 2f)   // local z now points back at the driver (-x)
+        b.material = Material.GAUGE
         b.color = face
         b.prism(0f, 0f, 0f, r, 0.004f, r, 10)
+        b.material = Material.NO_SNOW
         b.color = 0x18181a
         b.prism(0f, 0f, 0.004f, r * 0.2f, 0.007f, r * 0.2f, 6)
         b.color = 0xd0331f
@@ -399,15 +412,25 @@ class CarModel(val spec: CarSpec, val library: ModelLibrary = ModelLibrary.EMPTY
         b.color = 0x121214
         b.prism(0f, 0f, 0.03f, 0.03f, 0.3f, 0.03f, 6, caps = false)
         b.pop()
-        // The driver's gloves at a quarter to three, with a cuff of overall sleeve.
+        b.material = Material.PLAIN
+        // The driver's gloves at a quarter to three; the sleeves are posed from them to the elbows.
+        val hd = hands
+        hd.material = Material.NO_SNOW
+        hd.variation = 0.04f
         for (side in -1..1 step 2) {
             val s = side.toFloat()
-            b.color = 0x1c1c1e
-            b.blob(-0.012f, s * r, 0.012f, 0.05f, 0.042f, 0.055f, 0.12f, 20 + side)
-            b.color = 0x7d2226
-            b.beam(-0.03f, s * (r + 0.01f), -0.03f, -0.2f, s * (r + 0.07f), -0.16f, 0.06f, 0.06f)
+            hd.color = 0x1c1c1e
+            hd.blob(-0.012f, s * r, 0.012f, 0.05f, 0.042f, 0.055f, 0.12f, 20 + side)
+            val o = if (side < 0) 3 else 0
+            gloveAt[o] = -0.03f; gloveAt[o + 1] = s * (r + 0.01f); gloveAt[o + 2] = -0.02f
+            elbowAt[o] = steeringHub[0] - 0.2f; elbowAt[o + 1] = eye[1] + s * 0.26f; elbowAt[o + 2] = steeringHub[2] - 0.16f
         }
-        b.material = Material.PLAIN
+        hd.material = Material.PLAIN
+        forearm.material = Material.NO_SNOW
+        forearm.variation = 0.04f
+        forearm.color = 0x7d2226
+        forearm.beam(0f, 0f, 0f, 1f, 0f, 0f, 0.062f, 0.062f)
+        forearm.material = Material.PLAIN
     }
 
     // --- built here, when there is no library ------------------------------------------------------

@@ -79,4 +79,56 @@ class AndroidGl : Gl {
     override fun clearColor(r: Float, g: Float, b: Float, a: Float) = GLES30.glClearColor(r, g, b, a)
     override fun clear(mask: Int) = GLES30.glClear(mask)
     override fun getError(): Int = GLES30.glGetError()
+    override fun blendFuncSeparate(srcRgb: Int, dstRgb: Int, srcAlpha: Int, dstAlpha: Int) =
+        GLES30.glBlendFuncSeparate(srcRgb, dstRgb, srcAlpha, dstAlpha)
+    override fun colorMask(r: Boolean, g: Boolean, b: Boolean, a: Boolean) = GLES30.glColorMask(r, g, b, a)
+    override fun polygonOffset(factor: Float, units: Float) = GLES30.glPolygonOffset(factor, units)
+    override fun getInteger(pname: Int): Int {
+        GLES30.glGetIntegerv(pname, one, 0)
+        return one[0]
+    }
+    override fun getString(name: Int): String = GLES30.glGetString(name) ?: ""
+
+    override fun genTexture(): Int {
+        GLES30.glGenTextures(1, one, 0)
+        return one[0]
+    }
+    override fun deleteTexture(texture: Int) {
+        one[0] = texture
+        GLES30.glDeleteTextures(1, one, 0)
+    }
+    override fun activeTexture(unit: Int) = GLES30.glActiveTexture(unit)
+    override fun bindTexture(target: Int, texture: Int) = GLES30.glBindTexture(target, texture)
+    override fun texParameteri(target: Int, pname: Int, value: Int) = GLES30.glTexParameteri(target, pname, value)
+    override fun texImage2D(target: Int, internalFormat: Int, width: Int, height: Int, format: Int, type: Int) =
+        GLES30.glTexImage2D(target, 0, internalFormat, width, height, 0, format, type, null)
+    override fun genFramebuffer(): Int {
+        GLES30.glGenFramebuffers(1, one, 0)
+        return one[0]
+    }
+    override fun deleteFramebuffer(framebuffer: Int) {
+        one[0] = framebuffer
+        GLES30.glDeleteFramebuffers(1, one, 0)
+    }
+    override fun bindFramebuffer(target: Int, framebuffer: Int) = GLES30.glBindFramebuffer(target, framebuffer)
+    override fun framebufferTexture2D(target: Int, attachment: Int, texTarget: Int, texture: Int) =
+        GLES30.glFramebufferTexture2D(target, attachment, texTarget, texture, 0)
+    override fun checkFramebufferStatus(target: Int): Int = GLES30.glCheckFramebufferStatus(target)
+    override fun genRenderbuffer(): Int {
+        GLES30.glGenRenderbuffers(1, one, 0)
+        return one[0]
+    }
+    override fun deleteRenderbuffer(renderbuffer: Int) {
+        one[0] = renderbuffer
+        GLES30.glDeleteRenderbuffers(1, one, 0)
+    }
+    override fun bindRenderbuffer(renderbuffer: Int) = GLES30.glBindRenderbuffer(GLES30.GL_RENDERBUFFER, renderbuffer)
+    override fun renderbufferStorage(internalFormat: Int, width: Int, height: Int) =
+        GLES30.glRenderbufferStorage(GLES30.GL_RENDERBUFFER, internalFormat, width, height)
+    override fun framebufferRenderbuffer(target: Int, attachment: Int, renderbuffer: Int) =
+        GLES30.glFramebufferRenderbuffer(target, attachment, GLES30.GL_RENDERBUFFER, renderbuffer)
+    override fun invalidateFramebuffer(target: Int, attachment: Int) {
+        one[0] = attachment
+        GLES30.glInvalidateFramebuffer(target, 1, one, 0)
+    }
 }

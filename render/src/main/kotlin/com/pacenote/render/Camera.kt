@@ -15,9 +15,10 @@ import kotlin.math.sqrt
 /**
  * CHASE follows the car from behind, HOOD rides on the bonnet, COCKPIT is the driver's own eyes
  * behind the wheel, PASSENGER the navigator's from the other front seat. The game itself uses
- * only the two seats; the outside cameras are kept for tests and tools.
+ * only the two seats; the outside cameras are kept for tests and tools. SHOWCASE is the menu's
+ * cinematic camera round the parked car ([WorldRenderer.showcase]).
  */
-enum class CameraMode { CHASE, HOOD, COCKPIT, PASSENGER }
+enum class CameraMode { CHASE, HOOD, COCKPIT, PASSENGER, SHOWCASE }
 
 /**
  * Where the driver's eye is. CHASE trails the car on a spring: about 7 m back and 2.8 m up,
@@ -54,6 +55,8 @@ internal class Camera {
     private var primedHead = false
     /** Turns the head in a seat by this much on top of the drive's own glance, right positive. */
     var headTurn = 0f
+    /** Seconds into the showcase: the intro runs over the first [SHOWCASE_INTRO], then the orbit. */
+    var showcaseTime = 0f
 
     fun reset() {
         primed = false
@@ -92,6 +95,10 @@ internal class Camera {
         val sy = shake * 0.22f * sin(clock * 67f + 1.3f)
         val sz = shake * 0.3f * sin(clock * 43f + 2.1f)
 
+        if (mode == CameraMode.SHOWCASE) {
+            showcase(body, terrain, car)
+            return
+        }
         if (mode == CameraMode.HOOD) {
             val e = car.hoodEye
             eyeX = Mat4.transformX(body, e[0], e[1], e[2]) + sx * 0.4f
@@ -138,7 +145,8 @@ internal class Camera {
             fz = body[2] * lx + body[6] * ly + body[10] * lz
             // Mostly the car's own up, a little of the world's: the horizon tilts less than the dash does.
             ux = body[8] * 0.75f; uy = body[9] * 0.75f; uz = body[10] * 0.75f + 0.25f
-            fov = if (driving) 1.2f else 1.15f
+            // A little wider with speed: the sense of it, without bending the cabin.
+            fov = (if (driving) 1.2f else 1.15f) + min(f.speed, 50f) * 0.0016f
             near = WORLD_NEAR
             return
         }
@@ -175,7 +183,43 @@ internal class Camera {
         near = 0.4f
     }
 
+    /**
+     * The showcase: opens tight on the right-hand headlamp, pulls back to a low three-quarter
+     * view over [SHOWCASE_INTRO] seconds, then circles the car slowly, rising and falling a little.
+     */
+    private fun showcase(body: FloatArray, terrain: Terrain?, car: CarModel) {
+        val t = showcaseTime
+        val len = car.spec.halfLength
+        val lamp = car.headLamp
+        // Where the orbit is at time t (car space): it is defined for t < 0 too, so the intro can blend into it.
+        val tau = t - SHOWCASE_INTRO
+        val ang = -0.62f + tau * 0.11f
+        val radius = 7.2f + 0.8f * sin(tau * 0.05f)
+        val oz = 1.45f + 0.45f * sin(tau * 0.17f + 0.6f)
+        val ox = cos(ang) * radius; val oy = sin(ang) * radius
+        // The close shot: just off the right lamp, low, looking back along the flank.
+        val cx = len + 1.05f; val cy = -lamp[1] - 0.55f; val cz = lamp[2] + 0.05f
+        val k = M.smooth(0f, 1f, M.clamp01(t / SHOWCASE_INTRO))
+        val e = k * k * (3f - 2f * k)
+        val px = cx + (ox - cx) * e; val py = cy + (oy - cy) * e; val pz = cz + (oz - cz) * e
+        // Looking at the lamp first, then at the middle of the car (a little ahead of it).
+        val lx = lamp[0] + (0.25f - lamp[0]) * e; val ly = -lamp[1] * (1f - e); val lz = lamp[2] + (0.62f - lamp[2]) * e
+        eyeX = Mat4.transformX(body, px, py, pz); eyeY = Mat4.transformY(body, px, py, pz); eyeZ = Mat4.transformZ(body, px, py, pz)
+        if (terrain != null) eyeZ = max(eyeZ, terrain.height(eyeX, eyeY) + 0.35f)
+        // A slow handheld drift, so it never looks frozen.
+        val sway = 0.02f * sin(clock * 0.7f)
+        fx = Mat4.transformX(body, lx, ly, lz) - eyeX; fy = Mat4.transformY(body, lx, ly, lz) - eyeY
+        fz = Mat4.transformZ(body, lx, ly, lz) - eyeZ + sway
+        val l = 1f / sqrt(fx * fx + fy * fy + fz * fz)
+        fx *= l; fy *= l; fz *= l
+        ux = 0f; uy = 0f; uz = 1f
+        fov = 0.55f + (0.78f - 0.55f) * e
+        near = 0.1f
+    }
+
     companion object {
+        /** Seconds the showcase's opening move takes, from the headlamp to the wide view. */
+        const val SHOWCASE_INTRO = 4.5f
         const val CHASE_HEIGHT = 2.8f
         const val LOOK_AHEAD = 7f
         /** Near plane for the world when the car itself is drawn in a second pass with its own. */

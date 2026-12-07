@@ -81,6 +81,22 @@ internal class FxBatch(val capacity: Int) {
         quads++
     }
 
+    /** A quad from four corners, in order round it; the corners get (-1,-1), (1,-1), (1,1), (-1,1). */
+    fun corners(
+        x0: Float, y0: Float, z0: Float, x1: Float, y1: Float, z1: Float,
+        x2: Float, y2: Float, z2: Float, x3: Float, y3: Float, z3: Float,
+        kind: Int, r: Float, g: Float, b: Float, a: Float,
+    ) {
+        if (quads >= capacity) return
+        val ri = toByte(r); val gi = toByte(g); val bi = toByte(b); val ai = toByte(a)
+        val k = kind.toFloat()
+        vertex(x0, y0, z0, -1f, -1f, k, ri, gi, bi, ai)
+        vertex(x1, y1, z1, 1f, -1f, k, ri, gi, bi, ai)
+        vertex(x2, y2, z2, 1f, 1f, k, ri, gi, bi, ai)
+        vertex(x3, y3, z3, -1f, 1f, k, ri, gi, bi, ai)
+        quads++
+    }
+
     /** A quad facing the camera. */
     fun billboard(cx: Float, cy: Float, cz: Float, half: Float, kind: Int, r: Float, g: Float, b: Float, a: Float) {
         quad(cx, cy, cz, rx * half, ry * half, rz * half, ux * half, uy * half, uz * half, kind, r, g, b, a)
@@ -110,5 +126,6 @@ internal class FxBatch(val capacity: Int) {
         const val SHADOW = 3
         const val BEAM = 4
         const val SHADE = 5
+        const val CONE = 6
     }
 }

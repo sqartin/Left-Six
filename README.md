@@ -20,6 +20,10 @@ second late, smoothly, and sends back calls and cabin chores. There are never tw
 | --- | --- |
 | ![Cockpit](docs/screens/3d-cockpit-farm.png) | ![Before and after](docs/screens/3d-before-after.png) |
 
+| Loose tablet sliding off the knees | Mud on the glass, pulling the door shut |
+| --- | --- |
+| ![Sliding](docs/screens/navigator-tablet-sliding.png) | ![Door](docs/screens/navigator-pulling-door.png) |
+
 | Room, host side | Solo, with a computer navigator |
 | --- | --- |
 | ![Lobby](docs/screens/lobby-host-ready.png) | ![Solo](docs/screens/solo-driving.png) |
@@ -38,6 +42,9 @@ second late, smoothly, and sends back calls and cabin chores. There are never tw
 5. **Telefon A:** etabı, saati, havayı ve arabayı seç, **Start**. A sürer, B okur.
 
 Wi-Fi ya da mobil veri fark etmez; iki telefonun aynı ağda olması gerekmez.
+
+**Sesli sohbet:** odada mikrofonu aç (Android izin ister). Açık mikrofon ya da bas-konuş seçilebilir;
+oyun sırasında ekranın üstündeki küçük ışık kimin konuştuğunu gösterir, bas-konuşta ona basılı tut.
 
 ## How it plays
 
@@ -59,6 +66,12 @@ map. When the tablet is on the floor, or loose things cover it, tap it to pick i
 J/L/K/I calls, F flare, G grip (held), 1 wipers (held), 2 door (held), 3 horn, 4 tablet, 5 clutter.
 Settings has "Driver's readouts": minimal (the default) leaves speed, gear and stage progress to
 the driver's-seat dials.
+
+**Voice.** Online, the two players can talk through the room server: the mic switch is in the
+room, open mic or push-to-talk. In the stage a small light at the top shows who is talking (green
+you, amber the other player); in push-to-talk, hold that light to speak. The voice is compressed
+to about 88 kbit/s while talking and is the first thing dropped when the connection is struggling,
+so the car's data always gets through.
 
 **Stages.** Hollow Farm (countryside, gravel, sheep), Switchback Pass (mountain at dusk, walls
 and drops), Drowned Wood (forest in fog turning to rain, mud and fords) and Wild Card (a new
@@ -147,8 +160,8 @@ write listenable WAVs to `audio/build/demo/`.
 
 ## What has and has not been checked
 
-Checked here, on the build machine: 600 automated tests pass (core 421, online 48, audio 51,
-render 51, app 29) and the relay's own 54; Android lint reports no errors; the debug APK builds.
+Checked here, on the build machine: 669 automated tests pass (core 452, online 77, audio 51,
+render 51, app 38) and the relay's own 54; Android lint reports no errors; the debug APK builds.
 
 - Two phones over the internet were simulated by two app instances on the JVM talking through the
   real relay process: making a room, joining by code, stage choice reaching the guest, Ready,
@@ -162,7 +175,8 @@ render 51, app 29) and the relay's own 54; Android lint reports no errors; the d
 
 Not checked: nothing has run on a phone or an emulator, because the build machine has neither.
 So these are untested in practice: the GL view and `AndroidGl` on a real GPU and its frame rate,
-the `AudioTrack` stream and the text-to-speech voice, haptics, touch feel, and two real phones on
+the `AudioTrack` stream and the text-to-speech voice, haptics, touch feel (including holding the grip with one thumb while the other hand works), the
+microphone, echo and voice delay on real phones, and two real phones on
 mobile data through Render. The APK in `dist/` is a debug build, signed with a debug key.
 
 Known gaps: after a dropped connection comes back, the stage stays paused until someone taps

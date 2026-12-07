@@ -28,6 +28,12 @@ interface WorldLayer {
     fun resume()
 
     /**
+     * Done with for good (the stage screen is closing): lets go of the stage's GPU buffers and
+     * the builder thread now, rather than leaving them to the GL context's end. The default pauses.
+     */
+    fun release() = pause()
+
+    /**
      * The menu's showcase: the car [carIndex] of `Garage.cars`, painted [paint] (0xRRGGBB),
      * parked on stage [stageIndex] of `Stages.all` at [time] in [weather] (golden hour by
      * default), with a slow cinematic camera: it opens close on a headlamp, pulls back over a

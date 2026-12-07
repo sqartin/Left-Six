@@ -255,7 +255,7 @@ class GameScreen(activity: MainActivity, private val world: WorldLayer? = null) 
     }
 
     override fun onLeave() {
-        world?.pause()
+        world?.release()
         worldHolder.removeAllViews()
     }
 

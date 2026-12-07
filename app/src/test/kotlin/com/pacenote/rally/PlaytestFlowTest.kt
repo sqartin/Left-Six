@@ -279,6 +279,40 @@ class PlaytestFlowTest {
         assertEquals(Phase.RUNNING, activity.session!!.run!!.phase)
     }
 
+    /** A 3D layer that only counts what is asked of it. */
+    private class CountingWorld(context: android.content.Context) : com.pacenote.rally.game.WorldLayer {
+        override val view = View(context)
+        override var passenger = false
+        var released = 0
+        override fun show(run: com.pacenote.core.game.RunView, dt: Float) = Unit
+        override fun onEvent(event: com.pacenote.core.sim.GameEvent) = Unit
+        override fun pause() = Unit
+        override fun resume() = Unit
+        override fun release() { released++ }
+    }
+
+    @Test
+    fun `leaving a stage lets go of its 3D world, every time`() {
+        val worlds = ArrayList<CountingWorld>()
+        MainActivity.worldFactory = { CountingWorld(it).also { w -> worlds += w } }
+        try {
+            tap(activity.getString(R.string.menu_play))
+            frames(1f)
+            back()
+            activity.findViewById<View>(R.id.pause_leave).performClick()
+            settle()
+            tap(activity.getString(R.string.lobby_start))
+            activity.step(frame)
+            frames(1f)
+            activity.showMenu()
+            settle()
+            assertEquals(2, worlds.size)
+            assertEquals("a stage's world was left holding its buffers", listOf(1, 1), worlds.map { it.released })
+        } finally {
+            MainActivity.worldFactory = null
+        }
+    }
+
     @Test
     fun `settings are kept across a relaunch`() {
         tap(activity.getString(R.string.menu_settings))

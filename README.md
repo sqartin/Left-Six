@@ -225,8 +225,9 @@ write listenable WAVs to `audio/build/demo/`.
 
 ## What has and has not been checked
 
-Checked here, on the build machine: 857 automated tests pass (core 531, online 142, audio 60,
-render 59, app 65) and the old relay's own 54; Android lint reports no errors; the release APK builds.
+Checked here, on the build machine: 876 automated tests pass (core 537, online 142, audio 60,
+render 59, app 78) and the old relay's own 54; a bot playtest of every stage, car, time of day and
+weather is written up in `docs/playtest.md`; Android lint reports no errors; the release APK builds.
 On the Android 9 emulator (software GL) the new main menu shows the live 3D car at dusk
 (`docs/screens/emulator-menu.png`) and **Drive now** starts the stage with the new lighting
 (`docs/screens/emulator-cockpit.png`); the garage and stage select show the same live 3D car

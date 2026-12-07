@@ -15,7 +15,9 @@ import com.pacenote.render.CameraMode
 import com.pacenote.render.FrameState
 import com.pacenote.render.World
 import com.pacenote.render.WorldRenderer
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.math.max
 import kotlin.math.roundToInt
 import javax.microedition.khronos.egl.EGLConfig
@@ -213,6 +215,35 @@ class WorldView(context: Context, quality: Float, private val paint: Int) : Worl
 
     override fun resume() = surface.onResume()
 
+    /**
+     * The stage screen is closing: the world's meshes are deleted on the GL thread while its
+     * context is still current (waiting a moment for it), then the view pauses and the builder
+     * goes. Left to the context's end, each stage played kept about 40 MB on the emulator.
+     */
+    override fun release() {
+        synchronized(lock) {
+            buildingFor = null
+            preparedFor = null
+            prepared = null
+            pendingRun = null
+            hasFrame = false
+        }
+        val done = CountDownLatch(1)
+        surface.queueEvent {
+            renderer.setRun(null)
+            builtFor = null
+            onScreen = null
+            done.countDown()
+        }
+        try {
+            done.await(RELEASE_WAIT_MS, TimeUnit.MILLISECONDS)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+        }
+        surface.onPause()
+        builder.shutdownNow()
+    }
+
     /** Draws a frame of the showcase if one is wanted; false to draw the game as usual. GL thread. */
     private fun drawShowcase(): Boolean {
         val want: ShowKey?
@@ -302,6 +333,9 @@ class WorldView(context: Context, quality: Float, private val paint: Int) : Worl
     companion object {
         /** Seconds of the showcase's opening move (the renderer's Camera.SHOWCASE_INTRO). */
         private const val SHOWCASE_INTRO = 4.5f
+
+        /** How long a closing stage screen waits for the GL thread to let go of the world. */
+        private const val RELEASE_WAIT_MS = 400L
 
         /**
          * The navigator's view through the windscreen is drawn at this share of the screen's

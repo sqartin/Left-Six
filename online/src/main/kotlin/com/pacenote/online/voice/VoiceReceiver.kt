@@ -1,6 +1,6 @@
 package com.pacenote.online.voice
 
-/** Where voice lines go out and come in; [com.pacenote.online.RelayLink] is one. */
+/** Where voice lines go out and come in; every [com.pacenote.online.RoomLink] is one. */
 interface VoiceChannel {
     /** Sends one `V|` line, or drops it (returns false) when it cannot go out at once. */
     fun sendVoice(line: String): Boolean

@@ -2,7 +2,7 @@ package com.pacenote.online
 
 import com.pacenote.core.game.Callout
 import com.pacenote.core.net.Message
-import com.pacenote.online.RelayLink.Status
+import com.pacenote.online.RoomLink.Status
 import com.pacenote.online.voice.ImaAdpcm
 import com.pacenote.online.voice.VoiceFormat
 import com.pacenote.online.voice.VoicePacket

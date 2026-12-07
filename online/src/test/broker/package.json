@@ -1,0 +1,10 @@
+{
+  "name": "pacenote-test-broker",
+  "private": true,
+  "description": "A local MQTT-over-WebSocket broker for the online tests (aedes). Not shipped.",
+  "type": "module",
+  "dependencies": {
+    "aedes": "1.2.0",
+    "ws": "^8.18.0"
+  }
+}

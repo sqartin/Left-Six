@@ -120,7 +120,7 @@ class GameScreen(activity: MainActivity, private val world: WorldLayer? = null) 
         val session = activity.session ?: return
         game.advance(dt)
         if (session.lost != null) {
-            activity.showOnline(activity.lostMessage(session, activity.relay))
+            activity.showOnline(activity.lostMessage(session, activity.room))
             return
         }
         if (session.screen == Session.Screen.LOBBY) {

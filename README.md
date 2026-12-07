@@ -34,41 +34,21 @@ second late, smoothly, and sends back calls and cabin chores. There are never tw
 
 ## Hızlı başlangıç (Türkçe)
 
-**A. Oda sunucusunu kur (bir kez; telefondan yapılabilir, yaklaşık 5 dakika).**
+Kurulacak sunucu yok, adres yazılmaz. İki telefonda internet olması yeter (Wi-Fi ya da mobil
+veri; aynı ağda olmaları gerekmez).
 
-1. Telefonun tarayıcısında <https://dashboard.render.com> adresini aç.
-2. **GitHub ile giriş yap** (Sign in with GitHub) ve Render'ın GitHub'a erişmesine izin ver.
-3. Sağ üstteki **New** düğmesine bas, açılan listeden **Blueprint**'i seç.
-4. Depo listesinden **sqartin/RightRightRight**'ı seç (listede yoksa "Configure GitHub" ile bu
-   depoya izin ver). Dal olarak `ccr-a8c90ff0-6esj93` gelir; o deponun varsayılan dalı, değiştirme.
-5. Render bir **Blueprint Name** ister: ne yazdığın önemli değil, örneğin `pacenote` yaz.
-   Altında `render.yaml`'dan okunan tek servis görünür: **pacenote-relay** (Free).
-6. **Apply** (ya da **Deploy Blueprint**) düğmesine bas. Kart, ödeme ya da başka bir ayar istemez.
-7. Birkaç dakika bekle. Dashboard'da **pacenote-relay** servisine dokun; durumu **Live** olunca hazır.
-8. Servis sayfasının en üstünde, adının altında `https://pacenote-relay-xxxx.onrender.com` gibi
-   bir adres var (`xxxx` sana özel). Ona uzun basıp **kopyala**.
+1. `dist/pacenote-rally.apk` dosyasını GitHub'dan **iki telefona** indir ve aç (Android
+   "bilinmeyen kaynaklardan yükleme" izni ister).
+2. **Telefon A:** **Online co-op** → **Make a room**. Kısa bir "Connecting…" sonrası beş harfli
+   oda kodu çıkar (ör. `K7QPZ`).
+3. **Telefon A:** **Koda dokun** ve WhatsApp ya da başka bir uygulamayla B'ye gönder. Giden mesaj
+   yalnızca kodu içerir: `Pacenote Rally room code: K7QPZ`.
+4. **Telefon B:** **Online co-op** → kodu kutuya yaz (küçük harf de olur; mesajın tamamını
+   yapıştırmak da olur) → **Join** → **Ready**.
+5. **Telefon A:** etabı, saati, havayı ve arabayı seç, **Start**. A sürer, B okur.
 
-**B. Oyunu kur.** `dist/pacenote-rally.apk` dosyasını GitHub'dan iki telefona indir ve aç
-(Android "bilinmeyen kaynaklardan yükleme" izni ister).
-
-**C. Oyna.**
-
-1. **Telefon A:** Online co-op → **Room server address** kutusuna adresi yapıştır (başında
-   `https://` olsun olmasın, sonunda `/` olsun olmasın, araya boşluk girsin, fark etmez) →
-   **Check server**. "… is up" yazarsa sunucu hazır. "The server is waking up" yazarsa bekle:
-   ücretsiz plan 15 dakika kullanılmayınca uyur ve uyanması bir dakikayı bulabilir; uygulama
-   90 saniye boyunca dener. Başka bir hata çıkarsa (adres yanlış, internet yok, Render'da böyle bir
-   servis yok) ne yapılacağını orada yazar.
-2. **Telefon A:** **Make a room**. Beş harfli oda kodu çıkar. **Koda dokun** ve WhatsApp ya da
-   başka bir uygulamayla B'ye gönder. Giden mesaj sunucu adresini de içerir:
-   `Pacenote Rally room K7QPZ on pacenote-relay-xxxx.onrender.com`.
-3. **Telefon B:** Online co-op → gelen **mesajın tamamını** kopyala ve "Room code, or paste the
-   message" kutusuna yapıştır. Uygulama kodu ve sunucuyu kendisi ayırır, sunucu kutusunu doldurur.
-   **Join** → **Ready**.
-4. **Telefon A:** etabı, saati, havayı ve arabayı seç, **Start**. A sürer, B okur.
-
-Çalışan son sunucu hatırlanır: bir dahaki sefere kutu dolu gelir ve altında "Last used server"
-yazar. Wi-Fi ya da mobil veri fark etmez; iki telefonun aynı ağda olması gerekmez.
+Kod yanlışsa birkaç saniye içinde "No room with that code" yazar; oda doluysa "That room already
+has two players". İnternet yoksa ya da hiçbir oda servisine ulaşılamazsa bunu da söyler.
 
 **Direksiyon:** sol alttaki iki büyük düğme, **◀** ve **▶**. Basılı tuttukça direksiyon o yöne
 döner, bırakınca ortaya (döndüğünden daha hızlı) geri gelir; kısa dokunuş küçük bir düzeltmedir,
@@ -109,7 +89,7 @@ J/L/K/I calls, F flare, G grip (held), 1 wipers (held), 2 door (held), 3 horn, 4
 Settings has "Driver's readouts": minimal (the default) leaves speed, gear and stage progress to
 the driver's-seat dials.
 
-**Voice.** Online, the two players can talk through the room server: the mic switch is in the
+**Voice.** Online, the two players can talk through the room's connection: the mic switch is in the
 room, open mic or push-to-talk. In the stage a small light at the top shows who is talking (green
 you, amber the other player); in push-to-talk, hold that light to speak. The voice is compressed
 to about 88 kbit/s while talking and is the first thing dropped when the connection is struggling,
@@ -125,12 +105,9 @@ clear it. A hard hit can open the door, which slows the car until the navigator 
 knock the tablet to the floor. Animals wander onto the road and move off if you use the horn.
 Off the edge of a mountain road the car is put back with a time penalty. Damage costs power.
 
-**Modes.** Online co-op (two phones, room code, roles swapped in the room). The online screen's
-Check server asks the room server's `/health` page whether it is up, says when a sleeping free
-server is waking (it keeps asking for 90 s), and explains a wrong address, no internet or no such
-service on Render; the last server that worked is filled in next time. Tapping the room code in
-the room shares "Pacenote Rally room K7QPZ on pacenote-relay-xxxx.onrender.com"; pasted whole into
-the other phone's code box, it fills in both the code and the server. Solo rally (a computer
+**Modes.** Online co-op (two phones, room code, roles swapped in the room): Make a room gives a
+five-character code, tapping it shares "Pacenote Rally room code: K7QPZ", and the other phone types
+the code (or pastes the whole message) and taps Join. Nothing else is set up. Solo rally (a computer
 navigator who reads the real road ahead, in one of three personalities and voices: Marta, calm
 and early; Dede, late and loud; Unit 7, a machine). Play on the menu goes straight into a solo
 stage. Settings has "Play both seats here", both roles side by side on one device, for trying
@@ -150,10 +127,22 @@ the Android SDK, built and tested in a cloud container, with the APK committed f
   steering wheel that turns with the front wheels.
 - **Physics:** a world-space bicycle model with weight transfer, tyre slip curves per surface,
   handbrake on the rear axle, simple suspension (roll, pitch, heave) and collision response.
-- **Online:** a small Node relay (`server/`) that pairs two phones by room code and passes
-  frames between them, with reconnection kept open for two minutes. It is deployed on Render's
-  free plan from `render.yaml`. Photon would have meant an account, an app id and an SDK; a relay
-  that knows nothing about the game is simpler and free.
+- **Online:** no server of our own. Both phones meet on a free public MQTT broker over secure
+  WebSockets (`wss://broker.emqx.io:8084/mqtt`, then `wss://broker.hivemq.com:8884/mqtt`, then
+  `wss://test.mosquitto.org:8081/mqtt`), through a small MQTT 3.1.1 client written over OkHttp
+  (`online/.../mqtt/`). The phone making the room takes the first broker that accepts it; the
+  code's first letter says which one, so the joining phone goes straight there. Topics are
+  `pnrally/v1/<hash of the code>/…`, never the code itself. **The brokers are public**: anyone
+  can see that traffic goes by, so every payload is encrypted with AES-GCM under a key made from
+  the room code (PBKDF2), with a fresh nonce per message. A five-character code is not a password,
+  so this keeps the game private from passers-by, not from someone determined to try every code.
+  Presence is a retained message cleared by the maker's Last Will; the other phone being away
+  shows from its Last Will or two-second heartbeats going quiet, and it has two minutes to come
+  back, as the old relay allowed. Game frames go at QoS 0; voice is dropped first when the
+  connection backs up. A room stays on the broker it was made on: if that broker drops a phone,
+  the phone reconnects to the same one (it cannot move the room to another mid-game).
+  `server/` still holds the earlier Node relay and `RelayLink` still talks to it (its tests run),
+  but the app no longer uses it and no longer asks for any address.
 - **Audio:** synthesised in code (engine by RPM, tyres by surface, wind, rain, wipers, impacts,
   UI), streamed through `AudioTrack`. The navigator's voice is the phone's own text-to-speech.
 
@@ -162,11 +151,11 @@ the Android SDK, built and tested in a cloud container, with the APK committed f
 | Module | What is in it |
 | --- | --- |
 | `core` | Pure Kotlin, no Android. Track generation and pace notes, car physics, the stage rules and cabin chaos, the AI navigator, the session (lobby, roles, ready, start, snapshots, interpolation, resync) and the wire protocol. |
-| `online` | `RelayLink`: the WebSocket connection to the room server, with create/join, status, latency and automatic resume. |
+| `online` | `MqttLink`: the room over a public MQTT broker (create/join, status, latency, automatic resume, encryption), the MQTT client and packet codec, room codes, voice. `RoomLink` is the interface the app sees; `RelayLink` is the same over the optional Node relay. |
 | `audio` | The software mixer and its patches; pure Kotlin. |
 | `render` | The GLES 3.0 world renderer: road mesh, terrain, scenery, the car, sky, fog, rain, night lights. |
 | `app` | The Android app: menus, room, game screen, HUD, navigator tablet, the GL view, sound and voice glue. |
-| `server` | The room relay (Node 20+, one dependency). |
+| `server` | Optional: the earlier room relay (Node 20+, one dependency). The app does not need it. |
 
 ## When a stage starts
 
@@ -186,11 +175,8 @@ Needs JDK 17 and the Android SDK (platform 36).
 ./gradlew :app:assembleDebug          # app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Room server, locally: `cd server && npm ci && npm start` (port 8080). In the app, type
-`192.168.x.y:8080` as the server for a local test; a bare host such as `name.onrender.com` is
-used as `wss://name.onrender.com/ws` (and checked at `https://name.onrender.com/health`). What a
-person may paste is cleaned up first: spaces anywhere, quotes, a trailing dot or slash, an
-`https://` in front (`RelayUrl` in `online/`; invites are `RoomInvite`, the check `RelayCheck`).
+The app's broker list is `MqttLink.BROKERS`; its order is part of the protocol (a code's first
+letter points at a position), so new brokers go at the end.
 
 ## Test
 
@@ -199,8 +185,11 @@ person may paste is cleaned up first: spaces anywhere, quotes, a trailing dot or
 (cd server && npm ci && npm test)
 ```
 
-`:online:test` and the online flows in `:app:testDebugUnitTest` start the real relay from
-`server/` with Node, so run `npm ci` in `server/` first. The app tests save every screen to
+The online tests cannot reach the public brokers, so `:online:test` and the online flows in
+`:app:testDebugUnitTest` start a local MQTT broker (aedes behind `ws`, in
+`online/src/test/broker/`) with Node; the tests run `npm ci` there themselves the first time.
+The relay tests in `:online:test` start the Node relay from `server/`, so run `npm ci` in
+`server/` too. The app tests save every screen to
 `app/build/screens/`; the renderer tests save frames to `render/build/shots/`; the audio tests
 write listenable WAVs to `audio/build/demo/`.
 
@@ -220,18 +209,31 @@ write listenable WAVs to `audio/build/demo/`.
 
 ## What has and has not been checked
 
-Checked here, on the build machine: 740 automated tests pass (core 489, online 96, audio 51,
-render 51, app 53) and the relay's own 54; Android lint reports no errors; the debug APK builds.
+Checked here, on the build machine: 785 automated tests pass (core 489, online 142, audio 51,
+render 51, app 52) and the old relay's own 54; Android lint reports no errors; the release APK builds.
 
-- Two phones over the internet were simulated by two app instances on the JVM talking through the
-  real relay process: making a room, joining by code, stage choice reaching the guest, Ready,
-  Start, the guest's phone following the host's car (within 12 m, without simulating its own),
-  calls and cabin chores reaching the driver, the same result on both phones, back to the room,
-  leaving, a wrong code, and the stage being held when the connection drops. Check server was run
-  against the real relay (up), a port with nothing on it, a name that does not exist, a stand-in
-  for a sleeping server that holds its first answer, and one that answers 503 while starting; the
-  room invite was shared from one app and pasted whole into the other's Join box. Check server
-  has not been run against a real sleeping Render service from here.
+- **The public MQTT brokers have not been reached from here**: the build machine's network does
+  not allow them. Everything online was tested against a local MQTT broker (aedes, over
+  WebSocket on `/mqtt` with the `mqtt` subprotocol, like the public ones). Whether
+  `broker.emqx.io`, `broker.hivemq.com` and `test.mosquitto.org` are up, accept these
+  connections, carry 20 frames a second plus voice without throttling, keep retained messages
+  and send Last Wills as the local one does, is not known until two phones try.
+- Against the local broker: the MQTT packet codec (lengths, every packet used, split and joined
+  frames, malformed input), encryption (round trip; any changed byte, another code or another
+  topic rejected; a listener on the broker sees neither the code nor the game), and the room:
+  making one, joining by code in any case, a wrong code (no such room after a few seconds), a
+  third phone (room full), a code already in use being skipped, the first broker refusing and the
+  room made on the second with the joiner following, no broker answering, frames both ways at
+  20 Hz, voice beside them, latency, either phone leaving, either phone dropping and coming back,
+  the broker cutting everyone off, a silent reconnection, a phone going quiet (heartbeat), and
+  the two-minute grace (shortened) running out on either side. Two whole game sessions played a
+  stage through it with both kinds of drop.
+- Two phones were simulated by two app instances on the JVM through the local broker: Make a room
+  (no address anywhere on the screen), joining by code, the whole shared message pasted into Join,
+  stage choice reaching the guest, Ready, Start, the guest's phone following the host's car
+  (within 12 m, without simulating its own), calls and cabin chores reaching the driver, the same
+  result on both phones, back to the room, leaving, a wrong code, no room service reachable (and
+  no internet), and the stage being held when the broker goes away.
 - The 3D renderer's real GLSL ran on Mesa (OpenGL ES 3.2) offscreen, and over 100 frames were
   looked at: every stage from the driver's seat and the passenger seat, each condition, each car, the open door.
 - The audio mixer was checked by measurement (levels, spectra, speed, no allocation), not by ear;
@@ -240,7 +242,8 @@ render 51, app 53) and the relay's own 54; Android lint reports no errors; the d
 - The APK in `dist/` was installed on an Android 9 emulator (x86, software CPU and GPU, so very
   slow): the menu, a solo stage (it waits on "Building the stage…", then the 3D world from the
   driver's seat, the clock starting only once the world is up, running out of time), typing in
-  the text fields, and making a room on a relay on the build machine.
+  the text fields, and (with the earlier build) making a room on a relay on the build machine; the
+  build with the public brokers has not been on the emulator.
 
 | Emulator: waiting for the world | Emulator: the stage |
 | --- | --- |
@@ -250,7 +253,7 @@ Not checked on a real phone, because the build machine has none. So these are un
 practice: the GL view on a real GPU and its frame rate, how long a phone takes to build a stage,
 the `AudioTrack` stream and the text-to-speech voice, haptics, touch feel (including holding the grip with one thumb while the other hand works, and how the steering buttons' rates feel), the
 microphone, echo and voice delay on real phones, and two real phones on
-mobile data through Render. The APK in `dist/` is a release build (shrunk and optimised by R8), signed with a debug key so
+mobile data through the public brokers. The APK in `dist/` is a release build (shrunk and optimised by R8), signed with a debug key so
 it installs from a download.
 
 Known gaps: after a dropped connection comes back, the stage stays paused until someone taps

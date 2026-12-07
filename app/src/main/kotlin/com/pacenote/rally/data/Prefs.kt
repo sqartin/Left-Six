@@ -14,11 +14,6 @@ class Prefs(context: Context) {
         get() = store.getString("name", "") ?: ""
         set(value) = store.edit().putString("name", Codec.clean(value)).apply()
 
-    /** Address of the room server, as typed. Empty until the player sets one. */
-    var server: String
-        get() = store.getString("server", "") ?: ""
-        set(value) = store.edit().putString("server", value.trim()).apply()
-
     var car: Int
         get() = store.getInt("car", 0).coerceIn(0, Garage.cars.lastIndex)
         set(value) = store.edit().putInt("car", value).apply()
@@ -69,11 +64,6 @@ class Prefs(context: Context) {
             store.getInt("steer_sensitivity", DriverPad.Sensitivity.NORMAL.ordinal).coerceIn(0, DriverPad.Sensitivity.entries.lastIndex)
         ]
         set(value) = store.edit().putInt("steer_sensitivity", value.ordinal).apply()
-
-    /** The last room server that answered: kept to fill in the online screen next time. */
-    var lastGoodServer: String
-        get() = store.getString("server_good", "") ?: ""
-        set(value) = store.edit().putString("server_good", value.trim()).apply()
 
     companion object {
         /** Body colours offered in the garage, 0xRRGGBB. */

@@ -17,7 +17,10 @@ import android.window.OnBackInvokedDispatcher
 import com.pacenote.core.game.DriverInput
 import com.pacenote.core.game.Stages
 import com.pacenote.core.session.Session
-import com.pacenote.online.RelayLink
+import android.net.ConnectivityManager
+import com.pacenote.online.MqttLink
+import com.pacenote.online.MqttOptions
+import com.pacenote.online.RoomLink
 import com.pacenote.rally.audio.GameAudio
 import com.pacenote.rally.data.BestTimes
 import com.pacenote.rally.data.Prefs
@@ -37,7 +40,7 @@ import com.pacenote.rally.voice.VoiceChat
 
 /**
  * The app's one activity. It owns the frame loop, the current [Session] and the connection to
- * the room server, and swaps between the menus, the lobby and the game.
+ * the other phone, and swaps between the menus, the lobby and the game.
  */
 class MainActivity : Activity(), Choreographer.FrameCallback {
 
@@ -56,7 +59,7 @@ class MainActivity : Activity(), Choreographer.FrameCallback {
         private set
 
     /** The connection to the other phone, while there is one. */
-    var relay: RelayLink? = null
+    var room: RoomLink? = null
         private set
     var screen: Screen? = null
         private set
@@ -173,8 +176,8 @@ class MainActivity : Activity(), Choreographer.FrameCallback {
     fun goOnline(roomCode: String?) {
         endSession()
         val name = prefs.name.ifEmpty { getString(if (roomCode == null) R.string.name_host else R.string.name_guest) }
-        val link = if (roomCode == null) RelayLink.create(prefs.server, name) else RelayLink.join(prefs.server, roomCode.uppercase(), name)
-        relay = link
+        val link = if (roomCode == null) MqttLink.create(name, roomOptions) else MqttLink.join(roomCode, name, roomOptions)
+        room = link
         voice.start(link) // [voice]
         session = if (roomCode == null) {
             Session.host(link, name).also {
@@ -202,16 +205,16 @@ class MainActivity : Activity(), Choreographer.FrameCallback {
     fun showGame() = show(GameScreen(this, if (session != null) worldFactory?.invoke(this) else null))
 
     /** Why the room is gone, in words for the player. */
-    fun lostMessage(session: Session, relay: RelayLink?): String = getString(
-        when (relay?.failure) {
-            RelayLink.Failure.UNREACHABLE -> R.string.lost_unreachable
-            RelayLink.Failure.NO_ROOM -> R.string.lost_no_room
-            RelayLink.Failure.ROOM_FULL -> R.string.lost_full
-            RelayLink.Failure.BAD_VERSION -> R.string.lost_version
-            RelayLink.Failure.BUSY -> R.string.lost_busy
-            RelayLink.Failure.HOST_LEFT, RelayLink.Failure.PEER_GONE -> R.string.lost_left
-            RelayLink.Failure.ROOM_EXPIRED -> R.string.lost_expired
-            RelayLink.Failure.GAVE_UP -> R.string.lost_dropped
+    fun lostMessage(session: Session, room: RoomLink?): String = getString(
+        when (room?.failure) {
+            RoomLink.Failure.UNREACHABLE -> if (hasNetwork()) R.string.lost_unreachable else R.string.lost_offline
+            RoomLink.Failure.NO_ROOM -> R.string.lost_no_room
+            RoomLink.Failure.ROOM_FULL -> R.string.lost_full
+            RoomLink.Failure.BAD_VERSION -> R.string.lost_version
+            RoomLink.Failure.BUSY -> R.string.lost_busy
+            RoomLink.Failure.HOST_LEFT, RoomLink.Failure.PEER_GONE -> R.string.lost_left
+            RoomLink.Failure.ROOM_EXPIRED -> R.string.lost_expired
+            RoomLink.Failure.GAVE_UP -> if (hasNetwork()) R.string.lost_dropped else R.string.lost_offline
             null -> when (session.lost) {
                 Session.Lost.NO_ANSWER -> R.string.lost_no_answer
                 Session.Lost.WRONG_VERSION -> R.string.lost_version
@@ -220,6 +223,13 @@ class MainActivity : Activity(), Choreographer.FrameCallback {
             }
         },
     )
+
+    /** False only when the phone knows it has no network at all. */
+    fun hasNetwork(): Boolean = networkCheck?.invoke() ?: try {
+        getSystemService(ConnectivityManager::class.java)?.activeNetwork != null
+    } catch (_: SecurityException) {
+        true
+    }
 
     private fun show(next: Screen) {
         screen?.onLeave()
@@ -234,8 +244,8 @@ class MainActivity : Activity(), Choreographer.FrameCallback {
         voice.stop() // [voice]
         session?.close()
         session = null
-        relay?.close()
-        relay = null
+        room?.close()
+        room = null
     }
 
     private fun goBack() {
@@ -370,5 +380,11 @@ class MainActivity : Activity(), Choreographer.FrameCallback {
 
         private const val NAVIGATOR_QUALITY = 0.85f
         var soundFactory: ((MainActivity) -> GameSound)? = { GameAudio(it) }
+
+        /** Where online rooms are made: the public brokers. Tests point it at a local one. */
+        var roomOptions = MqttOptions()
+
+        /** Whether the phone has a network, when a test says so; null asks the phone. */
+        var networkCheck: (() -> Boolean)? = null
     }
 }

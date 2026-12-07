@@ -8,10 +8,9 @@ import com.pacenote.rally.MainActivity
 import com.pacenote.rally.R
 import com.pacenote.rally.ui.Ui.add
 
-/** Name, server, sound, graphics, and the two-roles-on-one-phone test mode. */
+/** Name, sound, graphics, and the two-roles-on-one-phone test mode. */
 class SettingsScreen(activity: MainActivity) : Screen(activity, Ui.Page(activity, R.string.settings_title, R.string.settings_blurb).root) {
     private val name: EditText
-    private val server: EditText
     private val engine: Ui.Chooser
     private val effects: Ui.Chooser
     private val voice: Ui.Chooser
@@ -30,11 +29,8 @@ class SettingsScreen(activity: MainActivity) : Screen(activity, Ui.Page(activity
         side.add(Ui.button(c, false, R.string.lobby_back) { leave() }, top = 18f, wide = false)
 
         name = Ui.field(c, R.string.field_name, p.name, 16)
-        server = Ui.field(c, R.string.field_server, p.server, 120)
         main.add(Ui.text(c, R.style.Text_Body, c.getString(R.string.label_name)))
         main.add(name, top = 4f)
-        main.add(Ui.text(c, R.style.Text_Body, c.getString(R.string.label_server)), top = 12f)
-        main.add(server, top = 4f)
 
         engine = Ui.Chooser(c, R.string.set_engine) { by -> p.engineLevel = SetupPanel.wrap(p.engineLevel + by, 4); refresh() }
         effects = Ui.Chooser(c, R.string.set_effects) { by -> p.effectsLevel = SetupPanel.wrap(p.effectsLevel + by, 4); refresh() }
@@ -79,7 +75,6 @@ class SettingsScreen(activity: MainActivity) : Screen(activity, Ui.Page(activity
 
     private fun save() {
         activity.prefs.name = name.text.toString()
-        activity.prefs.server = server.text.toString()
     }
 
     private fun leave() {

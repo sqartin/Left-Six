@@ -6,9 +6,8 @@ import android.widget.ScrollView
 import android.widget.TextView
 import com.pacenote.core.game.Role
 import com.pacenote.core.session.Session
-import com.pacenote.online.RelayLink
-import com.pacenote.online.RelayUrl
-import com.pacenote.online.RoomInvite
+import com.pacenote.online.RoomCode
+import com.pacenote.online.RoomLink
 import com.pacenote.rally.MainActivity
 import com.pacenote.rally.R
 import com.pacenote.rally.ui.Ui.add
@@ -22,8 +21,6 @@ class LobbyScreen(activity: MainActivity) : Screen(activity, Ui.Page(activity, R
     private val you: TextView
     private val them: TextView
     private val link: TextView
-    private val serverLine: TextView
-    private var remembered = false
     private val roles: Ui.Chooser
     private val setup: SetupPanel
     private val act: TextView
@@ -33,9 +30,18 @@ class LobbyScreen(activity: MainActivity) : Screen(activity, Ui.Page(activity, R
     init {
         val c = activity
         val root = view as LinearLayout
-        val side = root.getChildAt(0) as LinearLayout
+        val column = root.getChildAt(0) as LinearLayout
         val main = (root.getChildAt(1) as ScrollView).getChildAt(0) as LinearLayout
-        (side.getChildAt(0) as TextView).setText(R.string.lobby_title)
+        (column.getChildAt(0) as TextView).setText(R.string.lobby_title)
+        // Code, status, players, voice and Leave scroll under the title on a short screen.
+        val side = Ui.column(c)
+        column.add(
+            ScrollView(c).apply {
+                isVerticalScrollBarEnabled = false
+                addView(side)
+            },
+            weight = 1f,
+        )
 
         code = Ui.text(c, R.style.Text_Title).apply {
             textSize = 56f
@@ -45,8 +51,6 @@ class LobbyScreen(activity: MainActivity) : Screen(activity, Ui.Page(activity, R
         }
         side.add(Ui.text(c, R.style.Text_Body, c.getString(R.string.lobby_code)), top = 4f)
         side.add(code)
-        serverLine = Ui.text(c, R.style.Text_Body, c.getString(R.string.lobby_server, RelayUrl.display(c.prefs.server) ?: c.prefs.server))
-        side.add(serverLine)
         link = Ui.text(c, R.style.Text_Body)
         side.add(link, top = 6f)
         you = Ui.text(c, R.style.Text_Status)
@@ -70,11 +74,8 @@ class LobbyScreen(activity: MainActivity) : Screen(activity, Ui.Page(activity, R
         if (s.mode == Session.Mode.HOST) s.start() else s.setReady(!s.myReady)
     }
 
-    /** What is sent to the other phone: the room code and the server, which Join reads back whole. */
-    fun shareText(): String? {
-        val room = activity.relay?.code ?: return null
-        return RoomInvite.text(room, activity.prefs.server)
-    }
+    /** What is sent to the other phone: the room code, which Join reads back from the whole message. */
+    fun shareText(): String? = activity.room?.code?.let { RoomCode.shareText(it) }
 
     private fun share() {
         val text = shareText() ?: return
@@ -89,10 +90,10 @@ class LobbyScreen(activity: MainActivity) : Screen(activity, Ui.Page(activity, R
 
     override fun frame(dt: Float) {
         val s = activity.session ?: return
-        val relay = activity.relay
+        val room = activity.room
         s.update(dt, activity.idleInput)
-        if (s.lost != null || relay == null) {
-            activity.showOnline(activity.lostMessage(s, relay))
+        if (s.lost != null || room == null) {
+            activity.showOnline(activity.lostMessage(s, room))
             return
         }
         if (s.screen == Session.Screen.GAME) {
@@ -100,20 +101,15 @@ class LobbyScreen(activity: MainActivity) : Screen(activity, Ui.Page(activity, R
             return
         }
         val host = s.mode == Session.Mode.HOST
-        if (relay.code != null && !remembered) {
-            // The server worked: offer it next time.
-            remembered = true
-            activity.prefs.lastGoodServer = activity.prefs.server
-        }
-        code.show(relay.code ?: "•••••")
+        code.show(room.code ?: "•••••")
         link.show(
-            when (relay.status) {
-                RelayLink.Status.CONNECTING -> activity.getString(R.string.link_connecting)
-                RelayLink.Status.WAITING_FOR_PEER -> activity.getString(R.string.link_waiting)
-                RelayLink.Status.LIVE -> relay.latencyMs?.let { activity.getString(R.string.link_live_ms, it) } ?: activity.getString(R.string.link_live)
-                RelayLink.Status.PEER_AWAY -> activity.getString(R.string.link_peer_away)
-                RelayLink.Status.RECONNECTING -> activity.getString(R.string.link_reconnecting)
-                RelayLink.Status.CLOSED -> activity.getString(R.string.link_closed)
+            when (room.status) {
+                RoomLink.Status.CONNECTING -> activity.getString(R.string.link_connecting)
+                RoomLink.Status.WAITING_FOR_PEER -> activity.getString(R.string.link_waiting)
+                RoomLink.Status.LIVE -> room.latencyMs?.let { activity.getString(R.string.link_live_ms, it) } ?: activity.getString(R.string.link_live)
+                RoomLink.Status.PEER_AWAY -> activity.getString(R.string.link_peer_away)
+                RoomLink.Status.RECONNECTING -> activity.getString(R.string.link_reconnecting)
+                RoomLink.Status.CLOSED -> activity.getString(R.string.link_closed)
             },
         )
         val myRole = s.role ?: Role.DRIVER

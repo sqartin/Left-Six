@@ -5,7 +5,7 @@ import com.pacenote.core.game.Phase
 import com.pacenote.core.game.RemoteRun
 import com.pacenote.core.game.StageRun
 import com.pacenote.core.session.Session
-import com.pacenote.online.RelayLink.Status
+import com.pacenote.online.RoomLink.Status
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

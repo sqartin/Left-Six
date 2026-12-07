@@ -51,7 +51,7 @@ class AppFlowTest {
 
     private lateinit var activity: MainActivity
     private val frame = 1f / 60f
-    private var server: RelayServer? = null
+    private var server: TestBroker? = null
     private val opened = ArrayList<MainActivity>()
 
     @Before
@@ -68,6 +68,8 @@ class AppFlowTest {
     fun close() {
         opened.forEach { it.showMenu() }
         server?.stop()
+        MainActivity.roomOptions = com.pacenote.online.MqttOptions()
+        MainActivity.networkCheck = null
     }
 
     private fun launch(): MainActivity =
@@ -183,7 +185,7 @@ class AppFlowTest {
     @Test
     fun `a tap on a text field puts the cursor in it`() {
         tap(activity.getString(R.string.menu_online))
-        for (hint in listOf(R.string.field_name, R.string.field_server, R.string.field_code)) {
+        for (hint in listOf(R.string.field_name, R.string.field_code)) {
             val f = field(hint)
             assertTrue("${activity.getString(hint)} cannot take focus from a touch", f.isFocusableInTouchMode)
             val down = android.os.SystemClock.uptimeMillis()
@@ -407,78 +409,64 @@ class AppFlowTest {
 
     // --- online -------------------------------------------------------------------------------------
 
-    @Test
-    fun `online asks for a server address before making a room`() {
-        tap(activity.getString(R.string.menu_online))
-        snap("online")
-        tap(activity.getString(R.string.online_create))
-        assertTrue(activity.screen is OnlineScreen)
-        assertTrue(says(activity.getString(R.string.online_need_server)))
+    /**
+     * A local MQTT broker in place of the public ones (which the build machine cannot reach),
+     * behind every broker slot, with short timings.
+     */
+    private fun broker(): TestBroker {
+        val b = TestBroker.start().also { server = it }
+        MainActivity.roomOptions = com.pacenote.online.MqttOptions(
+            brokers = listOf(b.url, b.url, b.url),
+            joinTimeoutMs = 2_000,
+            heartbeatMs = 500,
+            backoffMs = listOf(100, 300),
+        )
+        return b
     }
 
     @Test
-    fun `a wrong room code comes back to the online screen saying so`() {
-        val relay = RelayServer.start().also { server = it }
+    fun `make a room needs no address, only a tap`() {
+        broker()
         tap(activity.getString(R.string.menu_online))
-        field(R.string.field_server).setText(relay.address)
-        field(R.string.field_code).setText("ZZZZZ")
+        // Nothing to type but a name and, to join, a code.
+        assertEquals(
+            listOf(activity.getString(R.string.field_name), activity.getString(R.string.field_code)),
+            all(activity.root).filterIsInstance<EditText>().map { it.hint.toString() },
+        )
+        assertFalse(says("server"))
+        assertFalse(says("Server"))
+        snap("online")
+        tap(activity.getString(R.string.online_create))
+        assertTrue(activity.screen is LobbyScreen)
+        activity.step(frame)
+        settle()
+        assertTrue(says(activity.getString(R.string.link_connecting)))
+        snap("lobby-connecting")
+        await("a room code") { activity.room?.code != null }
+        activity.step(frame)
+        assertTrue(says(activity.room!!.code!!))
+        assertTrue(says(activity.getString(R.string.link_waiting)))
+        assertFalse(says("Server"))
+        snap("lobby-host-alone")
+    }
+
+    @Test
+    fun `join with a wrong code comes back to the online screen saying there is no such room`() {
+        broker()
+        tap(activity.getString(R.string.menu_online))
+        field(R.string.field_code).setText("zzzzz")
         tap(activity.getString(R.string.online_join))
         assertTrue(activity.screen is LobbyScreen)
 
         await("the refusal") { activity.screen is OnlineScreen }
+        settle()
         assertTrue(says(activity.getString(R.string.lost_no_room)))
+        snap("online-no-such-room")
     }
 
     @Test
-    fun `Check server says the real room server is up, and it is offered next time`() {
-        val relay = RelayServer.start().also { server = it }
+    fun `something that is not a code is not sent anywhere`() {
         tap(activity.getString(R.string.menu_online))
-        assertTrue(says(activity.getString(R.string.server_where)))
-        field(R.string.field_server).setText("  http://${relay.address}/  ")
-        tap(activity.getString(R.string.online_check))
-        await("the answer") { says(" is up (") }
-        assertTrue(says("127.0.0.1:${relay.port} is up"))
-        snap("online-check-up")
-        assertEquals("http://${relay.address}/", activity.prefs.lastGoodServer)
-
-        // Next time the online screen opens with it filled in.
-        tap(activity.getString(R.string.lobby_back))
-        activity.prefs.server = ""
-        tap(activity.getString(R.string.menu_online))
-        assertEquals("http://${relay.address}/", field(R.string.field_server).text.toString())
-        assertTrue(says(activity.getString(R.string.server_last_used, relay.address)))
-        snap("online-last-used")
-    }
-
-    @Test
-    fun `Check server explains each way it can go wrong`() {
-        tap(activity.getString(R.string.menu_online))
-        val note = { text: String -> says(text) }
-
-        tap(activity.getString(R.string.online_check))
-        await("empty") { note(activity.getString(R.string.online_need_server)) }
-
-        field(R.string.field_server).setText("ftp://pacenote")
-        tap(activity.getString(R.string.online_check))
-        await("malformed") { note(activity.getString(R.string.check_malformed)) }
-
-        val port = java.net.ServerSocket(0).use { it.localPort }
-        field(R.string.field_server).setText("127.0.0.1:$port")
-        tap(activity.getString(R.string.online_check))
-        await("refused") { note(activity.getString(R.string.check_refused, "127.0.0.1:$port")) }
-        snap("online-check-refused")
-
-        // Plain http: the build machine sends https through a proxy, which a phone does not have.
-        field(R.string.field_server).setText("http://pacenote-relay-nope.invalid")
-        tap(activity.getString(R.string.online_check))
-        await("no such host", seconds = 30f) { note(activity.getString(R.string.check_no_such_host, "http://pacenote-relay-nope.invalid")) }
-
-        // The same messages stop a room being made with a bad address.
-        field(R.string.field_server).setText("ftp://pacenote")
-        tap(activity.getString(R.string.online_create))
-        assertTrue(activity.screen is OnlineScreen)
-        assertTrue(says(activity.getString(R.string.check_malformed)))
-        field(R.string.field_server).setText("127.0.0.1:$port")
         field(R.string.field_code).setText("hi")
         tap(activity.getString(R.string.online_join))
         assertTrue(activity.screen is OnlineScreen)
@@ -486,52 +474,35 @@ class AppFlowTest {
     }
 
     @Test
-    fun `Check server waits for a sleeping server to wake, and says so`() {
-        // Stands in for a free Render server: the first request is held while it starts.
-        val web = java.net.ServerSocket(0, 8, java.net.InetAddress.getByName("127.0.0.1"))
-        Thread {
-            while (!web.isClosed) {
-                val socket = try { web.accept() } catch (_: java.io.IOException) { break }
-                Thread {
-                    socket.use {
-                        val reader = it.getInputStream().bufferedReader()
-                        while (reader.readLine()?.isNotEmpty() == true) Unit
-                        Thread.sleep(2_500)
-                        it.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok".toByteArray())
-                    }
-                }.apply { isDaemon = true }.start()
-            }
-        }.apply { isDaemon = true }.start()
-        val was = OnlineScreen.options
-        OnlineScreen.options = com.pacenote.online.CheckOptions(totalMs = 10_000, slowMs = 300, attemptMs = 8_000, retryMs = 200)
-        try {
-            tap(activity.getString(R.string.menu_online))
-            field(R.string.field_server).setText("127.0.0.1:${web.localPort}")
-            tap(activity.getString(R.string.online_check))
-            await("waking") { says("The server is waking up") }
-            await("a second counted") { says("1 s of up to 10 s") }
-            snap("online-check-waking")
-            await("up") { says(" is up (") }
-        } finally {
-            OnlineScreen.options = was
-            web.close()
-        }
+    fun `when no room service answers it says so, and says when the phone is offline`() {
+        val dead = java.net.ServerSocket(0).use { "ws://127.0.0.1:${it.localPort}/mqtt" }
+        MainActivity.roomOptions = com.pacenote.online.MqttOptions(brokers = listOf(dead, dead, dead), connectWindowMs = 1_500, backoffMs = listOf(100))
+        MainActivity.networkCheck = { true }
+        tap(activity.getString(R.string.menu_online))
+        tap(activity.getString(R.string.online_create))
+        await("giving up") { activity.screen is OnlineScreen }
+        settle()
+        assertTrue(says(activity.getString(R.string.lost_unreachable)))
+        snap("online-unreachable")
+
+        MainActivity.networkCheck = { false }
+        tap(activity.getString(R.string.online_create))
+        await("giving up") { activity.screen is OnlineScreen }
+        settle()
+        assertTrue(says(activity.getString(R.string.lost_offline)))
     }
 
     @Test
-    fun `the room code is shared with the server, and the whole message pasted into Join finds both`() {
-        val relay = RelayServer.start().also { server = it }
+    fun `tapping the room code shares just the code, and the whole message pasted into Join works`() {
+        broker()
         val driver = activity
         val navigator = launch()
         tap(driver.getString(R.string.menu_online), driver)
-        field(R.string.field_server, driver).setText(relay.address)
         tap(driver.getString(R.string.online_create), driver)
-        await("a room code") { driver.relay?.code != null }
-        val code = driver.relay!!.code!!
+        await("a room code") { driver.room?.code != null }
+        val code = driver.room!!.code!!
         driver.step(frame)
-        assertTrue(says(driver.getString(R.string.lobby_server, relay.address), driver))
 
-        // Tapping the code sends the code and the server.
         find(code, driver)!!.performClick()
         val chooser = shadowOf(driver).nextStartedActivity
         assertEquals(android.content.Intent.ACTION_CHOOSER, chooser.action)
@@ -539,20 +510,14 @@ class AppFlowTest {
         val sent = chooser.getParcelableExtra<android.content.Intent>(android.content.Intent.EXTRA_INTENT)!!
         val text = sent.getStringExtra(android.content.Intent.EXTRA_TEXT)!!
         assertEquals("text/plain", sent.type)
-        assertEquals("Pacenote Rally room $code on ${relay.address}", text.lines().first())
-        snap("lobby-share-server", driver)
+        assertEquals("Pacenote Rally room code: $code", text)
 
-        // The other phone has nothing typed: the whole message goes into the code box.
+        // The other phone pastes the whole message, as a chat app gives it.
         tap(navigator.getString(R.string.menu_online), navigator)
-        field(R.string.field_server, navigator).setText("")
-        field(R.string.field_code, navigator).setText("Ada: $text")
-        assertEquals(code, field(R.string.field_code, navigator).text.toString())
-        assertEquals(relay.address, field(R.string.field_server, navigator).text.toString())
-        assertTrue(says(navigator.getString(R.string.server_from_message, relay.address), navigator))
-        snap("online-pasted-invite", navigator)
+        field(R.string.field_code, navigator).setText("[12:01] Ada: $text")
         tap(navigator.getString(R.string.online_join), navigator)
         await("the two phones to meet", navigator) { driver.session?.peerConnected == true && navigator.session?.peerConnected == true }
-        assertEquals(code, navigator.relay!!.code)
+        assertEquals(code, navigator.room!!.code)
     }
 
     /** Steps both phones until [done], as two real frame loops would. */
@@ -567,19 +532,18 @@ class AppFlowTest {
     }
 
     @Test
-    fun `two phones meet in a room over the server, drive a stage together and both get the result`() {
-        val relay = RelayServer.start().also { server = it }
+    fun `two phones meet in a room, drive a stage together and both get the result`() {
+        broker()
         val driver = activity
         val navigator = launch()
 
         // Phone A makes a room.
         tap(driver.getString(R.string.menu_online), driver)
         field(R.string.field_name, driver).setText("Ada")
-        field(R.string.field_server, driver).setText(relay.address)
         tap(driver.getString(R.string.online_create), driver)
         assertTrue(driver.screen is LobbyScreen)
-        await("a room code") { driver.relay?.code != null }
-        val code = driver.relay!!.code!!
+        await("a room code") { driver.room?.code != null }
+        val code = driver.room!!.code!!
         assertEquals(5, code.length)
         driver.step(frame)
         assertTrue("the code is not on screen", says(code, driver))
@@ -590,7 +554,6 @@ class AppFlowTest {
         // Phone B joins with the code.
         tap(navigator.getString(R.string.menu_online), navigator)
         field(R.string.field_name, navigator).setText("Bo")
-        field(R.string.field_server, navigator).setText(relay.address)
         field(R.string.field_code, navigator).setText(code.lowercase())
         tap(navigator.getString(R.string.online_join), navigator)
         await("the two phones to see each other", navigator) {
@@ -666,7 +629,7 @@ class AppFlowTest {
 
         // B leaves; A is told.
         tap(navigator.getString(R.string.lobby_leave), navigator)
-        assertNull(navigator.relay)
+        assertNull(navigator.room)
         await("the host to be told") { driver.screen is OnlineScreen }
         settle(driver)
         assertTrue(says(driver.getString(R.string.lost_left), driver))
@@ -674,17 +637,16 @@ class AppFlowTest {
 
     @Test
     fun `online, each phone sees the stage from its own seat and the countdown waits for both to build it`() {
-        val relay = RelayServer.start().also { server = it }
+        broker()
         val worlds = HashMap<MainActivity, SlowWorld>()
         MainActivity.worldFactory = { a -> SlowWorld(a).also { worlds[a] = it } }
         val driver = activity
         val navigator = launch()
         tap(driver.getString(R.string.menu_online), driver)
-        field(R.string.field_server, driver).setText(relay.address)
         tap(driver.getString(R.string.online_create), driver)
-        await("a room code") { driver.relay?.code != null }
+        await("a room code") { driver.room?.code != null }
         tap(navigator.getString(R.string.menu_online), navigator)
-        field(R.string.field_code, navigator).setText(driver.relay!!.code!!)
+        field(R.string.field_code, navigator).setText(driver.room!!.code!!)
         tap(navigator.getString(R.string.online_join), navigator)
         await("the two phones to see each other", navigator) { driver.session!!.peerConnected && navigator.session!!.peerConnected }
         tap(navigator.getString(R.string.lobby_ready), navigator)
@@ -719,15 +681,14 @@ class AppFlowTest {
 
     @Test
     fun `the stage is held while the other phone is away`() {
-        val relay = RelayServer.start().also { server = it }
+        val broker = broker()
         val driver = activity
         val navigator = launch()
         tap(driver.getString(R.string.menu_online), driver)
-        field(R.string.field_server, driver).setText(relay.address)
         tap(driver.getString(R.string.online_create), driver)
-        await("a room code") { driver.relay?.code != null }
+        await("a room code") { driver.room?.code != null }
         tap(navigator.getString(R.string.menu_online), navigator)
-        field(R.string.field_code, navigator).setText(driver.relay!!.code!!)
+        field(R.string.field_code, navigator).setText(driver.room!!.code!!)
         tap(navigator.getString(R.string.online_join), navigator)
         await("the two phones to see each other", navigator) { driver.session!!.peerConnected && navigator.session!!.peerConnected }
         tap(navigator.getString(R.string.lobby_ready), navigator)
@@ -738,8 +699,8 @@ class AppFlowTest {
         key(KeyEvent.KEYCODE_W, true, driver)
         await("the car to move", navigator, 30f) { driver.session!!.run!!.speed > 5f }
 
-        // The room server goes away under both phones.
-        relay.stop()
+        // The room service goes away under both phones.
+        broker.stop()
         await("the stage to be held", navigator, 30f) { driver.session!!.run!!.paused }
         frames(0.2f, driver)
         settle(driver)

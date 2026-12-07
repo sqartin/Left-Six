@@ -1,9 +1,9 @@
 package com.pacenote.online
 
 import com.pacenote.core.net.Codec
-import com.pacenote.core.net.Link
 import com.pacenote.core.net.Message
-import com.pacenote.online.voice.VoiceChannel
+import com.pacenote.online.RoomLink.Failure
+import com.pacenote.online.RoomLink.Status
 import com.pacenote.online.voice.VoicePacket
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -36,7 +36,7 @@ data class RelayOptions(
 )
 
 /**
- * A [Link] to the other player through the internet room relay (`server/`): one side creates a
+ * A [RoomLink] to the other player through our own room relay (`server/`): one side creates a
  * room and reads out its [code], the other joins with it. A dropped connection is resumed
  * automatically; meanwhile the link stays open with [peerPresent] false.
  *
@@ -51,69 +51,34 @@ class RelayLink private constructor(
     private val joinCode: String?,
     private val name: String,
     private val options: RelayOptions,
-) : Link, VoiceChannel {
-
-    enum class Status {
-        /** Reaching the relay and getting a seat. */
-        CONNECTING,
-        /** In a room, alone. */
-        WAITING_FOR_PEER,
-        /** Both players connected: messages flow. */
-        LIVE,
-        /** The other player has dropped off and may come back. */
-        PEER_AWAY,
-        /** This device has dropped off and is getting its seat back. */
-        RECONNECTING,
-        CLOSED,
-    }
-
-    /** Why the link closed, when it was not [close]. */
-    enum class Failure {
-        /** The relay could not be reached at all. */
-        UNREACHABLE,
-        /** No room has that code. */
-        NO_ROOM,
-        ROOM_FULL,
-        /** The relay speaks another protocol version: the app needs updating. */
-        BAD_VERSION,
-        /** The relay has no space for another room. */
-        BUSY,
-        /** The player who made the room left, or stayed away too long. */
-        HOST_LEFT,
-        /** Reserved: a joiner leaving does not close the link, the creator just waits again. */
-        PEER_GONE,
-        /** The room no longer exists: this device was away too long, or the room sat idle. */
-        ROOM_EXPIRED,
-        /** The connection dropped and could not be restored in time. */
-        GAVE_UP,
-    }
+) : RoomLink {
 
     @Volatile
-    var status = Status.CONNECTING
+    override var status = Status.CONNECTING
         private set
 
     /** The room code, once the relay has given or confirmed it. */
     @Volatile
-    var code: String? = null
+    override var code: String? = null
         private set
 
     /** The other player's name; null while the room has no other player. */
     @Volatile
-    var peerName: String? = null
+    override var peerName: String? = null
         private set
 
     /** 0 for the room's creator, 1 for the joiner. */
     @Volatile
-    var seat: Int? = null
+    override var seat: Int? = null
         private set
 
     @Volatile
-    var failure: Failure? = null
+    override var failure: Failure? = null
         private set
 
     /** Round trip to the relay, measured every couple of seconds; null while not connected. */
     @Volatile
-    var latencyMs: Int? = null
+    override var latencyMs: Int? = null
         private set
 
     override val isOpen: Boolean get() = status != Status.CLOSED

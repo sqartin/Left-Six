@@ -22,7 +22,7 @@ import com.pacenote.online.voice.VoiceSender
 
 /**
  * Voice chat between the two phones of an online room, over the room's own link (see
- * [com.pacenote.online.RelayLink.sendVoice]). The codec, the noise gate and the jitter buffer are
+ * [com.pacenote.online.MqttLink.sendVoice]). The codec, the noise gate and the jitter buffer are
  * in `:online` (`com.pacenote.online.voice`); this is the Android end: the microphone, the
  * speaker and the threads that feed them.
  *

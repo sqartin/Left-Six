@@ -6,8 +6,8 @@ import com.pacenote.core.game.Stages
 import com.pacenote.core.net.Codec
 import com.pacenote.core.net.Message
 import com.pacenote.core.net.Setup
-import com.pacenote.online.RelayLink.Failure
-import com.pacenote.online.RelayLink.Status
+import com.pacenote.online.RoomLink.Failure
+import com.pacenote.online.RoomLink.Status
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

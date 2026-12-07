@@ -2,9 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Sockets between the two phones on the same Wi-Fi. -->
+    <!-- Online co-op: the two phones meet on a public MQTT broker over secure WebSockets. -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Only to tell "no internet on this phone" from "wrong server address" when Check server fails. -->
+    <!-- Only to tell "no internet on this phone" from "no room service answered" when a room cannot be reached. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Voice chat with the other player (com.pacenote.rally.voice); asked for when the mic is first turned on. -->
@@ -19,7 +19,6 @@
     </queries>
 
     <application
-        android:usesCleartextTraffic="true"
         android:allowBackup="true"
         android:enableOnBackInvokedCallback="true"
         android:icon="@mipmap/ic_launcher"

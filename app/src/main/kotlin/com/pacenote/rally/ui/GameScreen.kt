@@ -66,6 +66,7 @@ class GameScreen(activity: MainActivity, private val world: WorldLayer? = null) 
     private var before = SplitBoard.EMPTY
     private var bestBefore: Float? = null
     private var covering: RunView? = null
+    private var coverStart = 0
 
     override val usesBackdrop: Boolean get() = false
 
@@ -90,7 +91,7 @@ class GameScreen(activity: MainActivity, private val world: WorldLayer? = null) 
         view.setBackgroundColor(activity.getColor(R.color.asphalt))
 
         // The pause menu: the main menu's own look, the stage still in view behind it.
-        pausePanel.background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0xF5080A0D.toInt(), 0xE6080A0D.toInt(), 0xC2080A0D.toInt()))
+        pausePanel.background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0xF7080A0D.toInt(), 0xEB080A0D.toInt(), 0xD9080A0D.toInt()))
         Ui.shadowed(pauseTitle)
         pauseWhere.setTextColor(0xFFB4BCC6.toInt())
         val leaveLabel = if (online) R.string.back_to_lobby else R.string.back_to_menu
@@ -237,9 +238,10 @@ class GameScreen(activity: MainActivity, private val world: WorldLayer? = null) 
     override fun setInsets(left: Int, top: Int, right: Int, bottom: Int) {
         game.setSideInsets(left, right)
         val pad = activity.resources.getDimensionPixelSize(R.dimen.screen_pad)
-        summaryPanel.setPadding(pad + left, pad + top, pad + right, pad + bottom)
+        val edge = Ui.dp(activity, 14f)
+        summaryPanel.setPadding(pad + left, edge + top, pad + right, edge + bottom)
         (pauseColumn.layoutParams as FrameLayout.LayoutParams).marginStart = Ui.dp(activity, 40f) + left
-        loadingCover.setPadding(pad + left + Ui.dp(activity, 16f), pad + top, pad + right, pad + bottom)
+        coverStart = pad + left + Ui.dp(activity, 16f)
     }
 
     override fun onHostPause() {
@@ -292,7 +294,13 @@ class GameScreen(activity: MainActivity, private val world: WorldLayer? = null) 
         loadingCover.removeAllViews()
         loadingCover.alpha = 1f
         loadingCover.visibility = View.VISIBLE
-        loadingCover.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF1A1F27.toInt(), 0xFF101419.toInt(), 0xFF0B0E12.toInt()))
+        loadingCover.background = null
+        // The stage in its light and weather, painted, while the real one is built.
+        val session = activity.session
+        loadingCover.addView(StillScene(c).apply {
+            set(session?.setup?.time ?: run.stage.conditions.time, session?.setup?.weather ?: run.stage.conditions.weather)
+        }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        loadingCover.addView(Ui.shade(c, GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0xF0, 0xC8, 0x50, 0x10)), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         val stage = run.stage
         val col = Ui.column(c)
         col.add(Ui.text(c, R.style.Text_Title, stage.name).apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, 46f) }, wide = false)
@@ -307,7 +315,9 @@ class GameScreen(activity: MainActivity, private val world: WorldLayer? = null) 
         status.addView(Progress(c, accent), LinearLayout.LayoutParams(Ui.dp(c, 14f), Ui.dp(c, 14f)).apply { marginEnd = Ui.dp(c, 10f) })
         status.add(Ui.text(c, R.style.Text_Status, c.getString(R.string.hud_loading)))
         col.add(status, top = 22f, wide = false)
-        loadingCover.addView(col, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL or Gravity.START))
+        loadingCover.addView(col, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL or Gravity.START).apply {
+            marginStart = coverStart
+        })
     }
 
     /** A small square that turns while the stage builds, so the wait reads as work. */
@@ -369,14 +379,14 @@ class GameScreen(activity: MainActivity, private val world: WorldLayer? = null) 
                     Outcome.WRECKED -> R.string.outcome_wrecked
                 },
             )
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
             setTextColor(c.getColor(if (finished) R.color.headlamp else R.color.brake_red))
         }, wide = false)
         left.add(Ui.text(c, R.style.Text_Body, stage.name + ", " + conditions(stage).replaceFirstChar { it.lowercase(Locale.getDefault()) }).apply {
             setTextColor(0xFFB4BCC6.toInt())
         }, wide = false)
         val big = Ui.text(c, R.style.Text_Title).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 76f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 66f)
             fontFeatureSettings = "tnum"
             text = if (finished) Readout.stageTime(result.totalTime) else c.getString(R.string.summary_percent, (result.progress * 100f).roundToInt())
             contentDescription = text
@@ -439,7 +449,8 @@ class GameScreen(activity: MainActivity, private val world: WorldLayer? = null) 
             progress = if (finished) 1f else result.progress
             tick = c.getColor(R.color.headlamp)
         }
-        board.addView(strip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 12f)).apply { topMargin = Ui.dp(c, 14f) })
+        board.add(View(c), weight = 1f)
+        board.addView(strip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 12f)))
         board.add(splits(run, result), top = 6f)
 
         next.showIf(finished && activity.session?.inCharge == true)
@@ -509,7 +520,7 @@ class GameScreen(activity: MainActivity, private val world: WorldLayer? = null) 
         var placed = yours == null
         fun line(colour: Int, name: String, time: Float, mine: Boolean) {
             val r = Ui.row(c).apply {
-                minimumHeight = Ui.dp(c, 30f)
+                minimumHeight = Ui.dp(c, 28f)
                 setPadding(Ui.dp(c, 10f), 0, Ui.dp(c, 10f), 0)
                 if (mine) background = LayerDrawable(
                     arrayOf(GradientDrawable().apply { setColor(c.getColor(R.color.glass_lit)) }, GradientDrawable().apply { setColor(accent) }),

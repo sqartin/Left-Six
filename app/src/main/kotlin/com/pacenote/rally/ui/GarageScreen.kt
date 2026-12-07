@@ -17,6 +17,7 @@ import com.pacenote.rally.MainActivity
 import com.pacenote.rally.R
 import com.pacenote.rally.data.Prefs
 import com.pacenote.rally.ui.Ui.add
+import com.pacenote.rally.ui.Ui.spring
 import kotlin.math.roundToInt
 
 /**
@@ -85,7 +86,7 @@ class GarageScreen(activity: MainActivity) : Screen(activity, FrameLayout(activi
             swatches += swatch
             bottom.addView(swatch, LinearLayout.LayoutParams(Ui.dp(c, 48f), Ui.dp(c, 48f)).apply { marginStart = if (i == 0) Ui.dp(c, 10f) else Ui.dp(c, 2f) })
         }
-        bottom.add(View(c), weight = 1f)
+        bottom.spring()
         next = Ui.button(c, true, R.string.menu_solo) { activity.showSolo() }
         bottom.addView(next, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(c, 48f)))
         frame.body.addView(bottom, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
@@ -183,7 +184,7 @@ class GarageScreen(activity: MainActivity) : Screen(activity, FrameLayout(activi
             for ((i, m) in marks.withIndex()) {
                 val other = Garage.cars[i]
                 m.visibility = if (other == spec) View.GONE else View.VISIBLE
-                m.setBackgroundColor(0xCCF3EBDD.toInt())
+                m.setBackgroundColor(0xE60B0E12.toInt())
                 (m.layoutParams as FrameLayout.LayoutParams).leftMargin = (width * share(measure(other))).roundToInt() - Ui.dp(activity, 1f)
             }
             value.text = words(spec)

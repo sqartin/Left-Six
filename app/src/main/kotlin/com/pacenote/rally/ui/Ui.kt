@@ -71,6 +71,11 @@ object Ui {
         return view
     }
 
+    /** Takes up the room left in a row, and nothing more. */
+    fun LinearLayout.spring() {
+        addView(View(context), LinearLayout.LayoutParams(0, 0, 1f))
+    }
+
     // --- colour -------------------------------------------------------------------------------
 
     /** The player's paint, lifted where it is too dark to read against the night. */
@@ -412,7 +417,7 @@ object Ui {
         fun show(value: Int, words: CharSequence, accent: Int) {
             for ((i, bar) in bars.withIndex()) {
                 val lit = if (zeroIsOff) i in 1..value else i <= value
-                bar.setBackgroundColor(if (lit) accent else c.getColor(R.color.rule))
+                bar.setBackgroundColor(if (lit) accent else 0x40F3EBDD)
             }
             if (word.text.toString() != words.toString()) word.text = words
         }

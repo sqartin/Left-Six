@@ -33,8 +33,8 @@ import kotlin.random.Random
  */
 class Backdrop(private val activity: MainActivity) {
     val view = FrameLayout(activity)
-    private val still = Still(activity)
-    private val cover = Still(activity)
+    private val still = StillScene(activity)
+    private val cover = StillScene(activity)
     private var world: WorldLayer? = null
     private val handler = Handler(Looper.getMainLooper())
     private var wanted: Scene? = null
@@ -178,142 +178,142 @@ class Backdrop(private val activity: MainActivity) {
         fun animationsOn(c: Context): Boolean =
             Settings.Global.getFloat(c.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
     }
+}
 
-    /**
-     * A painted still of a stage road running off to the horizon on the right, in the light and
-     * weather asked for: the 3D scene's stand-in, and its cover while it builds.
-     */
-    private class Still(c: Context) : View(c) {
-        private var time = TimeOfDay.DUSK
-        private var weather = Weather.CLEAR
-        private val sky = Paint()
-        private val glow = Paint()
-        private val ground = Paint()
-        private val hills = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val road = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val verge = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val haze = Paint()
-        private val drops = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val path = Path()
+/**
+ * A painted still of a stage road running off to the horizon on the right, in the light and
+ * weather asked for: the 3D scene's stand-in, and its cover while it builds.
+ */
+class StillScene(c: Context) : View(c) {
+    private var time = TimeOfDay.DUSK
+    private var weather = Weather.CLEAR
+    private val sky = Paint()
+    private val glow = Paint()
+    private val ground = Paint()
+    private val hills = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val road = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val verge = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val haze = Paint()
+    private val drops = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val path = Path()
 
-        fun set(time: TimeOfDay, weather: Weather) {
-            if (time == this.time && weather == this.weather) return
-            this.time = time
-            this.weather = weather
-            shade(width, height)
-            invalidate()
+    fun set(time: TimeOfDay, weather: Weather) {
+        if (time == this.time && weather == this.weather) return
+        this.time = time
+        this.weather = weather
+        shade(width, height)
+        invalidate()
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) = shade(w, h)
+
+    private fun shade(w: Int, h: Int) {
+        if (w == 0 || h == 0) return
+        val horizon = h * HORIZON
+        val wet = weather == Weather.RAIN || weather == Weather.FOG
+        val skyColours = when (time) {
+            TimeOfDay.DAY -> if (wet) intArrayOf(0xFF4A5562.toInt(), 0xFF76818C.toInt(), 0xFFA3ABB2.toInt()) else intArrayOf(0xFF3E6A97.toInt(), 0xFF84A6C2.toInt(), 0xFFD5DCD6.toInt())
+            TimeOfDay.DUSK -> if (wet) intArrayOf(0xFF2A2630.toInt(), 0xFF4E4040.toInt(), 0xFF8A6450.toInt()) else intArrayOf(0xFF2B2230.toInt(), 0xFF6B4535.toInt(), 0xFFC07A45.toInt())
+            TimeOfDay.NIGHT -> intArrayOf(0xFF05080F.toInt(), 0xFF0C1422.toInt(), 0xFF1C283A.toInt())
         }
-
-        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) = shade(w, h)
-
-        private fun shade(w: Int, h: Int) {
-            if (w == 0 || h == 0) return
-            val horizon = h * HORIZON
-            val wet = weather == Weather.RAIN || weather == Weather.FOG
-            val skyColours = when (time) {
-                TimeOfDay.DAY -> if (wet) intArrayOf(0xFF4A5562.toInt(), 0xFF76818C.toInt(), 0xFFA3ABB2.toInt()) else intArrayOf(0xFF3E6A97.toInt(), 0xFF84A6C2.toInt(), 0xFFD5DCD6.toInt())
-                TimeOfDay.DUSK -> if (wet) intArrayOf(0xFF2A2630.toInt(), 0xFF4E4040.toInt(), 0xFF8A6450.toInt()) else intArrayOf(0xFF2B2230.toInt(), 0xFF6B4535.toInt(), 0xFFC07A45.toInt())
-                TimeOfDay.NIGHT -> intArrayOf(0xFF05080F.toInt(), 0xFF0C1422.toInt(), 0xFF1C283A.toInt())
-            }
-            sky.shader = LinearGradient(0f, 0f, 0f, horizon, skyColours, floatArrayOf(0f, 0.62f, 1f), Shader.TileMode.CLAMP)
-            val (gx, gy, glowColour) = when (time) {
-                TimeOfDay.DAY -> Triple(w * 0.78f, horizon * 0.35f, 0x66FFF6D8)
-                TimeOfDay.DUSK -> Triple(w * 0.70f, horizon, 0x99F3B562.toInt())
-                TimeOfDay.NIGHT -> Triple(w * 0.80f, horizon * 0.30f, 0x44A9C4FF)
-            }
-            glow.shader = RadialGradient(gx, gy, maxOf(w, h) * (if (time == TimeOfDay.NIGHT) 0.22f else 0.45f), intArrayOf(glowColour, glowColour and 0x00FFFFFF), null, Shader.TileMode.CLAMP)
-            hills.color = when (time) {
-                TimeOfDay.DAY -> 0xFF5D7466.toInt()
-                TimeOfDay.DUSK -> 0xFF3A2A2C.toInt()
-                TimeOfDay.NIGHT -> 0xFF0A111B.toInt()
-            }
-            val groundColours = when (time) {
-                TimeOfDay.DAY -> intArrayOf(0xFF6C8150.toInt(), 0xFF3B4A2E.toInt(), 0xFF1E2619.toInt())
-                TimeOfDay.DUSK -> intArrayOf(0xFF5A3C2E.toInt(), 0xFF231D1F.toInt(), 0xFF12161B.toInt())
-                TimeOfDay.NIGHT -> intArrayOf(0xFF141B24.toInt(), 0xFF0C1117.toInt(), 0xFF080B0F.toInt())
-            }
-            ground.shader = LinearGradient(0f, horizon, 0f, h.toFloat(), if (weather == Weather.SNOW) intArrayOf(0xFFB9C2C8.toInt(), 0xFF6F7880.toInt(), 0xFF2A3036.toInt()) else groundColours, null, Shader.TileMode.CLAMP)
-            road.shader = LinearGradient(
-                0f, horizon, 0f, h.toFloat(),
-                when (time) {
-                    TimeOfDay.DAY -> intArrayOf(0xFFA48D6C.toInt(), 0xFF6E5C47.toInt())
-                    TimeOfDay.DUSK -> intArrayOf(0xFFB0805A.toInt(), 0xFF3A2C27.toInt())
-                    TimeOfDay.NIGHT -> intArrayOf(0xFF2A3340.toInt(), 0xFF131820.toInt())
-                },
-                null, Shader.TileMode.CLAMP,
-            )
-            verge.color = 0x33000000
-            haze.shader = LinearGradient(
-                0f, horizon - h * 0.25f, 0f, horizon + h * 0.2f,
-                intArrayOf(0x00C9CED6, if (weather == Weather.FOG) 0xCCC9CED6.toInt() else 0x33C9CED6, 0x00C9CED6),
-                null, Shader.TileMode.CLAMP,
-            )
+        sky.shader = LinearGradient(0f, 0f, 0f, horizon, skyColours, floatArrayOf(0f, 0.62f, 1f), Shader.TileMode.CLAMP)
+        val (gx, gy, glowColour) = when (time) {
+            TimeOfDay.DAY -> Triple(w * 0.78f, horizon * 0.35f, 0x66FFF6D8)
+            TimeOfDay.DUSK -> Triple(w * 0.70f, horizon, 0x99F3B562.toInt())
+            TimeOfDay.NIGHT -> Triple(w * 0.80f, horizon * 0.30f, 0x44A9C4FF)
         }
+        glow.shader = RadialGradient(gx, gy, maxOf(w, h) * (if (time == TimeOfDay.NIGHT) 0.22f else 0.45f), intArrayOf(glowColour, glowColour and 0x00FFFFFF), null, Shader.TileMode.CLAMP)
+        hills.color = when (time) {
+            TimeOfDay.DAY -> 0xFF5D7466.toInt()
+            TimeOfDay.DUSK -> 0xFF3A2A2C.toInt()
+            TimeOfDay.NIGHT -> 0xFF0A111B.toInt()
+        }
+        val groundColours = when (time) {
+            TimeOfDay.DAY -> intArrayOf(0xFF6C8150.toInt(), 0xFF3B4A2E.toInt(), 0xFF1E2619.toInt())
+            TimeOfDay.DUSK -> intArrayOf(0xFF5A3C2E.toInt(), 0xFF231D1F.toInt(), 0xFF12161B.toInt())
+            TimeOfDay.NIGHT -> intArrayOf(0xFF141B24.toInt(), 0xFF0C1117.toInt(), 0xFF080B0F.toInt())
+        }
+        ground.shader = LinearGradient(0f, horizon, 0f, h.toFloat(), if (weather == Weather.SNOW) intArrayOf(0xFFB9C2C8.toInt(), 0xFF6F7880.toInt(), 0xFF2A3036.toInt()) else groundColours, null, Shader.TileMode.CLAMP)
+        road.shader = LinearGradient(
+            0f, horizon, 0f, h.toFloat(),
+            when (time) {
+                TimeOfDay.DAY -> intArrayOf(0xFFA48D6C.toInt(), 0xFF6E5C47.toInt())
+                TimeOfDay.DUSK -> intArrayOf(0xFFB0805A.toInt(), 0xFF3A2C27.toInt())
+                TimeOfDay.NIGHT -> intArrayOf(0xFF2A3340.toInt(), 0xFF131820.toInt())
+            },
+            null, Shader.TileMode.CLAMP,
+        )
+        verge.color = 0x33000000
+        haze.shader = LinearGradient(
+            0f, horizon - h * 0.25f, 0f, horizon + h * 0.2f,
+            intArrayOf(0x00C9CED6, if (weather == Weather.FOG) 0xCCC9CED6.toInt() else 0x33C9CED6, 0x00C9CED6),
+            null, Shader.TileMode.CLAMP,
+        )
+    }
 
-        override fun onDraw(canvas: Canvas) {
-            val w = width.toFloat()
-            val h = height.toFloat()
-            val horizon = h * HORIZON
-            canvas.drawRect(0f, 0f, w, horizon, sky)
-            canvas.drawRect(0f, 0f, w, horizon + 1f, glow)
-            // Far hills, a low ragged line.
-            path.reset()
-            path.moveTo(0f, horizon)
-            val rnd = Random(7)
-            var x = 0f
-            path.lineTo(0f, horizon - h * 0.05f)
-            while (x < w) {
-                x += w * (0.06f + rnd.nextFloat() * 0.08f)
-                path.lineTo(x, horizon - h * (0.02f + rnd.nextFloat() * 0.07f))
-            }
-            path.lineTo(w, horizon)
-            path.close()
-            canvas.drawPath(path, hills)
-            canvas.drawRect(0f, horizon, w, h, ground)
-            // The road, off to a vanishing point right of centre, clear of the words on the left.
-            val vx = w * 0.70f
-            path.reset()
-            path.moveTo(vx - w * 0.006f, horizon)
-            path.lineTo(vx + w * 0.006f, horizon)
-            path.lineTo(w * 1.10f, h)
-            path.lineTo(w * 0.38f, h)
-            path.close()
-            canvas.drawPath(path, road)
-            path.reset()
-            path.moveTo(vx - w * 0.006f, horizon)
-            path.lineTo(w * 0.38f, h)
-            path.lineTo(w * 0.33f, h)
-            path.close()
-            canvas.drawPath(path, verge)
-            canvas.drawRect(0f, horizon - h * 0.25f, w, horizon + h * 0.2f, haze)
-            when (weather) {
-                Weather.RAIN -> {
-                    drops.color = 0x40D8E2EA
-                    drops.strokeWidth = h * 0.003f
-                    val r = Random(3)
-                    repeat(140) {
-                        val px = r.nextFloat() * w
-                        val py = r.nextFloat() * h
-                        canvas.drawLine(px, py, px - h * 0.02f, py + h * 0.07f, drops)
-                    }
+    override fun onDraw(canvas: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val horizon = h * HORIZON
+        canvas.drawRect(0f, 0f, w, horizon, sky)
+        canvas.drawRect(0f, 0f, w, horizon + 1f, glow)
+        // Far hills, a low ragged line.
+        path.reset()
+        path.moveTo(0f, horizon)
+        val rnd = Random(7)
+        var x = 0f
+        path.lineTo(0f, horizon - h * 0.05f)
+        while (x < w) {
+            x += w * (0.06f + rnd.nextFloat() * 0.08f)
+            path.lineTo(x, horizon - h * (0.02f + rnd.nextFloat() * 0.07f))
+        }
+        path.lineTo(w, horizon)
+        path.close()
+        canvas.drawPath(path, hills)
+        canvas.drawRect(0f, horizon, w, h, ground)
+        // The road, off to a vanishing point right of centre, clear of the words on the left.
+        val vx = w * 0.70f
+        path.reset()
+        path.moveTo(vx - w * 0.006f, horizon)
+        path.lineTo(vx + w * 0.006f, horizon)
+        path.lineTo(w * 1.10f, h)
+        path.lineTo(w * 0.38f, h)
+        path.close()
+        canvas.drawPath(path, road)
+        path.reset()
+        path.moveTo(vx - w * 0.006f, horizon)
+        path.lineTo(w * 0.38f, h)
+        path.lineTo(w * 0.33f, h)
+        path.close()
+        canvas.drawPath(path, verge)
+        canvas.drawRect(0f, horizon - h * 0.25f, w, horizon + h * 0.2f, haze)
+        when (weather) {
+            Weather.RAIN -> {
+                drops.color = 0x40D8E2EA
+                drops.strokeWidth = h * 0.003f
+                val r = Random(3)
+                repeat(140) {
+                    val px = r.nextFloat() * w
+                    val py = r.nextFloat() * h
+                    canvas.drawLine(px, py, px - h * 0.02f, py + h * 0.07f, drops)
                 }
-                Weather.SNOW -> {
-                    drops.color = 0xCCF3F6F8.toInt()
-                    val r = Random(5)
-                    repeat(160) {
-                        canvas.drawCircle(r.nextFloat() * w, r.nextFloat() * h, h * (0.002f + r.nextFloat() * 0.004f), drops)
-                    }
-                }
-                Weather.FOG -> {
-                    drops.color = 0x55B9C0C6
-                    canvas.drawRect(0f, 0f, w, h, drops)
-                }
-                Weather.CLEAR -> Unit
             }
+            Weather.SNOW -> {
+                drops.color = 0xCCF3F6F8.toInt()
+                val r = Random(5)
+                repeat(160) {
+                    canvas.drawCircle(r.nextFloat() * w, r.nextFloat() * h, h * (0.002f + r.nextFloat() * 0.004f), drops)
+                }
+            }
+            Weather.FOG -> {
+                drops.color = 0x55B9C0C6
+                canvas.drawRect(0f, 0f, w, h, drops)
+            }
+            Weather.CLEAR -> Unit
         }
+    }
 
-        private companion object {
-            const val HORIZON = 0.56f
-        }
+    private companion object {
+        const val HORIZON = 0.56f
     }
 }

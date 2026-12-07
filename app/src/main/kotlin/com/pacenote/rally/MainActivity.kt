@@ -253,10 +253,30 @@ class MainActivity : Activity(), Choreographer.FrameCallback {
     /** The new screen comes in: a short fade with a slight slide, unless animations are off. */
     private fun enter(view: View) {
         if (!transitions || !ValueAnimator.areAnimatorsEnabled()) return
+        val slide = resources.displayMetrics.density * ENTER_SLIDE_DP
         view.alpha = 0f
-        view.translationX = resources.displayMetrics.density * ENTER_SLIDE_DP
-        view.animate().alpha(1f).translationX(0f).setDuration(ENTER_MS)
-            .setInterpolator(DecelerateInterpolator(1.6f)).start()
+        view.translationX = slide
+        // Its own animator, not view.animate(): a later animate() on the same view would cancel
+        // that and leave the screen stuck part-way, shifted to the right.
+        ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = ENTER_MS
+            interpolator = DecelerateInterpolator(1.6f)
+            addUpdateListener {
+                val t = it.animatedValue as Float
+                view.alpha = t
+                view.translationX = slide * (1f - t)
+            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) = settle(view)
+                override fun onAnimationCancel(animation: android.animation.Animator) = settle(view)
+            })
+            start()
+        }
+    }
+
+    private fun settle(view: View) {
+        view.alpha = 1f
+        view.translationX = 0f
     }
 
     private fun endSession() {

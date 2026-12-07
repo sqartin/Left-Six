@@ -12,6 +12,7 @@ import com.pacenote.core.session.Session
 import com.pacenote.rally.MainActivity
 import com.pacenote.rally.R
 import com.pacenote.rally.ui.Ui.add
+import com.pacenote.rally.ui.Ui.spring
 
 /**
  * Choose a stage, alone, with a computer reading the notes. The stage stands behind the screen
@@ -37,10 +38,6 @@ class SoloScreen(activity: MainActivity) : Screen(activity, FrameLayout(activity
             maxWidth = Ui.dp(c, 380f)
             maxLines = 4
         }
-        body.addView(about, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START).apply {
-            marginStart = Ui.dp(c, 62f)
-        })
-
         navigator = Ui.Chooser(c, R.string.setup_navigator) { by ->
             val all = Personality.entries
             activity.prefs.personality = all[SetupPanel.wrap(activity.prefs.personality.ordinal + by, all.size)]
@@ -55,14 +52,22 @@ class SoloScreen(activity: MainActivity) : Screen(activity, FrameLayout(activity
         val choosers = Ui.row(c).apply { gravity = Gravity.TOP }
         choosers.add(navigator.view)
         choosers.add(car.view, start = 12f)
-        body.addView(choosers, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END))
+        // The stage's description under its name; who reads and what is driven, to its right.
+        val top = Ui.row(c).apply { gravity = Gravity.TOP }
+        top.add(about, weight = 1f)
+        // On a narrow phone the cards say enough about each stage; the room goes to the choices.
+        if (c.resources.configuration.screenWidthDp < NARROW_DP) about.visibility = android.view.View.GONE
+        top.add(choosers, start = 20f)
+        body.addView(top, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP).apply {
+            marginStart = Ui.dp(c, 62f)
+        })
 
         val bottom = Ui.column(c)
         bottom.add(picker.cards)
         val actions = Ui.row(c)
         actions.add(picker.time.view)
         actions.add(picker.weather.view, start = 10f)
-        actions.add(android.view.View(c), weight = 1f)
+        actions.spring()
         start = Ui.button(c, true, R.string.lobby_start) { start() }
         actions.addView(start, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(c, 48f)).apply { marginStart = Ui.dp(c, 10f) })
         bottom.add(actions, top = 10f)
@@ -99,5 +104,9 @@ class SoloScreen(activity: MainActivity) : Screen(activity, FrameLayout(activity
         car.show(Garage.car(s.setup.car).name)
         picker.refresh(accent)
         activity.backdrop.show(stage.index, s.setup.car, activity.prefs.paintColor, s.setup.time, s.setup.weather)
+    }
+
+    private companion object {
+        const val NARROW_DP = 700
     }
 }

@@ -149,12 +149,14 @@ class AppFlowTest {
 
     /** True when [view] has been laid out with some size, wholly inside the screen. */
     private fun onScreen(view: View, a: MainActivity = activity): Boolean {
-        val at = IntArray(2)
-        view.getLocationInWindow(at)
-        val box = IntArray(2)
-        a.root.getLocationInWindow(box)
-        val x = at[0] - box[0]
-        val y = at[1] - box[1]
+        var x = 0f
+        var y = 0f
+        var v: View? = view
+        while (v != null && v !== a.root) {
+            x += v.left + v.translationX - (if (v !== view) v.scrollX else 0)
+            y += v.top + v.translationY - (if (v !== view) v.scrollY else 0)
+            v = v.parent as? View
+        }
         return view.width > 0 && view.height > 0 && x >= 0 && y >= 0 && x + view.width <= a.root.width && y + view.height <= a.root.height
     }
 
@@ -372,7 +374,7 @@ class AppFlowTest {
             R.string.menu_solo to listOf(activity.getString(R.string.lobby_start), activity.getString(R.string.setup_navigator), com.pacenote.core.game.Stages.all[0].name),
             R.string.menu_garage to listOf(activity.getString(R.string.menu_solo), com.pacenote.core.game.Garage.car(2).name, activity.getString(R.string.garage_stability)),
             R.string.menu_online to listOf(activity.getString(R.string.online_create), activity.getString(R.string.online_join)),
-            R.string.menu_settings to listOf(activity.getString(R.string.set_steering), activity.getString(R.string.set_engine)),
+            R.string.menu_settings to listOf(activity.getString(R.string.set_steering), activity.getString(R.string.set_sensitivity)),
         )
         for ((entry, labels) in checks) {
             tap(activity.getString(entry))

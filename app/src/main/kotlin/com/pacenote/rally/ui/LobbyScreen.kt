@@ -18,6 +18,7 @@ import com.pacenote.online.RoomLink
 import com.pacenote.rally.MainActivity
 import com.pacenote.rally.R
 import com.pacenote.rally.ui.Ui.add
+import com.pacenote.rally.ui.Ui.spring
 
 /**
  * The online room. On the left, the room: its code to pass on, the connection, who is here, in
@@ -87,7 +88,6 @@ class LobbyScreen(activity: MainActivity) : Screen(activity, FrameLayout(activit
         car = Ui.Chooser(c, R.string.setup_car) { by ->
             activity.session?.let { it.selectCar(SetupPanel.wrap(it.setup.car + by, Garage.cars.size)) }
         }
-        run.add(car.view, top = 10f, wide = false)
         val runScroll = ScrollView(c).apply {
             isVerticalScrollBarEnabled = false
             isVerticalFadingEdgeEnabled = true
@@ -96,16 +96,18 @@ class LobbyScreen(activity: MainActivity) : Screen(activity, FrameLayout(activit
         }
         val right = Ui.column(c)
         right.add(runScroll, weight = 1f)
-        val actions = Ui.row(c)
         hint = Ui.shadowed(Ui.text(c, R.style.Text_Body)).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             setTextColor(c.getColor(R.color.headlamp))
             gravity = Gravity.END
         }
-        actions.add(hint, weight = 1f)
+        right.add(hint, top = 4f)
+        val actions = Ui.row(c).apply { gravity = Gravity.BOTTOM }
+        actions.add(car.view)
+        actions.spring()
         act = Ui.button(c, true, R.string.lobby_start) { press() }
         actions.addView(act, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(c, 48f)).apply { marginStart = Ui.dp(c, 12f) })
-        right.add(actions, top = 8f)
+        right.add(actions, top = 4f)
 
         val split = Ui.row(c).apply { gravity = Gravity.TOP }
         split.addView(roomScroll, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.42f))

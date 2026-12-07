@@ -72,7 +72,9 @@ class SettingsScreen(activity: MainActivity) : Screen(activity, FrameLayout(acti
         driving.add(heading(R.string.section_driving), wide = false)
         driving.add(line(R.string.set_steering, steering.view), top = 4f)
         driving.add(steeringNote)
-        driving.add(line(R.string.set_sensitivity, sensitivity.view), top = 6f)
+        // A long name over five steps: the name goes above them.
+        driving.add(Ui.shadowed(Ui.text(c, R.style.Text_Status, c.getString(R.string.set_sensitivity))), top = 10f)
+        driving.add(sensitivity.view, wide = false)
         driving.add(sensitivityNote)
         driving.add(line(R.string.set_hud, hud.view), top = 6f)
         driving.add(hudNote)

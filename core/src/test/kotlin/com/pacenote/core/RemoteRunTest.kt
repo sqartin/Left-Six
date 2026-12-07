@@ -1,6 +1,7 @@
 package com.pacenote.core
 
 import com.pacenote.core.game.CabinAction
+import com.pacenote.core.game.Hold
 import com.pacenote.core.game.Callout
 import com.pacenote.core.game.Conditions
 import com.pacenote.core.game.DriverInput
@@ -645,7 +646,7 @@ class RemoteRunTest {
         val f = Feed(real, RemoteRun(s, 1), jitter) { run ->
             if (run.impacts > 0 && !acted) {
                 acted = true
-                run.cabin(CabinAction.WIPERS)
+                run.hold(Hold.WIPERS, true)
                 run.callout(Callout.CAUTION)
             }
             DriverInput(throttle = true)
@@ -661,6 +662,8 @@ class RemoteRunTest {
         assertEquals(f.real.tabletDown, f.remote.tabletDown)
         assertEquals(f.real.clutter, f.remote.clutter)
         assertTrue(f.remote.wipers)
+        assertEquals(f.real.tabletHeld, f.remote.tabletHeld)
+        assertEquals(f.real.tabletSlide, f.remote.tabletSlide, 0.051f)
         assertEquals(f.real.timeLeft, f.remote.timeLeft, 0.12f)
         assertEquals(f.real.elapsed, f.remote.elapsed, 0.12f)
         assertEquals(0, f.remote.rejected)

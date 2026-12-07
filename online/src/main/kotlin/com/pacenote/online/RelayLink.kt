@@ -3,6 +3,8 @@ package com.pacenote.online
 import com.pacenote.core.net.Codec
 import com.pacenote.core.net.Link
 import com.pacenote.core.net.Message
+import com.pacenote.online.voice.VoiceChannel
+import com.pacenote.online.voice.VoicePacket
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -39,13 +41,17 @@ data class RelayOptions(
  * automatically; meanwhile the link stays open with [peerPresent] false.
  *
  * Every member may be used from the game thread: nothing here blocks, and nothing calls back.
+ *
+ * Voice chat rides on the same socket as [VoiceChannel]: lines starting with
+ * [VoicePacket.PREFIX] go to their own queue ([pollVoice]) and never reach [poll] or the game
+ * codec. Voice gives way to the game: it is dropped, never queued, when the socket has a backlog.
  */
 class RelayLink private constructor(
     rawUrl: String,
     private val joinCode: String?,
     private val name: String,
     private val options: RelayOptions,
-) : Link {
+) : Link, VoiceChannel {
 
     enum class Status {
         /** Reaching the relay and getting a seat. */
@@ -121,6 +127,17 @@ class RelayLink private constructor(
     private val inbox = ConcurrentLinkedQueue<Message>()
     private val inboxSize = AtomicInteger()
 
+    private val voiceInbox = ConcurrentLinkedQueue<String>()
+    private val voiceInboxSize = AtomicInteger()
+    private val voiceLock = Any()
+    private var voiceTokens = VOICE_BURST.toDouble()
+    private var voiceTokensAt = 0L
+
+    /** Voice lines sent, and dropped for backlog, rate or no connection; for tests and diagnostics. */
+    val voiceSent = AtomicInteger()
+    val voiceDropped = AtomicInteger()
+    val voiceReceived = AtomicInteger()
+
     /** The seated socket, for [send]; null whenever game frames have nowhere to go. */
     @Volatile
     private var liveSocket: WebSocket? = null
@@ -170,6 +187,48 @@ class RelayLink private constructor(
         val message = inbox.poll() ?: return null
         inboxSize.decrementAndGet()
         return message
+    }
+
+    // --- voice ------------------------------------------------------------------------------
+
+    /**
+     * Sends one voice line ([VoicePacket.PREFIX] first) to the other player, or drops it and
+     * returns false: when not [Status.LIVE], when the socket still has more than
+     * [VOICE_BACKLOG_BYTES] waiting (game messages first; late voice is useless anyway), or when
+     * voice is coming faster than [VOICE_PER_SECOND] (the relay cuts a socket at 240 frames a
+     * second, so a burst of voice after a stall must never get there).
+     */
+    override fun sendVoice(line: String): Boolean {
+        if (!line.startsWith(VoicePacket.PREFIX) || line.length > VoicePacket.MAX_LINE) return false
+        val ws = liveSocket
+        if (status != Status.LIVE || ws == null || ws.queueSize() > VOICE_BACKLOG_BYTES || !takeVoiceToken()) {
+            voiceDropped.incrementAndGet()
+            return false
+        }
+        return if (ws.send(line)) {
+            voiceSent.incrementAndGet()
+            true
+        } else {
+            voiceDropped.incrementAndGet()
+            false
+        }
+    }
+
+    override fun pollVoice(): String? {
+        val line = voiceInbox.poll() ?: return null
+        voiceInboxSize.decrementAndGet()
+        return line
+    }
+
+    private fun takeVoiceToken(): Boolean = synchronized(voiceLock) {
+        val now = System.nanoTime()
+        if (voiceTokensAt != 0L) {
+            voiceTokens = (voiceTokens + (now - voiceTokensAt) / 1e9 * VOICE_PER_SECOND).coerceAtMost(VOICE_BURST.toDouble())
+        }
+        voiceTokensAt = now
+        if (voiceTokens < 1.0) return false
+        voiceTokens -= 1.0
+        true
     }
 
     /** Leaves the room for good. Messages that had already arrived can still be polled. */
@@ -308,6 +367,12 @@ class RelayLink private constructor(
                 synchronized(lock) {
                     if (gen == generation) Json.parse(text.substring(1))?.let { control(webSocket, it) }
                 }
+            } else if (text.startsWith(VoicePacket.PREFIX)) {
+                if (gen != generation) return
+                voiceReceived.incrementAndGet()
+                // Nobody playing it: keep the newest second or so; older voice is worthless.
+                if (voiceInboxSize.incrementAndGet() > MAX_VOICE_INBOX && voiceInbox.poll() != null) voiceInboxSize.decrementAndGet()
+                voiceInbox.add(text)
             } else if (gen == generation) {
                 val message = try {
                     Codec.decode(text)
@@ -445,6 +510,13 @@ class RelayLink private constructor(
         const val PROTOCOL_VERSION = 1
         private const val LEAVE = "@{\"t\":\"leave\"}"
         private const val MAX_INBOX = 4096
+
+        /** Voice waits for nothing: above this many bytes queued on the socket it is dropped. */
+        const val VOICE_BACKLOG_BYTES = 2048L
+        /** Most voice frames a second (one every 40 ms is 25), and the burst allowed above it. */
+        const val VOICE_PER_SECOND = 30
+        const val VOICE_BURST = 4
+        private const val MAX_VOICE_INBOX = 32
 
         private val sharedHttp: OkHttpClient by lazy {
             OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).build()

@@ -18,8 +18,14 @@ enum class Role {
 /** What the navigator can flash onto the driver's screen. */
 enum class Callout { LEFT, RIGHT, CAUTION, BRAKE }
 
-/** Things the navigator can do in the cabin. None of them steer the car. */
+/**
+ * Things the navigator can do in the cabin. None of them steer the car. TABLET, CLUTTER and HORN
+ * are taps; WIPERS and DOOR are really held ([Hold]) and asked for here they are a short hold.
+ */
 enum class CabinAction { WIPERS, DOOR, TABLET, CLUTTER, HORN }
+
+/** What the navigator can keep a hand on. They have two hands, and the tablet needs one of them. */
+enum class Hold { TABLET, WIPERS, DOOR }
 
 class DriverInput(
     var steer: Float = 0f, var throttle: Boolean = false, var brake: Boolean = false,
@@ -98,6 +104,14 @@ interface RunView {
     val tabletDown: Boolean
     /** How far the navigator has got picking it up, 0..1. */
     val tabletGrab: Float
+    /** The navigator has a hand on the tablet (and not on the wipers or the door). */
+    val tabletHeld: Boolean
+    /** How far the loose tablet has slid towards the floor, 0..1; it falls at 1. */
+    val tabletSlide: Float
+    /** How hard the cabin is being shaken right now, 0..1, for the navigator's screen to jitter. */
+    val tabletShake: Float
+    /** How far the navigator has pulled the open door towards shut, 0..1. */
+    val doorPull: Float
     /** Loose things lying on the tablet. */
     val clutter: Int
     val hornLeft: Float
@@ -182,4 +196,8 @@ data class Snapshot(
     val animalLat: Float,
     val animalFleeing: Boolean,
     val animalHit: Boolean,
+    val tabletHeld: Boolean = false,
+    val tabletSlide: Float = 0f,
+    val tabletShake: Float = 0f,
+    val doorPull: Float = 0f,
 )

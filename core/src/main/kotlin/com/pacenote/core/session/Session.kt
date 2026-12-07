@@ -5,6 +5,7 @@ import com.pacenote.core.game.Callout
 import com.pacenote.core.game.Conditions
 import com.pacenote.core.game.DriverInput
 import com.pacenote.core.game.Garage
+import com.pacenote.core.game.Hold
 import com.pacenote.core.game.RemoteRun
 import com.pacenote.core.game.Role
 import com.pacenote.core.game.RunView
@@ -96,6 +97,8 @@ class Session private constructor(
     private var sinceHeard = 0f
     private var resultSent = false
     private var pausedForPeer = false
+    /** What this device's navigator has a hand on, so it can be said again after a reconnection. */
+    private val held = BooleanArray(Hold.entries.size)
     /** True while this device is waiting for the driving device to confirm a new run. */
     private var awaitingReady = false
 
@@ -264,6 +267,20 @@ class Session private constructor(
         if (auth != null) auth.cabin(action) else send(Message.CabinDo(action))
     }
 
+    /**
+     * The navigator puts a hand on [what] or takes it off: the tablet, the wiper switch, the door
+     * handle. Held until said otherwise; every hold is let go when a new run starts.
+     */
+    fun hold(what: Hold, on: Boolean) {
+        if (!navigates || screen != Screen.GAME) return
+        held[what.ordinal] = on
+        val auth = authority
+        if (auth != null) auth.hold(what, on) else send(Message.HoldDo(what, on))
+    }
+
+    /** Whether this device's navigator is holding [what], as last asked through [hold]. */
+    fun isHeld(what: Hold): Boolean = held[what.ordinal]
+
     /** Leaves politely. The session is finished after this. */
     fun close() {
         if (link != null && link.isOpen) {
@@ -281,6 +298,8 @@ class Session private constructor(
         peerPresent = present
         if (!present) {
             peerReady = false
+            // Nobody is in the other seat to hold anything.
+            authority?.releaseHolds()
             val auth = authority
             if (auth != null && !auth.paused && auth.result == null) {
                 auth.paused = true
@@ -300,7 +319,12 @@ class Session private constructor(
         } else if (mode == Mode.CLIENT && screen == Screen.LOBBY) {
             send(Message.ReadyState(myReady))
         }
-        val auth = authority ?: return
+        val auth = authority
+        if (auth == null) {
+            // The driving device let go of everything while this one was away; say what is still held.
+            if (screen == Screen.GAME && navigates) for (what in Hold.entries) if (held[what.ordinal]) send(Message.HoldDo(what, true))
+            return
+        }
         send(Message.Snap(auth.snapshot()))
         auth.result?.let { send(Message.Result(it)) }
     }
@@ -365,6 +389,7 @@ class Session private constructor(
             is Message.Call -> if (role == Role.DRIVER) authority?.callout(message.callout)
             is Message.Flare -> if (role == Role.DRIVER) authority?.flare()
             is Message.CabinDo -> if (role == Role.DRIVER) authority?.cabin(message.action)
+            is Message.HoldDo -> if (role == Role.DRIVER) authority?.hold(message.what, message.on)
             is Message.Ping -> Unit
             is Message.Bye -> lose(Lost.PEER_LEFT)
         }
@@ -392,6 +417,7 @@ class Session private constructor(
         pausedForPeer = false
         myReady = false
         peerReady = false
+        held.fill(false)
         val car = Garage.car(setup.car)
         if (drives) {
             remote = null
@@ -410,6 +436,7 @@ class Session private constructor(
 
     private fun enterLobby() {
         screen = Screen.LOBBY
+        held.fill(false)
         authority = null
         remote = null
         aiNow = null
@@ -422,6 +449,7 @@ class Session private constructor(
 
     private fun lose(why: Lost) {
         lost = why
+        authority?.releaseHolds()
         peerConnected = false
         link?.close()
     }

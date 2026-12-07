@@ -2,6 +2,7 @@ package com.pacenote.core.nav
 
 import com.pacenote.core.game.CabinAction
 import com.pacenote.core.game.Callout
+import com.pacenote.core.game.Hold
 import com.pacenote.core.game.Phase
 import com.pacenote.core.game.StageRun
 import com.pacenote.core.sim.Cabin
@@ -67,21 +68,35 @@ enum class Personality(
  * The computer in the navigator's seat. It reads the same roadbook a human navigator would,
  * times each call from the car's real speed and distance to the note, and does the cabin jobs
  * a navigator does. It never touches the steering or the pedals.
+ *
+ * It plays by a human navigator's rules: it keeps a hand on the tablet, lets go of it to hold
+ * the wipers or pull the door, and cannot read a tablet that is on the floor or sliding about.
+ * With [grip] false it never holds the tablet at all, like a careless player: for tests and tuning.
  */
-class AiNavigator(val personality: Personality) {
+class AiNavigator(val personality: Personality, private val grip: Boolean = true) {
     private var next = 0
     private var wiperWait = 0f
     private var doorWait = 0f
     private var hornWait = 0f
     private var tabletWait = 0f
-    private var cleanFor = 0f
+    private var wiping = false
+    private var pulling = false
+    /** Back on the tablet to save it; the chores wait until it has settled. */
+    private var saving = false
+
+    /** Whether the notes can be read right now: the tablet is up and held, or at least still. */
+    var reading = true
+        private set
 
     /** Call once per simulation tick, after the run has stepped. Adds [EventType.PACE] events to it. */
     fun update(run: StageRun, dt: Float) {
+        if (run.phase == Phase.ENDED) return
+        if (run.isHeld(Hold.TABLET) != grip) run.hold(Hold.TABLET, grip)
         if (run.phase != Phase.RUNNING) return
         chores(run, dt)
-        // No reading with the notes on the floor.
-        if (run.tabletDown) return
+        // No reading with the notes on the floor, or sliding about on the knees.
+        reading = !run.tabletDown && (run.tabletHeld || run.tabletSlide < READ_SLIDE)
+        if (!reading) return
 
         val notes = run.track.notes
         while (next < notes.size && notes[next].s < run.carS + 4f) next++
@@ -113,19 +128,36 @@ class AiNavigator(val personality: Personality) {
 
     private fun chores(run: StageRun, dt: Float) {
         val r = personality.reaction
-        if (run.blinded > 0.25f && !run.wipers) {
-            wiperWait += dt
-            if (wiperWait >= r) run.cabin(CabinAction.WIPERS)
-        } else wiperWait = 0f
-        if (run.wipers && run.blinded < 0.05f) {
-            cleanFor += dt
-            if (cleanFor > 3f && run.rain <= 0.05f) run.cabin(CabinAction.WIPERS)
-        } else cleanFor = 0f
+        // Both hands rule: while a hand is on the dash the tablet is loose. If it starts to go,
+        // the chore waits and the hand goes back to the tablet until it has settled.
+        if (saving) {
+            if (run.tabletDown || run.tabletSlide < SAFE_SLIDE) saving = false
+        } else if (grip && !run.tabletDown && run.tabletSlide > LET_GO_SLIDE && (wiping || pulling)) {
+            saving = true
+        }
+
+        if (!wiping) {
+            if (run.blinded > 0.25f) {
+                wiperWait += dt
+                if (wiperWait >= r) wiping = true
+            } else wiperWait = 0f
+        } else if (run.blinded < 0.05f) {
+            // Clear: let go, and the blades park at the end of the sweep.
+            wiping = false
+            wiperWait = 0f
+        }
+        val wipe = wiping && !saving
+        if (run.isHeld(Hold.WIPERS) != wipe) run.hold(Hold.WIPERS, wipe)
 
         if (run.doorOpen) {
             doorWait += dt
-            if (doorWait >= r * 2f) run.cabin(CabinAction.DOOR)
-        } else doorWait = 0f
+            if (doorWait >= r) pulling = true
+        } else {
+            doorWait = 0f
+            pulling = false
+        }
+        val pull = pulling && !saving
+        if (run.isHeld(Hold.DOOR) != pull) run.hold(Hold.DOOR, pull)
 
         if (run.animalId >= 0 && !run.animalFleeing && !run.animalHit) {
             hornWait += dt
@@ -140,5 +172,14 @@ class AiNavigator(val personality: Personality) {
             }
         } else tabletWait = 0f
         if (run.clutter > 0) run.cabin(CabinAction.CLUTTER)
+    }
+
+    private companion object {
+        /** Slid further than this, a loose tablet cannot be read. */
+        const val READ_SLIDE = 0.2f
+        /** Slid this far during a chore, the chore waits: hand back on the tablet. */
+        const val LET_GO_SLIDE = 0.55f
+        /** Settled enough to let go again. */
+        const val SAFE_SLIDE = 0.15f
     }
 }

@@ -15,9 +15,9 @@ import kotlin.math.roundToInt
  * every locale. Plain text on purpose: `nc <host> 47800` shows a live game scrolling past.
  */
 object Codec {
-    const val PROTOCOL_VERSION = 2
+    const val PROTOCOL_VERSION = 3
     const val MAX_NAME = 16
-    private const val SNAP_FIELDS = 30
+    private const val SNAP_FIELDS = 33
 
     fun encode(message: Message): String = when (message) {
         is Message.Hello -> "H|${message.version}|${clean(message.name)}"
@@ -30,6 +30,7 @@ object Codec {
         is Message.Call -> "C|${message.callout.ordinal}"
         is Message.Flare -> "F"
         is Message.CabinDo -> "K|${message.action.ordinal}"
+        is Message.HoldDo -> "O|${message.what.ordinal}|${bit(message.on)}"
         is Message.Result -> encode(message.result)
         is Message.Ready -> "A"
         is Message.Ping -> "P"
@@ -51,6 +52,7 @@ object Codec {
                 "C" -> f.exactly(2) { Message.Call(enumAt(f[1])) }
                 "F" -> f.exactly(1) { Message.Flare }
                 "K" -> f.exactly(2) { Message.CabinDo(enumAt(f[1])) }
+                "O" -> f.exactly(3) { if (f[2] == "0" || f[2] == "1") Message.HoldDo(enumAt(f[1]), f[2] == "1") else null }
                 "R" -> f.exactly(9) { Message.Result(decodeResult(f)) }
                 "A" -> f.exactly(1) { Message.Ready }
                 "P" -> f.exactly(1) { Message.Ping }
@@ -79,13 +81,14 @@ object Codec {
         val flags = (if (s.paused) 1 else 0) or (if (s.offroad) 2 else 0) or
             (if (s.inWater) 4 else 0) or (if (s.braking) 8 else 0) or (if (s.handbrake) 16 else 0) or
             (if (s.wipers) 32 else 0) or (if (s.doorOpen) 64 else 0) or (if (s.tabletDown) 128 else 0) or
-            (if (s.animalFleeing) 256 else 0) or (if (s.animalHit) 512 else 0)
+            (if (s.animalFleeing) 256 else 0) or (if (s.animalHit) 512 else 0) or (if (s.tabletHeld) 1024 else 0)
         return "S|${s.tick}|${s.phase.ordinal}|$flags|${centi(s.countdown)}|${centi(s.x)}|${centi(s.y)}" +
             "|${milli(s.heading)}|${centi(s.vx)}|${centi(s.vy)}|${milli(s.yawRate)}|${centi(s.steer)}|${centi(s.slip)}" +
             "|${centi(s.damage)}|${centi(s.timeLeft)}|${centi(s.elapsed)}|${centi(s.penalty)}|${s.impacts}" +
             "|${s.checkpointsPassed}|${s.callout?.ordinal ?: -1}|${centi(s.flareLeft)}|${centi(s.flareCooldown)}" +
             "|${s.weather.ordinal}|${centi(s.mud)}|${centi(s.rain)}|${centi(s.tabletGrab)}|${s.clutter}" +
-            "|${centi(s.hornLeft)}|${s.animalId}|${centi(s.animalLat)}"
+            "|${centi(s.hornLeft)}|${s.animalId}|${centi(s.animalLat)}" +
+            "|${centi(s.tabletSlide)}|${centi(s.tabletShake)}|${centi(s.doorPull)}"
     }
 
     private fun decodeSnapshot(f: List<String>): Snapshot {
@@ -130,6 +133,10 @@ object Codec {
             animalLat = centi(f[29]),
             animalFleeing = flags and 256 != 0,
             animalHit = flags and 512 != 0,
+            tabletHeld = flags and 1024 != 0,
+            tabletSlide = centi(f[30]),
+            tabletShake = centi(f[31]),
+            doorPull = centi(f[32]),
         )
     }
 

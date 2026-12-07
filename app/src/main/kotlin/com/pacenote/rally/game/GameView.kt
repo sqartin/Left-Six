@@ -5,12 +5,14 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
 import android.util.AttributeSet
+import android.util.SparseArray
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import com.pacenote.core.game.CabinAction
 import com.pacenote.core.game.Callout
 import com.pacenote.core.game.DriverInput
+import com.pacenote.core.game.Hold
 import com.pacenote.core.game.Phase
 import com.pacenote.core.input.DriverPad.Zone
 import com.pacenote.core.input.NavigatorPad.Action
@@ -22,6 +24,11 @@ import com.pacenote.core.sim.GameEvent
  * tablet, or both side by side on one device. It turns touches into driving input, callouts
  * and cabin chores.
  *
+ * The navigator's grip, wipers and door are held, not tapped: a finger (or the G, 1 and 2 keys)
+ * held down on one of them holds it in the run, and lifting it, a cancelled gesture, a pause,
+ * losing focus or a new session lets go. Each finger is tracked on its own, so a thumb can stay
+ * on the grip while another finger taps the calls.
+ *
  * The driver's side is left clear: the 3D world is a separate view underneath, placed to fill
  * [driverArea].
  *
@@ -32,6 +39,7 @@ class GameView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
 
     var session: Session? = null
         set(value) {
+            if (field !== value) letGo()
             field = value
             hud.pad.cancelAll()
             requestLayout()
@@ -64,6 +72,10 @@ class GameView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
     private var insetLeft = 0
     private var insetRight = 0
 
+    /** Which hold each finger on the navigator's side has, by pointer id. */
+    private val fingers = SparseArray<Hold>()
+    private val keysHeld = BooleanArray(Hold.entries.size)
+
     private val showsDriver: Boolean get() = session?.drives == true
     private val showsNavigator: Boolean get() = session?.navigates == true
 
@@ -87,6 +99,7 @@ class GameView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
         val s = session ?: return
         val steering = s.drives && s.run?.phase != Phase.ENDED && s.run?.paused != true
         if (!steering) hud.pad.cancelAll()
+        syncHolds()
         s.update(dt, if (steering) hud.pad.input else idle)
         for (i in s.events.indices) {
             val event = s.events[i]
@@ -162,15 +175,75 @@ class GameView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
                 // The pad ignores pointers it did not take, so every finger can be offered.
                 for (i in 0 until event.pointerCount) hud.pad.pointerMove(event.getPointerId(i), event.getX(i), event.getY(i))
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> hud.pad.pointerUp(event.getPointerId(event.actionIndex))
-            MotionEvent.ACTION_CANCEL -> hud.pad.cancelAll()
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
+                val id = event.getPointerId(event.actionIndex)
+                hud.pad.pointerUp(id)
+                if (fingers.get(id) != null) {
+                    fingers.remove(id)
+                    syncHolds()
+                }
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                hud.pad.cancelAll()
+                fingers.clear()
+                syncHolds()
+            }
         }
         return true
+    }
+
+    /** Whether this device's navigator has a finger or a key on [what]. */
+    fun isHolding(what: Hold): Boolean {
+        if (keysHeld[what.ordinal]) return true
+        for (i in 0 until fingers.size()) if (fingers.valueAt(i) == what) return true
+        return false
+    }
+
+    /**
+     * Tells the session what is held now. Nothing is held while the run is paused or over, or
+     * on a device without the navigator's seat; a finger still down when play resumes holds again.
+     */
+    private fun syncHolds() {
+        val s = session
+        val run = s?.run
+        val live = s != null && showsNavigator && run != null && run.phase != Phase.ENDED && !run.paused
+        for (what in Hold.entries) {
+            val want = live && isHolding(what)
+            navigator.showHeld(what, want)
+            if (s != null && s.isHeld(what) != want) s.hold(what, want)
+        }
+    }
+
+    /** Takes every finger and key off everything, and tells the session. */
+    fun letGo() {
+        fingers.clear()
+        keysHeld.fill(false)
+        val s = session
+        for (what in Hold.entries) {
+            navigator.showHeld(what, false)
+            if (s != null && s.isHeld(what)) s.hold(what, false)
+        }
+    }
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (!hasWindowFocus) letGo()
+    }
+
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        if (!isVisible) letGo()
+    }
+
+    override fun onDetachedFromWindow() {
+        letGo()
+        super.onDetachedFromWindow()
     }
 
     private fun touchDown(id: Int, x: Float, y: Float) {
         val pause = if (showsDriver) hud.pauseRect else navigator.pauseRect
         if (pause.contains(x, y)) {
+            letGo()
             onPauseRequested?.invoke()
             return
         }
@@ -179,6 +252,12 @@ class GameView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
             return
         }
         if (showsNavigator && navigatorArea.contains(x, y)) {
+            val hold = navigator.holdAt(x, y)
+            if (hold != null) {
+                fingers.put(id, hold)
+                syncHolds()
+                return
+            }
             val job = navigator.cabinAt(x, y)
             if (job != null) chore(job) else navigator.pad.actionAt(x, y)?.let(::act)
             return
@@ -210,12 +289,21 @@ class GameView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
             if (showsNavigator && event.repeatCount == 0) act(action)
             return true
         }
+        val hold = holdFor(keyCode)
+        if (hold != null) {
+            if (showsNavigator && event.repeatCount == 0) {
+                keysHeld[hold.ordinal] = true
+                syncHolds()
+            }
+            return true
+        }
         val job = choreFor(keyCode)
         if (job != null) {
             if (showsNavigator && event.repeatCount == 0) chore(job)
             return true
         }
         if (keyCode == KeyEvent.KEYCODE_P) {
+            letGo()
             onPauseRequested?.invoke()
             return true
         }
@@ -227,6 +315,12 @@ class GameView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        val hold = holdFor(keyCode)
+        if (hold != null) {
+            keysHeld[hold.ordinal] = false
+            syncHolds()
+            return true
+        }
         val zone = zoneFor(keyCode) ?: return super.onKeyUp(keyCode, event)
         hud.pad.pointerUp(KEY_POINTER + zone.ordinal)
         return true
@@ -241,9 +335,14 @@ class GameView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
         else -> null
     }
 
+    private fun holdFor(keyCode: Int): Hold? = when (keyCode) {
+        KeyEvent.KEYCODE_G -> Hold.TABLET
+        KeyEvent.KEYCODE_1 -> Hold.WIPERS
+        KeyEvent.KEYCODE_2 -> Hold.DOOR
+        else -> null
+    }
+
     private fun choreFor(keyCode: Int): CabinAction? = when (keyCode) {
-        KeyEvent.KEYCODE_1 -> CabinAction.WIPERS
-        KeyEvent.KEYCODE_2 -> CabinAction.DOOR
         KeyEvent.KEYCODE_3 -> CabinAction.HORN
         KeyEvent.KEYCODE_4 -> CabinAction.TABLET
         KeyEvent.KEYCODE_5 -> CabinAction.CLUTTER

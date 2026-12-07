@@ -36,6 +36,13 @@ class DriverHud(private val type: Type, private val words: Words) {
     private val path = Path()
 
     val cameraRect = RectF()
+
+    /**
+     * Leaves out the progress bar, the distance to the next checkpoint and the speed, gear and
+     * surface readout: the driver's-seat camera has its own dials. Pedals, steering, buttons,
+     * callouts, warnings and the computer navigator's line stay.
+     */
+    var minimal = true
     private val hand = RectF()
     private val glass = RectF()
     private var wiperPhase = 0f
@@ -120,8 +127,10 @@ class DriverHud(private val type: Type, private val words: Words) {
         drawGlass(canvas, run)
         drawClock(canvas, area, run)
         drawDamage(canvas, area, run)
-        drawProgress(canvas, area, run)
-        drawSpeed(canvas, area, run)
+        if (!minimal) {
+            drawProgress(canvas, area, run)
+            drawSpeed(canvas, area, run)
+        }
         drawPads(canvas)
         if (showPause) {
             drawPause(canvas, pauseRect, unit, fill, line)

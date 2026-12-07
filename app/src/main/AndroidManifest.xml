@@ -5,6 +5,9 @@
     <!-- Sockets between the two phones on the same Wi-Fi. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Voice chat with the other player (com.pacenote.rally.voice); asked for when the mic is first turned on. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
     <!-- Lets the app find the phone's speech engine, which reads the navigator's notes aloud. -->
     <queries>

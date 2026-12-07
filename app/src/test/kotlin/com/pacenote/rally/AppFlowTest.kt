@@ -266,15 +266,28 @@ class AppFlowTest {
         tap(activity.getString(R.string.menu_settings))
         snap("settings")
         val p = activity.prefs
-        val was = listOf(p.engineLevel, p.effectsLevel, p.voice, p.haptics, p.reducedGraphics, p.camera)
+        val was = listOf(p.engineLevel, p.effectsLevel, p.voice, p.haptics, p.reducedGraphics, p.camera, p.minimalHud)
 
-        for (row in listOf(R.string.set_engine, R.string.set_effects, R.string.set_voice, R.string.set_haptics, R.string.set_graphics, R.string.set_camera)) {
+        for (row in listOf(R.string.set_engine, R.string.set_effects, R.string.set_voice, R.string.set_haptics, R.string.set_graphics, R.string.set_camera, R.string.set_hud)) {
             arrow(activity.getString(row))
         }
 
-        val now = listOf(p.engineLevel, p.effectsLevel, p.voice, p.haptics, p.reducedGraphics, p.camera)
+        val now = listOf(p.engineLevel, p.effectsLevel, p.voice, p.haptics, p.reducedGraphics, p.camera, p.minimalHud)
         for (i in was.indices) assertNotEquals("setting $i did not change", was[i], now[i])
         assertFalse(activity.feedback!!.enabled)
+    }
+
+    @Test
+    fun `the driver's readouts follow the setting`() {
+        assertTrue("minimal by default", activity.prefs.minimalHud)
+        tap(activity.getString(R.string.menu_settings))
+        arrow(activity.getString(R.string.set_hud))
+        assertTrue(says(activity.getString(R.string.hud_full)))
+        tap(activity.getString(R.string.lobby_back))
+        tap(activity.getString(R.string.menu_play))
+
+        assertFalse(activity.prefs.minimalHud)
+        assertFalse(game().hud.minimal)
     }
 
     @Test
@@ -399,10 +412,18 @@ class AppFlowTest {
         real.mess(mud = 0.9f, door = true)
         await("the mess to show on the navigator's phone", navigator) { seen.doorOpen && seen.mud > 0.5f }
         snap("online-navigator-phone", navigator)
+        // Wipers and door are held, not tapped: both hands off the tablet while they are.
         key(KeyEvent.KEYCODE_1, true, navigator)
         key(KeyEvent.KEYCODE_2, true, navigator)
         await("wipers on and the door shut", navigator) { real.wipers && !real.doorOpen }
+        assertFalse(real.tabletHeld)
         snap("online-driver-phone", driver)
+        key(KeyEvent.KEYCODE_1, false, navigator)
+        key(KeyEvent.KEYCODE_2, false, navigator)
+        key(KeyEvent.KEYCODE_G, true, navigator)
+        await("the wipers to park and the tablet to be held", navigator) { !real.wipers && real.tabletHeld }
+        key(KeyEvent.KEYCODE_G, false, navigator)
+        await("the grip to be let go", navigator) { !real.isHeld(com.pacenote.core.game.Hold.TABLET) }
 
         // The finish: both phones get the same result.
         real.placeAt(real.track.length - 50f, 0f, 30f)

@@ -33,6 +33,7 @@ import com.pacenote.rally.ui.OnlineScreen
 import com.pacenote.rally.ui.Screen
 import com.pacenote.rally.ui.SettingsScreen
 import com.pacenote.rally.ui.SoloScreen
+import com.pacenote.rally.voice.VoiceChat
 
 /**
  * The app's one activity. It owns the frame loop, the current [Session] and the connection to
@@ -61,6 +62,9 @@ class MainActivity : Activity(), Choreographer.FrameCallback {
         private set
 
     val idleInput = DriverInput()
+
+    // [voice] Voice chat with the other phone, for the life of an online room (see voice/VoiceChat.kt).
+    val voice: VoiceChat by lazy { VoiceChat(this) }
 
     private var lastFrameNanos = 0L
     private var looping = false
@@ -171,6 +175,7 @@ class MainActivity : Activity(), Choreographer.FrameCallback {
         val name = prefs.name.ifEmpty { getString(if (roomCode == null) R.string.name_host else R.string.name_guest) }
         val link = if (roomCode == null) RelayLink.create(prefs.server, name) else RelayLink.join(prefs.server, roomCode.uppercase(), name)
         relay = link
+        voice.start(link) // [voice]
         session = if (roomCode == null) {
             Session.host(link, name).also {
                 it.selectStage(prefs.stage.coerceIn(0, Stages.all.lastIndex))
@@ -225,6 +230,7 @@ class MainActivity : Activity(), Choreographer.FrameCallback {
     }
 
     private fun endSession() {
+        voice.stop() // [voice]
         session?.close()
         session = null
         relay?.close()
@@ -270,6 +276,7 @@ class MainActivity : Activity(), Choreographer.FrameCallback {
         lastFrameNanos = 0L
         Choreographer.getInstance().postFrameCallback(this)
         sound?.resume()
+        voice.resumeFromBackground() // [voice]
         screen?.onHostResume()
     }
 
@@ -279,10 +286,16 @@ class MainActivity : Activity(), Choreographer.FrameCallback {
         Choreographer.getInstance().removeFrameCallback(this)
         screen?.onHostPause()
         sound?.pause()
+        voice.pauseForBackground() // [voice] the mic and the speaker are let go while in the background
         val current = session
         if (current != null && current.online) {
             background.postDelayed(keepAlive, (KEEP_ALIVE_SECONDS * 1000f).toLong())
         }
+    }
+
+    // [voice] The answer to the microphone permission, asked for when the mic is first turned on.
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        if (!voice.onPermissionResult(requestCode, grantResults)) super.onRequestPermissionsResult(requestCode, permissions, grantResults)
     }
 
     override fun onDestroy() {

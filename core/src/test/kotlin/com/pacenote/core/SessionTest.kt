@@ -5,6 +5,7 @@ import com.pacenote.core.game.Callout
 import com.pacenote.core.game.Conditions
 import com.pacenote.core.game.DriverInput
 import com.pacenote.core.game.Garage
+import com.pacenote.core.game.Hold
 import com.pacenote.core.game.Medal
 import com.pacenote.core.game.Outcome
 import com.pacenote.core.game.Phase
@@ -1649,5 +1650,111 @@ class SessionTest {
         repeat(((Session.SILENCE_LIMIT + 1f) / frame).toInt()) { crew.host.update(frame, idle) }
 
         assertEquals(Session.Lost.NO_ANSWER, crew.host.lost)
+    }
+
+    // --- holding on -----------------------------------------------------------------------------
+
+    @Test
+    fun `the navigator's hands reach the driving device in either seating`() {
+        for (hostRole in Role.entries) {
+            val crew = Crew(hostRole)
+            crew.go()
+
+            crew.navigator.hold(Hold.TABLET, true)
+            crew.navigator.hold(Hold.WIPERS, true)
+            crew.pump(0.3f)
+
+            assertTrue("$hostRole", crew.real.isHeld(Hold.TABLET))
+            assertTrue("$hostRole", crew.real.isHeld(Hold.WIPERS))
+            assertTrue(crew.real.wipers)
+            assertFalse("both hands: the wiper hand is off the tablet", crew.real.tabletHeld)
+            assertTrue(crew.navigator.isHeld(Hold.WIPERS))
+
+            crew.navigator.hold(Hold.WIPERS, false)
+            crew.pump(0.3f + com.pacenote.core.game.StageRun.WIPER_STROKE)
+            assertFalse("$hostRole", crew.real.wipers)
+            assertTrue(crew.real.tabletHeld)
+            assertTrue("$hostRole: the navigator's screen knows it is held", crew.navigator.run!!.tabletHeld)
+            val codes = crew.clientEvents.filter { it.type == EventType.CABIN }.map { it.arg }
+            assertEquals(listOf(Cabin.WIPERS_ON, Cabin.WIPERS_OFF), codes)
+        }
+    }
+
+    @Test
+    fun `the door is pulled shut from the navigator's device and shows the pull on the way`() {
+        for (hostRole in Role.entries) {
+            val crew = Crew(hostRole)
+            crew.go()
+            crew.real.mess(door = true)
+
+            crew.navigator.hold(Hold.DOOR, true)
+            crew.pump(0.5f)
+            assertTrue("$hostRole", crew.real.doorOpen)
+            assertTrue("$hostRole: pull ${crew.navigator.run!!.doorPull}", crew.navigator.run!!.doorPull > 0.2f)
+            crew.pump(0.6f)
+            assertFalse("$hostRole", crew.real.doorOpen)
+            crew.navigator.hold(Hold.DOOR, false)
+        }
+    }
+
+    @Test
+    fun `the driver has no hands to lend and their device ignores holds sent from its own seat`() {
+        for (hostRole in Role.entries) {
+            val crew = Crew(hostRole)
+            crew.go()
+            crew.driver.hold(Hold.WIPERS, true)
+            val driverLink = if (crew.host.drives) crew.hostLink else crew.clientLink
+            driverLink.inject(Message.HoldDo(Hold.TABLET, true))
+            crew.pump(0.3f)
+
+            assertFalse(crew.real.wipers)
+            assertFalse(crew.driver.isHeld(Hold.WIPERS))
+            assertFalse("$hostRole", crew.real.isHeld(Hold.TABLET))
+        }
+    }
+
+    @Test
+    fun `on one device the navigator's holds act on the run directly`() {
+        val session = Session.both { 3L }
+        session.start()
+        session.hold(Hold.TABLET, true)
+        assertTrue(session.run!!.tabletHeld)
+        session.hold(Hold.TABLET, false)
+        assertFalse(session.run!!.tabletHeld)
+    }
+
+    @Test
+    fun `a new run starts with empty hands`() {
+        val crew = Crew()
+        crew.go()
+        crew.navigator.hold(Hold.TABLET, true)
+        crew.pump(0.2f)
+        assertTrue(crew.real.isHeld(Hold.TABLET))
+
+        crew.navigator.retry()
+        crew.pump(0.3f)
+
+        assertFalse(crew.navigator.isHeld(Hold.TABLET))
+        assertFalse(crew.real.isHeld(Hold.TABLET))
+    }
+
+    @Test
+    fun `when the navigator drops off their hands come off, and come back with them`() {
+        for (hostRole in Role.entries) {
+            val crew = Crew(hostRole)
+            crew.go()
+            crew.navigator.hold(Hold.TABLET, true)
+            crew.navigator.hold(Hold.WIPERS, true)
+            crew.pump(0.3f)
+
+            crew.cut()
+            crew.pump(0.3f)
+            for (h in Hold.entries) assertFalse("$hostRole $h", crew.real.isHeld(h))
+
+            crew.restore()
+            crew.pump(0.5f)
+            assertTrue("$hostRole", crew.real.isHeld(Hold.TABLET))
+            assertTrue("$hostRole", crew.real.isHeld(Hold.WIPERS))
+        }
     }
 }

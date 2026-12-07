@@ -48,11 +48,17 @@ A/D or arrows steer, W gas, S brake, Space handbrake, C camera, P pause.
 
 **Navigator.** The map shows the road ahead and how far the driver can see. The roadbook lists
 the next notes with their distance. The call row (Left, Right, Caution, Brake) flashes a call on
-the driver's screen; Flare lights the road ahead for a few seconds. The cabin row is the work:
-Wipers when the glass is covered, Door when a crash has thrown it open (the car drags), Horn when
-an animal is on the road. When the tablet falls to the floor after a hit, or loose things cover
-it, tap it to pick it up. Keys: J/L/K/I calls, F flare, 1 wipers, 2 door, 3 horn, 4 tablet,
-5 clutter.
+the driver's screen; Flare lights the road ahead for a few seconds. The tablet has to be held:
+keep a thumb on the grip down its left edge. Corners, braking, bumps and rough gravel work a loose
+tablet across the knees (the page shakes, tilts and slides) until it falls to the floor; held, it
+only shakes, and only a very hard hit knocks it out of the hand. The cabin row is the work, and
+it takes the other hand: hold Wipers to run them (they finish the sweep when let go), hold Door
+for most of a second to pull it shut after a crash has thrown it open (the car drags), tap Horn
+when an animal is on the road. Holding Wipers or Door lets go of the tablet, so wiping costs the
+map. When the tablet is on the floor, or loose things cover it, tap it to pick it up. Keys:
+J/L/K/I calls, F flare, G grip (held), 1 wipers (held), 2 door (held), 3 horn, 4 tablet, 5 clutter.
+Settings has "Driver's readouts": minimal (the default) leaves speed, gear and stage progress to
+the driver's-seat dials.
 
 **Stages.** Hollow Farm (countryside, gravel, sheep), Switchback Pass (mountain at dusk, walls
 and drops), Drowned Wood (forest in fog turning to rain, mud and fords) and Wild Card (a new
@@ -134,7 +140,7 @@ write listenable WAVs to `audio/build/demo/`.
 | Grip and drag of each surface | `Surface` in `core/.../track/Track.kt` |
 | A stage: road, clock, medals, weather turn | `core/.../game/Stages.kt` |
 | How far the driver sees by time and weather | `core/.../game/Conditions.kt` |
-| Mud, wipers, door, tablet, animals | constants in `core/.../game/StageRun.kt` |
+| Mud, wipers, door, tablet (slide, grip, knocks), animals | constants in `core/.../game/StageRun.kt` |
 | When and how the computer navigator speaks | `core/.../nav/AiNavigator.kt`, `nav/PaceNotes.kt` |
 | Snapshot rate and interpolation delay | `Session.SNAPSHOT_INTERVAL`, `RemoteRun.DELAY` |
 | Colours and type | `app/.../game/Ink.kt`, `res/values/colors.xml` |

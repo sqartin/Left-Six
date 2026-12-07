@@ -5,6 +5,9 @@ import android.view.KeyEvent
 import org.junit.Assert.assertFalse
 import android.view.MotionEvent
 import com.pacenote.core.game.Callout
+import com.pacenote.core.game.Hold
+import com.pacenote.core.game.StageRun
+import com.pacenote.core.input.NavigatorPad
 import com.pacenote.core.game.Phase
 import com.pacenote.core.session.Session
 import com.pacenote.rally.game.GameView
@@ -135,16 +138,184 @@ class GameViewTest {
         assertFalse(view.hud.pad.input.handbrake)
     }
 
+    private fun GameView.key(code: Int, down: Boolean) {
+        val event = KeyEvent(if (down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP, code)
+        if (down) onKeyDown(code, event) else onKeyUp(code, event)
+    }
+
+    private val GameView.real get() = session!!.run as StageRun
+
     @Test
-    fun `the navigator's wiper button turns the wipers on for the driver`() {
+    fun `the wiper key runs the wipers while it is held`() {
         val view = splitGame()
         view.run(4f)
-        assertFalse(view.session!!.run!!.wipers)
+        assertFalse(view.real.wipers)
 
-        view.onKeyDown(KeyEvent.KEYCODE_1, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_1))
-        view.run(0.2f)
+        view.key(KeyEvent.KEYCODE_1, true)
+        view.run(2f)
+        assertTrue(view.real.wipers)
+        assertTrue(view.real.isHeld(Hold.WIPERS))
 
-        assertTrue(view.session!!.run!!.wipers)
+        view.key(KeyEvent.KEYCODE_1, false)
+        assertFalse(view.real.isHeld(Hold.WIPERS))
+        view.run(StageRun.WIPER_STROKE + 0.1f)
+        assertFalse("parked once the sweep is done", view.real.wipers)
+    }
+
+    @Test
+    fun `the grip and door keys hold while down`() {
+        val view = splitGame()
+        view.run(4f)
+        view.real.mess(door = true)
+
+        view.key(KeyEvent.KEYCODE_G, true)
+        view.run(0.1f)
+        assertTrue(view.real.tabletHeld)
+        view.key(KeyEvent.KEYCODE_2, true)
+        view.run(0.4f)
+        assertFalse("the door hand is off the tablet", view.real.tabletHeld)
+        assertTrue(view.real.doorOpen)
+        view.run(0.5f)
+        assertFalse(view.real.doorOpen)
+        view.key(KeyEvent.KEYCODE_2, false)
+        view.run(0.1f)
+        assertTrue(view.real.tabletHeld)
+        view.key(KeyEvent.KEYCODE_G, false)
+        assertFalse(view.real.isHeld(Hold.TABLET))
+    }
+
+    /** A second finger going down or up while [first] stays where it is. */
+    private fun GameView.secondFinger(action: Int, first: Pair<Float, Float>, x: Float, y: Float) {
+        val now = SystemClock.uptimeMillis()
+        val props = arrayOf(MotionEvent.PointerProperties().apply { id = 0 }, MotionEvent.PointerProperties().apply { id = 1 })
+        val coords = arrayOf(
+            MotionEvent.PointerCoords().apply { this.x = first.first; this.y = first.second; pressure = 1f; size = 1f },
+            MotionEvent.PointerCoords().apply { this.x = x; this.y = y; pressure = 1f; size = 1f },
+        )
+        val event = MotionEvent.obtain(now, now, action or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), 2, props, coords, 0, 0, 1f, 1f, 0, 0, 0, 0)
+        dispatchTouchEvent(event)
+        event.recycle()
+    }
+
+    @Test
+    fun `a thumb on the grip holds the tablet while another finger calls`() {
+        val view = splitGame()
+        view.run(3.2f)
+        val grip = view.navigator.gripRect
+        val thumb = grip.centerX() to grip.centerY()
+        val pad = view.navigator.pad
+        val callX = pad.leftOf(NavigatorPad.Action.LEFT) + 20f
+
+        view.touch(MotionEvent.ACTION_DOWN, thumb.first, thumb.second)
+        view.run(0.1f)
+        assertTrue(view.real.tabletHeld)
+        assertTrue(view.navigator.isShownHeld(Hold.TABLET))
+
+        view.secondFinger(MotionEvent.ACTION_POINTER_DOWN, thumb, callX, pad.top + 20f)
+        view.run(0.1f)
+        assertEquals(Callout.LEFT, view.real.callout)
+        view.secondFinger(MotionEvent.ACTION_POINTER_UP, thumb, callX, pad.top + 20f)
+        view.run(0.1f)
+        assertTrue("lifting the other finger leaves the grip held", view.real.tabletHeld)
+        Screens.save(view, "navigator-grip-held")
+
+        view.touch(MotionEvent.ACTION_UP, thumb.first, thumb.second)
+        view.run(0.05f)
+        assertFalse(view.real.isHeld(Hold.TABLET))
+        assertFalse(view.navigator.isShownHeld(Hold.TABLET))
+    }
+
+    @Test
+    fun `the wiper and door switches are held with a finger, and the door shows its pull`() {
+        val view = splitGame()
+        view.run(3.5f)
+        view.real.mess(mud = 0.8f, door = true)
+        val wipers = view.navigator.rectOf(Hold.WIPERS)
+        val door = view.navigator.rectOf(Hold.DOOR)
+
+        view.touch(MotionEvent.ACTION_DOWN, wipers.centerX(), wipers.centerY())
+        view.run(0.3f)
+        assertTrue(view.real.wipers)
+        view.touch(MotionEvent.ACTION_UP, wipers.centerX(), wipers.centerY())
+        view.run(StageRun.WIPER_STROKE + 0.1f)
+        assertFalse(view.real.wipers)
+
+        view.touch(MotionEvent.ACTION_DOWN, door.centerX(), door.centerY())
+        view.run(0.4f)
+        assertTrue(view.real.doorOpen)
+        assertTrue("pull ${view.real.doorPull}", view.real.doorPull in 0.3f..0.7f)
+        Screens.save(view, "navigator-pulling-door")
+        // Let go early and the pull is lost.
+        view.touch(MotionEvent.ACTION_UP, door.centerX(), door.centerY())
+        view.run(0.05f)
+        assertEquals(0f, view.real.doorPull, 0f)
+        assertTrue(view.real.doorOpen)
+
+        view.touch(MotionEvent.ACTION_DOWN, door.centerX(), door.centerY())
+        view.run(StageRun.DOOR_HOLD_SECONDS + 0.1f)
+        assertFalse(view.real.doorOpen)
+        view.touch(MotionEvent.ACTION_CANCEL, door.centerX(), door.centerY())
+        view.run(0.05f)
+        for (h in Hold.entries) assertFalse(view.real.isHeld(h))
+    }
+
+    @Test
+    fun `a pause or a new session lets go of everything`() {
+        val view = splitGame()
+        view.run(3.5f)
+        val grip = view.navigator.gripRect
+        view.touch(MotionEvent.ACTION_DOWN, grip.centerX(), grip.centerY())
+        view.key(KeyEvent.KEYCODE_1, true)
+        view.run(0.1f)
+        assertTrue(view.real.isHeld(Hold.TABLET) && view.real.isHeld(Hold.WIPERS))
+
+        view.session!!.setPaused(true)
+        view.run(0.1f)
+        assertFalse(view.real.isHeld(Hold.TABLET))
+        assertFalse(view.real.isHeld(Hold.WIPERS))
+        view.session!!.setPaused(false)
+        view.run(0.1f)
+        assertTrue("still pressed when play resumes, so held again", view.real.isHeld(Hold.TABLET))
+
+        val old = view.real
+        view.session = Session.both { 9L }.also { it.start() }
+        assertFalse(old.isHeld(Hold.TABLET))
+        assertFalse(old.isHeld(Hold.WIPERS))
+        view.run(0.1f)
+        assertFalse(view.real.isHeld(Hold.TABLET))
+    }
+
+    @Test
+    fun `a loose tablet on a rough road jitters, slides and is warned about`() {
+        val view = splitGame(stage = 0)
+        view.holdGas()
+        view.run(4f)
+        val run = view.real
+        var ticks = 0
+        while (run.tabletSlide < 0.45f && !run.tabletDown && ticks++ < 60 * 60) view.advance(frame)
+        assertTrue("slid ${run.tabletSlide}", run.tabletSlide >= 0.45f)
+        assertFalse(run.tabletHeld)
+        Screens.save(view, "navigator-tablet-sliding")
+    }
+
+    @Test
+    fun `the minimal driver's readouts leave out speed and progress`() {
+        val full = splitGame().also { it.hud.minimal = false }
+        val minimal = splitGame().also { it.hud.minimal = true }
+        for (v in listOf(full, minimal)) {
+            v.holdGas()
+            v.run(6f)
+        }
+        val a = Screens.save(full, "driver-hud-full")
+        val b = Screens.save(minimal, "driver-hud-minimal")
+        // The speed readout sits in the middle of the driver's half, low down.
+        val cx = (full.driverArea.centerX()).toInt()
+        val y0 = (full.driverArea.bottom - full.driverArea.height() * 0.2f).toInt()
+        var differ = 0
+        for (x in cx - 60..cx + 60 step 4) for (y in y0..(full.driverArea.bottom - 10).toInt() step 4) if (a.getPixel(x, y) != b.getPixel(x, y)) differ++
+        assertTrue("only $differ pixels differ where the speed is shown", differ > 20)
+        // The clock and the pedals stay.
+        assertEquals(a.getPixel(30, 30), b.getPixel(30, 30))
     }
 
     @Test

@@ -195,6 +195,9 @@
     <string name="set_camera">Camera</string>
     <string name="graphics_reduced">Lighter, for slower phones</string>
     <string name="graphics_full">Full</string>
+    <string name="set_hud">Driver\'s readouts</string>
+    <string name="hud_minimal">Minimal: the cockpit has dials</string>
+    <string name="hud_full">Full: speed, gear, progress</string>
     <string-array name="cameras">
         <item>Behind the car</item>
         <item>Bonnet</item>
@@ -214,7 +217,7 @@
     <string name="cabin_wipers">Wipers</string>
     <string name="cabin_door">Door</string>
     <string name="cabin_door_shut">Shut the door</string>
-    <string name="cabin_door_open">Open: tap to shut</string>
+    <string name="cabin_door_open">Open: hold to shut</string>
     <string name="cabin_door_ok">Shut</string>
     <string name="cabin_horn">Horn</string>
     <string name="cabin_horn_idle">For animals</string>
@@ -223,4 +226,26 @@
     <string name="cabin_tablet_down">The tablet is on the floor</string>
     <string name="cabin_tablet_grab">Tap to pick it up</string>
     <string name="cabin_clutter_hint">Tap to clear the notes</string>
+    <string name="cabin_hold">Hold</string>
+    <string name="nav_grip">Hold</string>
+    <string name="nav_grip_label">Tablet grip: keep a thumb on it</string>
+    <string name="nav_slipping">Hold the tablet!</string>
+
+    <!-- Voice chat (com.pacenote.rally.voice) -->
+    <string name="voice_title">Voice chat</string>
+    <string name="voice_mic_on">Mic: on</string>
+    <string name="voice_mic_off">Mic: off</string>
+    <string name="voice_mode_open">Open mic</string>
+    <string name="voice_mode_ptt">Push to talk</string>
+    <string name="voice_hold">Hold to talk</string>
+    <string name="voice_light">%1$s: %2$s</string>
+    <string name="voice_talking">talking</string>
+    <string name="voice_quiet">quiet</string>
+    <string name="voice_muted">mic off</string>
+    <string name="voice_peer">Partner</string>
+    <string name="voice_you_talking">You: talking</string>
+    <string name="voice_both_talking">You and %1$s: talking</string>
+    <string name="voice_asking">Allow the microphone to talk to the other player.</string>
+    <string name="voice_denied">Microphone not allowed. The buttons still work; to talk, allow the microphone for Pacenote Rally in Android settings.</string>
+    <string name="voice_unavailable">No microphone free (another app may be using it). The buttons still work.</string>
 </resources>

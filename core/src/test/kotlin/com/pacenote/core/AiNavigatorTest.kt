@@ -4,6 +4,7 @@ import com.pacenote.core.game.Callout
 import com.pacenote.core.game.Conditions
 import com.pacenote.core.game.DriverInput
 import com.pacenote.core.game.Environment
+import com.pacenote.core.game.Hold
 import com.pacenote.core.game.Phase
 import com.pacenote.core.game.Stage
 import com.pacenote.core.game.StageRun
@@ -51,6 +52,7 @@ class AiNavigatorTest {
     private inner class Crew(val run: StageRun, personality: Personality) {
         val nav = AiNavigator(personality)
         val heard = ArrayList<Heard>()
+        var droppedAt = -1f
 
         fun step(input: DriverInput) {
             run.step(input)
@@ -160,7 +162,7 @@ class AiNavigatorTest {
             var tabletWasDown = false
             while (run.phase != Phase.ENDED && run.elapsed < 400f) {
                 c.step(bot.drive())
-                tabletWasDown = tabletWasDown || run.tabletDown
+                tabletWasDown = tabletWasDown || !c.nav.reading
             }
             assertEquals(Phase.ENDED, run.phase)
             val notes = run.track.notes
@@ -196,9 +198,9 @@ class AiNavigatorTest {
             var tabletWasDown = false
             while (run.phase != Phase.ENDED && run.elapsed < 400f) {
                 c.step(bot.drive())
-                tabletWasDown = tabletWasDown || run.tabletDown
+                tabletWasDown = tabletWasDown || !c.nav.reading
             }
-            assertFalse(tabletWasDown)
+            assertFalse("the notes were out of reach for a while", tabletWasDown)
 
             for (h in c.paces) {
                 if (h.carS < run.track.startS + 5f) continue
@@ -290,7 +292,10 @@ class AiNavigatorTest {
         val c = crew(p) { rock(ahead = 200f, lat = 0f, mirror = false); straight(245f); left(30f, 60f); straight(600f); right(30f, 60f); straight(300f) }
         c.run.placeAt(194f, 0f, 20f)
         c.runUntil { c.run.impacts == 1 }
-        assertTrue(c.run.tabletDown)
+        // Held, a knock like this no longer throws the tablet; make it fall as a harder one would.
+        assertFalse("held through a medium knock", c.run.tabletDown)
+        c.run.mess(tablet = true)
+        c.droppedAt = c.run.elapsed
         return c
     }
 
@@ -349,7 +354,7 @@ class AiNavigatorTest {
     fun `the tablet is picked up a grab at a time, quicker by the quicker navigator`() {
         fun timeToRecover(p: Personality): Float {
             val c = crashWithCornerAhead(p)
-            val dropped = c.cabin(Cabin.TABLET_DROP).single().time
+            val dropped = c.droppedAt
             c.runUntil { c.step(idle); !c.run.tabletDown }
             return c.cabin(Cabin.TABLET_UP).single().time - dropped
         }
@@ -380,7 +385,7 @@ class AiNavigatorTest {
     }
 
     @Test
-    fun `the wipers go off again once the screen has been clean a while`() {
+    fun `the wipers are let go as soon as the screen is clear, to get back to the tablet`() {
         val c = crew(Personality.UNIT7) { water(ahead = 200f, length = 20f); straight(1500f) }
         c.run.placeAt(180f, 0f, 20f)
 
@@ -388,9 +393,12 @@ class AiNavigatorTest {
 
         assertEquals(0f, c.run.mud, 0.03f)
         assertFalse(c.run.wipers)
+        assertFalse(c.run.isHeld(Hold.WIPERS))
+        assertTrue(c.run.tabletHeld)
         val on = c.cabin(Cabin.WIPERS_ON).single().time
         val off = c.cabin(Cabin.WIPERS_OFF).single().time
-        assertTrue("wipers ran for ${off - on} s", off - on in 3.5f..6f)
+        // A splash takes about a second to clear, and the blades finish their sweep.
+        assertTrue("wipers ran for ${off - on} s", off - on in 0.85f..2.5f)
         c.run(5f, flatOut)
         assertEquals("and they stay off", 1, c.cabin(Cabin.WIPERS_ON).size)
     }
@@ -419,7 +427,7 @@ class AiNavigatorTest {
     }
 
     @Test
-    fun `an open door is pulled shut after twice the reaction time`() {
+    fun `an open door is pulled shut after the reaction time and a full pull`() {
         for (p in Personality.entries) {
             val c = crew(p) { rock(ahead = 200f, lat = 0f, mirror = false); straight(900f) }
             c.run.placeAt(194f, 0f, 28f)
@@ -428,7 +436,7 @@ class AiNavigatorTest {
 
             val opened = c.cabin(Cabin.DOOR_OPEN).single().time
             val shut = c.cabin(Cabin.DOOR_SHUT).single().time
-            assertEquals(p.label, p.reaction * 2f, shut - opened, 0.03f)
+            assertEquals(p.label, p.reaction + StageRun.DOOR_HOLD_SECONDS, shut - opened, 0.03f)
             assertFalse(c.run.doorOpen)
         }
     }
@@ -499,5 +507,71 @@ class AiNavigatorTest {
         assertEquals(before, c.heard.size)
         assertNull(run.callout)
         assertTrue(abs(run.speed) < 60f)
+    }
+
+    // --- two hands ------------------------------------------------------------------------------
+
+    @Test
+    fun `the computer keeps a hand on the tablet from the countdown on`() {
+        val run = StageRun(stage { straight(600f) }, 1)
+        val c = Crew(run, Personality.DEDE)
+        c.run(0.1f)
+        assertEquals(Phase.COUNTDOWN, run.phase)
+        assertTrue(run.tabletHeld)
+    }
+
+    @Test
+    fun `it lets go of the tablet to wipe and takes it back once the glass is clear`() {
+        val c = crew(Personality.MARTA) { water(ahead = 200f, length = 20f); straight(900f) }
+        c.run.placeAt(180f, 0f, 20f)
+
+        c.runUntil(flatOut) { c.cabin(Cabin.WIPERS_ON).isNotEmpty() }
+        assertTrue(c.run.isHeld(Hold.WIPERS))
+        assertFalse(c.run.tabletHeld)
+        c.runUntil(flatOut) { c.run.blinded < 0.05f }
+        c.run(StageRun.TICK * 2, flatOut)
+
+        assertFalse(c.run.isHeld(Hold.WIPERS))
+        assertTrue(c.run.tabletHeld)
+    }
+
+    @Test
+    fun `it lets go of the tablet to pull the door`() {
+        val c = crew(Personality.UNIT7) { straight(900f) }
+        c.run.mess(door = true)
+
+        c.run(Personality.UNIT7.reaction + 0.2f)
+        assertTrue(c.run.isHeld(Hold.DOOR))
+        assertFalse(c.run.tabletHeld)
+        assertTrue(c.run.doorPull > 0f)
+        c.run(StageRun.DOOR_HOLD_SECONDS)
+
+        assertFalse(c.run.doorOpen)
+        assertTrue(c.run.tabletHeld)
+    }
+
+    @Test
+    fun `a tablet left loose and sliding cannot be read`() {
+        fun corner(grip: Boolean): Pair<Boolean, Boolean> {
+            val run = StageRun(stage { surface(Surface.GRAVEL); straight(1200f); left(30f, 60f); straight(400f) }, 1)
+            run.startNow()
+            val nav = AiNavigator(Personality.MARTA, grip)
+            run.placeAt(100f, 0f, 25f)
+            var read = false
+            var blind = false
+            while (run.carS < 1150f) {
+                run.step(DriverInput(steer = ((run.heading - run.track.headingAt(run.carS)) * 2f - run.carLat * 0.15f).coerceIn(-1f, 1f), throttle = run.forwardSpeed < 25f))
+                nav.update(run, StageRun.TICK)
+                if (run.events.any { it.type == EventType.PACE && run.track.notes[it.arg].kind == NoteKind.TURN }) read = true
+                if (!nav.reading) blind = true
+                run.events.clear()
+            }
+            return read to blind
+        }
+
+        assertEquals("held, the corner is read", true to false, corner(grip = true))
+        val (read, blind) = corner(grip = false)
+        assertTrue(blind)
+        assertFalse("loose on the gravel, the corner went unread", read)
     }
 }

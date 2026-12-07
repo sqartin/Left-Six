@@ -80,6 +80,10 @@ class RemoteRun(
     override val doorOpen get() = latest?.doorOpen ?: false
     override val tabletDown get() = latest?.tabletDown ?: false
     override val tabletGrab get() = latest?.tabletGrab ?: 0f
+    override val tabletHeld get() = latest?.tabletHeld ?: false
+    override val tabletSlide get() = latest?.tabletSlide ?: 0f
+    override val tabletShake get() = latest?.tabletShake ?: 0f
+    override val doorPull get() = latest?.doorPull ?: 0f
     override val clutter get() = latest?.clutter ?: 0
     override val hornLeft get() = latest?.hornLeft ?: 0f
     override val animalId get() = latest?.animalId ?: -1

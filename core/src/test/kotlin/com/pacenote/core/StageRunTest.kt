@@ -1,6 +1,7 @@
 package com.pacenote.core
 
 import com.pacenote.core.game.CabinAction
+import com.pacenote.core.game.Hold
 import com.pacenote.core.game.Callout
 import com.pacenote.core.game.Conditions
 import com.pacenote.core.game.DriverInput
@@ -961,14 +962,14 @@ class StageRunTest {
         run.placeAt(180f, 0f, 20f)
         run.runUntil(idle) { mud > 0.4f }
 
-        run.cabin(CabinAction.WIPERS)
+        run.hold(Hold.WIPERS, true)
         assertTrue(run.wipers)
         run.run(1.5f)
 
         assertEquals(0f, run.mud, 0f)
-        run.cabin(CabinAction.WIPERS)
+        run.hold(Hold.WIPERS, false)
+        run.run(StageRun.WIPER_STROKE + StageRun.TICK)
         assertFalse(run.wipers)
-        run.run(StageRun.TICK)
         assertEquals(listOf(Cabin.SPLASH, Cabin.WIPERS_ON, Cabin.WIPERS_OFF), cabinCodes())
     }
 
@@ -995,14 +996,14 @@ class StageRunTest {
         run.run(10f)
         assertEquals(1f, run.rain, 0f)
 
-        run.cabin(CabinAction.WIPERS)
+        run.hold(Hold.WIPERS, true)
         run.run(2f)
         assertTrue("rain ${run.rain} with wipers on", run.rain < 0.05f)
         run.run(20f)
         assertTrue("rain ${run.rain} with wipers on", run.rain < 0.05f)
 
-        run.cabin(CabinAction.WIPERS)
-        run.run(3f)
+        run.hold(Hold.WIPERS, false)
+        run.run(3f + StageRun.WIPER_STROKE)
         assertTrue("it comes back when they stop: ${run.rain}", run.rain > 0.4f)
     }
 
@@ -1106,7 +1107,7 @@ class StageRunTest {
 
         run.cabin(CabinAction.DOOR)
         run.cabin(CabinAction.DOOR)
-        run.run(StageRun.TICK)
+        run.run(StageRun.DOOR_HOLD_SECONDS + StageRun.TICK * 3)
 
         assertFalse(run.doorOpen)
         assertEquals(listOf(Cabin.DOOR_SHUT), cabinCodes())

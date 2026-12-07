@@ -45,6 +45,7 @@ class GameScreen(activity: MainActivity, private val world: WorldLayer? = null) 
     init {
         val session = activity.session
         game.session = session
+        game.hud.minimal = activity.prefs.minimalHud
         game.onPauseRequested = { activity.session?.setPaused(true) }
         game.onCameraRequested = { toggleCamera() }
         game.onGameEvent = ::onEvent
@@ -62,6 +63,7 @@ class GameScreen(activity: MainActivity, private val world: WorldLayer? = null) 
         view.findViewById<View>(R.id.summary_retry).setOnClickListener { tap(); activity.session?.retry() }
         view.findViewById<View>(R.id.summary_next).setOnClickListener { tap(); activity.session?.nextStage() }
         view.findViewById<View>(R.id.summary_leave).setOnClickListener { tap(); leave() }
+        if (online) com.pacenote.rally.voice.VoiceOverlay.attach(activity, view as FrameLayout) // [voice] talking light / hold to talk
         game.requestFocus()
     }
 

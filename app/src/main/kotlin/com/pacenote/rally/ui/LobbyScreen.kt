@@ -24,6 +24,7 @@ class LobbyScreen(activity: MainActivity) : Screen(activity, Ui.Page(activity, R
     private val setup: SetupPanel
     private val act: TextView
     private val hint: TextView
+    private val voiceRow = com.pacenote.rally.voice.VoiceRow(activity) // [voice]
 
     init {
         val c = activity
@@ -46,6 +47,7 @@ class LobbyScreen(activity: MainActivity) : Screen(activity, Ui.Page(activity, R
         them = Ui.text(c, R.style.Text_Status)
         side.add(you, top = 14f)
         side.add(them, top = 4f)
+        side.add(voiceRow.view, top = 12f) // [voice]
         side.add(Ui.button(c, false, R.string.lobby_leave) { activity.showMenu() }, top = 16f, wide = false)
 
         roles = Ui.Chooser(c, R.string.setup_roles) { activity.session?.swapRoles() }
@@ -112,6 +114,7 @@ class LobbyScreen(activity: MainActivity) : Screen(activity, Ui.Page(activity, R
             null, host,
         )
         setup.refresh()
+        voiceRow.update(s.myName, if (here) s.peerName else null) // [voice]
         if (host) {
             act.setText(R.string.lobby_start)
             act.isEnabled = s.canStart

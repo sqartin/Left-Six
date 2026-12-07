@@ -2,6 +2,7 @@ package com.pacenote.core.net
 
 import com.pacenote.core.game.CabinAction
 import com.pacenote.core.game.Callout
+import com.pacenote.core.game.Hold
 import com.pacenote.core.game.Role
 import com.pacenote.core.game.RunResult
 import com.pacenote.core.game.Snapshot
@@ -47,6 +48,8 @@ sealed class Message {
     data class Call(val callout: Callout) : Message()
     data object Flare : Message()
     data class CabinDo(val action: CabinAction) : Message()
+    /** A hand put on ([on]) or taken off something in the cabin. */
+    data class HoldDo(val what: Hold, val on: Boolean) : Message()
 
     data object Ping : Message()
     data object Bye : Message()

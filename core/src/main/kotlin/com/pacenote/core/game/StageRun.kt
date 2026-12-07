@@ -82,6 +82,12 @@ class StageRun(
         private set
     override var tabletGrab = 0f
         private set
+    override var tabletSlide = 0f
+        private set
+    override var tabletShake = 0f
+        private set
+    override var doorPull = 0f
+        private set
     override var clutter = 0
         private set
     override var hornLeft = 0f
@@ -106,6 +112,14 @@ class StageRun(
     override var handbrake = false
         private set
     private var hurt = 0f
+
+    // What the navigator has a hand on. A one-shot chore asked for through [cabin] holds for a moment.
+    private val holding = BooleanArray(Hold.entries.size)
+    private var doorPulse = 0f
+    private var wiperCycle = 0f
+    /** The last knock the cabin took, fading: impacts, scrapes, kerbs. */
+    private var jolt = 0f
+    private var bumpClock = 0f
 
     /** Stage time at each checkpoint; entries beyond [checkpointsPassed] are zero. */
     val splits = FloatArray(track.checkpoints.size)
@@ -152,6 +166,16 @@ class StageRun(
     override val damage get() = min(hurt, WRECK_DAMAGE)
     override fun isHazardHit(id: Int) = hit[id]
 
+    private val wipersHeld get() = holding[Hold.WIPERS.ordinal]
+    private val doorHeld get() = holding[Hold.DOOR.ordinal] || doorPulse > 0f
+
+    /** Whether the navigator has their hand on [what] right now, as asked through [hold]. */
+    fun isHeld(what: Hold): Boolean = holding[what.ordinal]
+
+    /** Both hands rule: reaching for the wipers or the door means letting go of the tablet. */
+    override val tabletHeld: Boolean
+        get() = holding[Hold.TABLET.ordinal] && !wipersHeld && !doorHeld && !tabletDown
+
     val forwardSpeed get() = body.forwardSpeed
     val steerAngle get() = body.steerAngle
     val wheelspin get() = body.wheelspin
@@ -171,7 +195,9 @@ class StageRun(
     fun mess(mud: Float = this.mud, door: Boolean = doorOpen, tablet: Boolean = tabletDown, clutter: Int = this.clutter) {
         this.mud = mud.coerceIn(0f, 1f)
         doorOpen = door
+        if (!door) doorPull = 0f
         tabletDown = tablet
+        if (tablet) tabletSlide = 0f
         this.clutter = clutter.coerceAtLeast(0)
     }
 
@@ -231,17 +257,43 @@ class StageRun(
         return true
     }
 
+    /**
+     * The navigator puts a hand on [what] ([on]) or takes it off. The tablet only stays put while
+     * held; the wipers run while their switch is held; the door shuts once it has been pulled for
+     * [DOOR_HOLD_SECONDS]. Holding the wipers or the door lets go of the tablet.
+     */
+    fun hold(what: Hold, on: Boolean) {
+        if (on && phase == Phase.ENDED) return
+        holding[what.ordinal] = on
+        when (what) {
+            Hold.WIPERS -> if (on) startWipers()
+            Hold.DOOR -> if (!on) doorPull = 0f
+            Hold.TABLET -> Unit
+        }
+    }
+
+    /** Takes every hand off: the navigator has gone, or the run is over. */
+    fun releaseHolds() {
+        for (what in Hold.entries) hold(what, false)
+        doorPulse = 0f
+    }
+
+    private fun startWipers() {
+        if (wipers) return
+        wipers = true
+        wiperCycle = 0f
+        cabinEvent(Cabin.WIPERS_ON)
+    }
+
+    /**
+     * One-shot cabin chores. WIPERS and DOOR are held switches ([hold]); asked for here they are
+     * a short hold: one sweep of the wipers, or one full pull on the door.
+     */
     fun cabin(action: CabinAction) {
         if (phase == Phase.ENDED) return
         when (action) {
-            CabinAction.WIPERS -> {
-                wipers = !wipers
-                cabinEvent(if (wipers) Cabin.WIPERS_ON else Cabin.WIPERS_OFF)
-            }
-            CabinAction.DOOR -> if (doorOpen) {
-                doorOpen = false
-                cabinEvent(Cabin.DOOR_SHUT)
-            }
+            CabinAction.WIPERS -> startWipers()
+            CabinAction.DOOR -> if (doorOpen) doorPulse = DOOR_HOLD_SECONDS + TICK * 2f
             CabinAction.TABLET -> if (tabletDown) {
                 tabletGrab += TABLET_GRAB_STEP
                 if (tabletGrab >= 1f) {
@@ -267,7 +319,7 @@ class StageRun(
         body.yawRate, body.steer, body.slip, offroad, inWater, braking, handbrake, damage, timeLeft,
         elapsed, penalty, impacts, checkpointsPassed, callout, flareLeft, flareCooldown, weather, mud,
         rain, wipers, doorOpen, tabletDown, tabletGrab, clutter, hornLeft, animalId, animalLat,
-        animalFleeing, animalHit,
+        animalFleeing, animalHit, tabletHeld, tabletSlide, tabletShake, doorPull,
     )
 
     // --- the run ----------------------------------------------------------------------------
@@ -463,6 +515,7 @@ class StageRun(
         val into = body.bounce(rx * normalSign, ry * normalSign, restitution, friction)
         if (into > 0.2f && scrapeCooldown <= 0f && body.speed > 1f) {
             scrapeCooldown = SCRAPE_INTERVAL
+            jolt = max(jolt, SCRAPE_JOLT)
             events += GameEvent(EventType.SCRAPE)
         }
         return into
@@ -502,10 +555,75 @@ class StageRun(
         if (wipers) {
             mud = max(0f, mud - WIPE_MUD * dt)
             rain = max(0f, rain - WIPE_RAIN * dt)
+            // Let go, and the blades finish the sweep they are on before they park.
+            wiperCycle += dt / WIPER_STROKE
+            if (wiperCycle >= 1f) {
+                wiperCycle -= 1f
+                if (!wipersHeld) {
+                    wipers = false
+                    wiperCycle = 0f
+                    cabinEvent(Cabin.WIPERS_OFF)
+                }
+            }
         } else if (weather == Weather.CLEAR || weather == Weather.FOG) {
             rain = max(0f, rain - DRY_RATE * dt)
         }
+        stepDoor(dt)
         if (tabletDown) tabletGrab = max(0f, tabletGrab - TABLET_SLIP * dt)
+        stepTablet(dt)
+    }
+
+    private fun stepDoor(dt: Float) {
+        val held = doorHeld
+        doorPulse = max(0f, doorPulse - dt)
+        if (!doorOpen || !held) {
+            doorPull = 0f
+            return
+        }
+        doorPull += dt / DOOR_HOLD_SECONDS
+        if (doorPull >= 1f - 1e-4f) {
+            doorPull = 0f
+            doorPulse = 0f
+            doorOpen = false
+            cabinEvent(Cabin.DOOR_SHUT)
+        }
+    }
+
+    /**
+     * The tablet on the navigator's knees. Cornering, braking, accelerating and a rough road all
+     * work it loose; held, it only shakes. Let go long enough and it ends up on the floor.
+     */
+    private fun stepTablet(dt: Float) {
+        val v = body.speed
+        jolt = max(0f, jolt - JOLT_FADE * dt)
+        val rough = surface.rough * min(1f, v / ROUGH_SPEED)
+        // A rough road is felt as a run of small knocks, not a steady push.
+        bumpClock += v * dt
+        val bump = rough * (0.5f + 0.5f * sin(bumpClock * 0.9f) * sin(bumpClock * 2.3f + 1f))
+        val lateral = abs(body.lateralAccel) / CarPhysics.G
+        val longitudinal = abs(body.forwardAccel) / CarPhysics.G
+        tabletShake = min(1f, bump * SHAKE_PER_ROUGH + jolt + (lateral + longitudinal) * SHAKE_PER_G)
+
+        if (tabletDown) {
+            tabletSlide = 0f
+            return
+        }
+        if (tabletHeld) {
+            tabletSlide = max(0f, tabletSlide - HELD_SETTLE * dt)
+            return
+        }
+        val push = SLIDE_PER_G * (max(0f, lateral - LATERAL_GRIP) + max(0f, longitudinal - LONGITUDINAL_GRIP)) +
+            SLIDE_PER_ROUGH * bump + SLIDE_PER_JOLT * jolt
+        tabletSlide = (tabletSlide + (push - SETTLE) * dt).coerceIn(0f, 1f)
+        if (tabletSlide >= 1f) dropTablet()
+    }
+
+    private fun dropTablet() {
+        if (tabletDown) return
+        tabletDown = true
+        tabletGrab = 0f
+        tabletSlide = 0f
+        cabinEvent(Cabin.TABLET_DROP)
     }
 
     /** A hit throws the cabin about: the harder it is, the more comes loose. */
@@ -514,10 +632,13 @@ class StageRun(
             clutter++
             cabinEvent(Cabin.CLUTTER)
         }
-        if (severity >= TABLET_SEVERITY && !tabletDown) {
-            tabletDown = true
-            tabletGrab = 0f
-            cabinEvent(Cabin.TABLET_DROP)
+        jolt = max(jolt, min(1f, JOLT_PER_SEVERITY * severity))
+        if (!tabletDown) {
+            if (severity >= (if (tabletHeld) TABLET_HELD_SEVERITY else TABLET_SEVERITY)) {
+                dropTablet()
+            } else if (!tabletHeld) {
+                tabletSlide = min(1f, tabletSlide + SLIDE_PER_SEVERITY * severity)
+            }
         }
         if (severity >= DOOR_SEVERITY && !doorOpen) {
             doorOpen = true
@@ -586,6 +707,7 @@ class StageRun(
             progress = if (outcome == Outcome.FINISHED) 1f else hundredths(progress),
         )
         events += GameEvent(EventType.STAGE_END, arg = outcome.ordinal)
+        releaseHolds()
     }
 
     private fun hundredths(value: Float): Float = (value * 100f).roundToInt() / 100f
@@ -606,9 +728,37 @@ class StageRun(
         const val TABLET_SEVERITY = 0.45f
         const val DOOR_SEVERITY = 0.62f
         const val MAX_CLUTTER = 3
+        /** A knock this hard throws the tablet even out of a hand holding it. */
+        const val TABLET_HELD_SEVERITY = 0.8f
+        /** Seconds the door has to be pulled, without letting go, to shut it. */
+        const val DOOR_HOLD_SECONDS = 0.8f
+        /** Seconds for one sweep of the wipers, there and back. */
+        const val WIPER_STROKE = 0.9f
         /** Taps it takes to pick the tablet up are one over this. */
         const val TABLET_GRAB_STEP = 0.34f
         private const val TABLET_SLIP = 0.15f
+
+        // The tablet on the navigator's knees. Slide is 0 (where it should be) to 1 (gone).
+        /** G the tablet sits through without moving, sideways and fore-and-aft. */
+        private const val LATERAL_GRIP = 0.35f
+        private const val LONGITUDINAL_GRIP = 0.4f
+        /** Slide per second per g beyond the grip. */
+        private const val SLIDE_PER_G = 0.3f
+        /** Slide per second on the roughest road at speed. */
+        private const val SLIDE_PER_ROUGH = 0.5f
+        private const val SLIDE_PER_JOLT = 0.6f
+        /** Slide added by a knock too light to throw it outright, per unit of severity. */
+        private const val SLIDE_PER_SEVERITY = 0.9f
+        /** How fast it settles back when nothing pushes it, per second; held, much faster. */
+        private const val SETTLE = 0.08f
+        private const val HELD_SETTLE = 1.5f
+        /** Speed at which a rough road is felt in full, m/s. */
+        private const val ROUGH_SPEED = 22f
+        private const val SHAKE_PER_ROUGH = 0.7f
+        private const val SHAKE_PER_G = 0.25f
+        private const val JOLT_PER_SEVERITY = 1.4f
+        private const val SCRAPE_JOLT = 0.35f
+        private const val JOLT_FADE = 2.5f
         private const val DOOR_DRAG = 0.045f
         private const val DOOR_PULL = 0.004f
         private const val SPLASH_MUD = 0.45f

@@ -6,6 +6,7 @@ import android.graphics.Path
 import android.graphics.RectF
 import com.pacenote.core.game.CabinAction
 import com.pacenote.core.game.Callout
+import com.pacenote.core.game.Hold
 import com.pacenote.core.game.Phase
 import com.pacenote.core.game.Readout
 import com.pacenote.core.game.RunView
@@ -29,6 +30,10 @@ import kotlin.math.sqrt
  * The navigator's desk: a strip map of the road ahead, the roadbook that spells it out note by
  * note, and the buttons that put a call on the driver's screen. This is the only place the whole
  * road is visible; the driver's screen never draws any of it.
+ *
+ * The tablet has to be held: a grip down its left edge takes one thumb, and the car's motion
+ * shakes the whole page about, more when nobody is holding it, until a loose tablet slides off.
+ * Wipers and door are worked by holding their switches, which means letting go of the grip.
  */
 class NavigatorRenderer(private val type: Type, private val words: Words) {
 
@@ -43,19 +48,45 @@ class NavigatorRenderer(private val type: Type, private val words: Words) {
 
     private val cabin = Array(3) { RectF() }
     private val desk = RectF()
+    /** The strip down the tablet's left edge that the navigator keeps a thumb on. */
+    val gripRect = RectF()
     private var tabletDown = false
     private var clutter = 0
     private var cabinTapped: CabinAction? = null
+    /** What this device's navigator is holding right now, before the driving device has heard. */
+    private val heldHere = BooleanArray(Hold.entries.size)
 
-    /** What a touch at ([x], [y]) does in the cabin, if anything. */
+    /** What a touch at ([x], [y]) takes hold of, if anything: the grip, the wipers or the door. */
+    fun holdAt(x: Float, y: Float): Hold? {
+        if (gripRect.contains(x, y)) return Hold.TABLET
+        if (cabin[0].contains(x, y)) return Hold.WIPERS
+        if (cabin[1].contains(x, y)) return Hold.DOOR
+        return null
+    }
+
+    /** The switch or strip a hold is worked from. */
+    fun rectOf(what: Hold): RectF = when (what) {
+        Hold.TABLET -> gripRect
+        Hold.WIPERS -> cabin[0]
+        Hold.DOOR -> cabin[1]
+    }
+
+    /** What a tap at ([x], [y]) does in the cabin, if anything. Held switches are [holdAt]. */
     fun cabinAt(x: Float, y: Float): CabinAction? {
-        for (i in 0..2) if (cabin[i].contains(x, y)) return CABIN_ROW[i]
+        if (cabin[2].contains(x, y)) return CabinAction.HORN
         if (desk.contains(x, y)) {
             if (tabletDown) return CabinAction.TABLET
             if (clutter > 0) return CabinAction.CLUTTER
         }
         return null
     }
+
+    /** Lights a held switch or the grip at once, before the driving device has answered. */
+    fun showHeld(what: Hold, on: Boolean) {
+        heldHere[what.ordinal] = on
+    }
+
+    fun isShownHeld(what: Hold): Boolean = heldHere[what.ordinal]
 
     fun onCabinTap(action: CabinAction) {
         cabinTapped = action
@@ -98,9 +129,11 @@ class NavigatorRenderer(private val type: Type, private val words: Words) {
         for (i in 0..2) cabin[i].set(area.left + u + third * i + u * 0.2f, cabinTop, area.left + u + third * (i + 1) - u * 0.2f, cabinBottom)
         val top = headerBottom + u * 0.9f
         val bottom = cabinTop - u * 0.7f
-        desk.set(area.left + u, top, area.right - u, bottom)
-        val mapW = (area.width() * 0.36f).coerceIn(u * 8.5f, u * 30f)
-        map.set(area.left + u, top, area.left + u + mapW, bottom)
+        gripRect.set(area.left + u, top, area.left + u + u * GRIP_WIDTH, bottom)
+        val left = gripRect.right + u * 0.6f
+        desk.set(left, top, area.right - u, bottom)
+        val mapW = (area.width() * 0.36f - u * GRIP_WIDTH).coerceIn(u * 8.5f, u * 30f)
+        map.set(left, top, left + mapW, bottom)
         book.set(map.right + u, top, area.right - u, bottom)
         val side = u * 3.6f
         pauseRect.set(area.right - u - side, area.top + u * 0.7f, area.right - u, area.top + u * 0.7f + side)
@@ -113,6 +146,7 @@ class NavigatorRenderer(private val type: Type, private val words: Words) {
     }
 
     fun draw(canvas: Canvas, area: RectF, run: RunView, dt: Float, showPause: Boolean) {
+        val u = unit
         clock += dt
         tapAge += dt
         val track = run.track
@@ -125,13 +159,21 @@ class NavigatorRenderer(private val type: Type, private val words: Words) {
         drawHeader(canvas, area, run, showPause)
         tabletDown = run.tabletDown
         clutter = run.clutter
+        val held = gripped(run)
         if (run.tabletDown) {
             drawFloor(canvas, run)
         } else {
+            canvas.save()
+            shakeTablet(canvas, run, held)
             drawMap(canvas, run, dt)
             drawBook(canvas, run)
             drawClutter(canvas, run)
+            canvas.restore()
+            if (!held && run.tabletSlide > SLIP_WARNING && (clock * 4f).toInt() % 2 == 0) {
+                type.tight(canvas, words.slipping, desk.centerX(), desk.top + u * 2.6f, u * 2.2f, Ink.RED, Paint.Align.CENTER)
+            }
         }
+        drawGrip(canvas, run, held)
         drawCabin(canvas, run)
         drawButtons(canvas, run)
     }
@@ -546,6 +588,61 @@ class NavigatorRenderer(private val type: Type, private val words: Words) {
 
     // --- callouts and the flare -----------------------------------------------------------------
 
+    // --- the tablet in the hand -----------------------------------------------------------------
+
+    /** Held here and not let go for the dash, or held as far as the driving device knows. */
+    private fun gripped(run: RunView): Boolean =
+        !run.tabletDown && (run.tabletHeld || (heldHere[Hold.TABLET.ordinal] && !heldHere[Hold.WIPERS.ordinal] && !heldHere[Hold.DOOR.ordinal]))
+
+    /**
+     * Moves the page the way the car moves the tablet: a jitter as big as the jolts (a hand
+     * damps most of it), and a loose tablet sliding off the knees, tilting as it goes.
+     */
+    private fun shakeTablet(canvas: Canvas, run: RunView, held: Boolean) {
+        val u = unit
+        val amplitude = u * run.tabletShake * (if (held) HELD_JITTER else LOOSE_JITTER)
+        val dx = amplitude * (sin(clock * 47f) * 0.7f + sin(clock * 83f + 1.3f) * 0.3f)
+        val dy = amplitude * (sin(clock * 59f + 0.4f) * 0.7f + sin(clock * 101f) * 0.3f)
+        val slide = if (held) 0f else run.tabletSlide
+        canvas.translate(dx + slide * u * SLIDE_ACROSS, dy + slide * u * SLIDE_DOWN)
+        canvas.rotate(slide * SLIDE_TILT, desk.centerX(), desk.bottom)
+    }
+
+    /** The rubber strip down the tablet's left edge. Lit while a thumb is on it. */
+    private fun drawGrip(canvas: Canvas, run: RunView, held: Boolean) {
+        val u = unit
+        val r = gripRect
+        val warn = !held && !run.tabletDown && run.tabletSlide > SLIP_WARNING
+        fill.color = when {
+            held -> Ink.AMBER
+            warn && (clock * 4f).toInt() % 2 == 0 -> Ink.RED
+            else -> Ink.SLATE
+        }
+        canvas.drawRect(r, fill)
+        line.color = if (held) Ink.HEADLAMP else if (warn) Ink.RED else Ink.RULE
+        line.strokeWidth = max(1.5f, u * 0.12f)
+        canvas.drawRect(r, line)
+        // Ridges, so it reads as something to hold.
+        line.color = if (held) Ink.alpha(Ink.ASPHALT, 0.5f) else Ink.RULE
+        line.strokeWidth = max(1f, u * 0.1f)
+        var y = r.top + u * 1.2f
+        val labelTop = r.centerY() - u * 3.2f
+        val labelBottom = r.centerY() + u * 3.2f
+        while (y < r.bottom - u * 0.8f) {
+            if (y < labelTop || y > labelBottom) canvas.drawLine(r.left + u * 0.7f, y, r.right - u * 0.7f, y, line)
+            y += u * 0.9f
+        }
+        // The slide so far, as a bar up the strip's edge.
+        if (!held && run.tabletSlide > 0.02f && !run.tabletDown) {
+            fill.color = Ink.RED
+            canvas.drawRect(r.right - u * 0.45f, r.bottom - r.height() * run.tabletSlide, r.right - u * 0.1f, r.bottom, fill)
+        }
+        canvas.save()
+        canvas.rotate(-90f, r.centerX(), r.centerY())
+        type.tight(canvas, words.grip, r.centerX(), r.centerY() + u * 0.6f, u * 1.7f, if (held) Ink.ASPHALT else Ink.HEADLAMP, Paint.Align.CENTER)
+        canvas.restore()
+    }
+
     // --- the cabin ----------------------------------------------------------------------------
 
     /** The tablet has been thrown onto the floor: no map and no notes until it is picked up. */
@@ -610,7 +707,12 @@ class NavigatorRenderer(private val type: Type, private val words: Words) {
                 CabinAction.DOOR -> run.doorOpen
                 else -> run.animalId >= 0 && !run.animalFleeing && !run.animalHit
             }
-            val on = when (action) {
+            val pressed = when (action) {
+                CabinAction.WIPERS -> heldHere[Hold.WIPERS.ordinal]
+                CabinAction.DOOR -> heldHere[Hold.DOOR.ordinal]
+                else -> false
+            }
+            val on = pressed || when (action) {
                 CabinAction.WIPERS -> run.wipers
                 CabinAction.HORN -> run.hornLeft > 0f
                 else -> false
@@ -622,7 +724,12 @@ class NavigatorRenderer(private val type: Type, private val words: Words) {
                 else -> Ink.SLATE
             }
             canvas.drawRect(r, fill)
-            line.color = if (cabinTapped == action && tapAge < TAP_SECONDS) Ink.HEADLAMP else if (alert) Ink.RED else Ink.RULE
+            if (action == CabinAction.DOOR && run.doorOpen && run.doorPull > 0f) {
+                // How far the door has been pulled towards shut.
+                fill.color = Ink.AMBER
+                canvas.drawRect(r.left, r.top, r.left + r.width() * run.doorPull.coerceIn(0f, 1f), r.top + u * 0.6f, fill)
+            }
+            line.color = if (pressed || cabinTapped == action && tapAge < TAP_SECONDS) Ink.HEADLAMP else if (alert) Ink.RED else Ink.RULE
             line.strokeWidth = max(1.5f, u * 0.09f)
             canvas.drawRect(r, line)
             val ink = if (on) Ink.ASPHALT else Ink.HEADLAMP
@@ -637,6 +744,11 @@ class NavigatorRenderer(private val type: Type, private val words: Words) {
                 else -> if (alert) words.animalAhead else words.hornIdle
             }
             type.tight(canvas, label, r.centerX(), r.top + u * 2.1f, u * 1.9f, ink, Paint.Align.CENTER)
+            val tag = type.plainWidth(words.hold, u)
+            if (action != CabinAction.HORN && type.tightWidth(label, u * 1.9f) + tag * 2f + u * 2f < r.width()) {
+                // A held switch, not a button: say so in its corner, where there is room.
+                type.plain(canvas, words.hold, r.right - u * 0.5f, r.top + u * 1.3f, u, if (on) Ink.ASPHALT else Ink.DUST, Paint.Align.RIGHT)
+            }
             type.plain(canvas, status, r.centerX(), r.bottom - u * 0.6f, u * 1.15f, if (on) Ink.ASPHALT else if (alert) Ink.HEADLAMP else Ink.DUST, Paint.Align.CENTER)
         }
     }
@@ -693,6 +805,16 @@ class NavigatorRenderer(private val type: Type, private val words: Words) {
         const val FLARE_RANGE = 170f
         const val URGENT_WITHIN = 150f
         const val TAP_SECONDS = 0.18f
+        /** Width of the grip strip, in units. */
+        const val GRIP_WIDTH = 3.4f
+        /** Jitter of the page per unit of shake, in units: in a hand, and loose. */
+        const val HELD_JITTER = 0.25f
+        const val LOOSE_JITTER = 0.8f
+        /** How far a tablet on the point of falling has moved: across, down (units), and tilted (degrees). */
+        const val SLIDE_ACROSS = 3.5f
+        const val SLIDE_DOWN = 2.5f
+        const val SLIDE_TILT = 9f
+        const val SLIP_WARNING = 0.3f
         val CABIN_ROW = arrayOf(CabinAction.WIPERS, CabinAction.DOOR, CabinAction.HORN)
         val CLUTTER_X = floatArrayOf(0.06f, 0.5f, 0.28f)
         val CLUTTER_Y = floatArrayOf(0.12f, 0.3f, 0.5f)

@@ -52,6 +52,10 @@ class Prefs(context: Context) {
     var reducedGraphics: Boolean
         get() = store.getBoolean("reduced", false)
         set(value) = store.edit().putBoolean("reduced", value).apply()
+    /** The driver's HUD without speed, gear and progress: the driver's-seat camera has its own dials. */
+    var minimalHud: Boolean
+        get() = store.getBoolean("minimal_hud", true)
+        set(value) = store.edit().putBoolean("minimal_hud", value).apply()
     /** 0 behind the car, 1 on the bonnet, 2 in the driver's seat. */
     var camera: Int
         get() = store.getInt("camera", CAMERA_COCKPIT).coerceIn(0, CAMERAS - 1)

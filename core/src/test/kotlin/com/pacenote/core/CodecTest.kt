@@ -2,6 +2,7 @@ package com.pacenote.core
 
 import com.pacenote.core.game.CabinAction
 import com.pacenote.core.game.Callout
+import com.pacenote.core.game.Hold
 import com.pacenote.core.game.Medal
 import com.pacenote.core.game.Outcome
 import com.pacenote.core.game.Phase
@@ -36,6 +37,7 @@ class CodecTest {
         callout = Callout.BRAKE, flareLeft = 1.5f, flareCooldown = 11.5f, weather = Weather.SNOW,
         mud = 0.25f, rain = 0.75f, wipers = true, doorOpen = true, tabletDown = true, tabletGrab = 0.5f,
         clutter = 3, hornLeft = 0.5f, animalId = 2, animalLat = -3.25f, animalFleeing = true, animalHit = true,
+        tabletHeld = true, tabletSlide = 0.37f, tabletShake = 0.82f, doorPull = 0.64f,
     )
 
     private val setup = Setup(stage = 2, hostRole = Role.NAVIGATOR, time = TimeOfDay.NIGHT, weather = Weather.FOG, car = 1)
@@ -71,12 +73,32 @@ class CodecTest {
         for (ask in Message.Ask.entries) assertEquals(Message.Request(ask), roundTrip(Message.Request(ask)))
         for (c in Callout.entries) assertEquals(Message.Call(c), roundTrip(Message.Call(c)))
         for (a in CabinAction.entries) assertEquals(Message.CabinDo(a), roundTrip(Message.CabinDo(a)))
+        for (h in Hold.entries) for (on in listOf(true, false)) assertEquals(Message.HoldDo(h, on), roundTrip(Message.HoldDo(h, on)))
         for (t in EventType.entries) assertEquals(Message.Event(GameEvent(t, 0.5f, 3)), roundTrip(Message.Event(GameEvent(t, 0.5f, 3))))
         for (role in Role.entries) for (time in TimeOfDay.entries) for (weather in Weather.entries) {
             val s = Setup(stage = 3, hostRole = role, time = time, weather = weather, car = 2)
             assertEquals(Message.Lobby(s, true), roundTrip(Message.Lobby(s, true)))
             assertEquals(Message.Start(s, 7L), roundTrip(Message.Start(s, 7L)))
         }
+    }
+
+    @Test
+    fun `a hold travels as a short line and a mangled one is refused`() {
+        assertEquals("O|1|1", Codec.encode(Message.HoldDo(Hold.WIPERS, true)))
+        assertEquals("O|0|0", Codec.encode(Message.HoldDo(Hold.TABLET, false)))
+        for (bad in listOf("O", "O|1", "O|1|2", "O|3|1", "O|-1|0", "O|x|1", "O|1|1|1")) assertNull(bad, Codec.decode(bad))
+    }
+
+    @Test
+    fun `the tablet and the door handle travel in the snapshot`() {
+        val got = (roundTrip(Message.Snap(snapshot)) as Message.Snap).snapshot
+        assertTrue(got.tabletHeld)
+        assertEquals(0.37f, got.tabletSlide, 0f)
+        assertEquals(0.82f, got.tabletShake, 0f)
+        assertEquals(0.64f, got.doorPull, 0f)
+        // An older snapshot line, without them, is not this version's and is refused.
+        val line = Codec.encode(Message.Snap(snapshot))
+        assertNull(Codec.decode(line.substringBeforeLast('|').substringBeforeLast('|').substringBeforeLast('|')))
     }
 
     @Test
@@ -88,13 +110,13 @@ class CodecTest {
     fun `each flag in a snapshot travels on its own`() {
         val quiet = snapshot.copy(
             paused = false, offroad = false, inWater = false, braking = false, handbrake = false, wipers = false,
-            doorOpen = false, tabletDown = false, animalFleeing = false, animalHit = false,
+            doorOpen = false, tabletDown = false, animalFleeing = false, animalHit = false, tabletHeld = false,
         )
         val one = listOf<(Snapshot) -> Snapshot>(
             { it.copy(paused = true) }, { it.copy(offroad = true) }, { it.copy(inWater = true) },
             { it.copy(braking = true) }, { it.copy(handbrake = true) }, { it.copy(wipers = true) },
             { it.copy(doorOpen = true) }, { it.copy(tabletDown = true) }, { it.copy(animalFleeing = true) },
-            { it.copy(animalHit = true) },
+            { it.copy(animalHit = true) }, { it.copy(tabletHeld = true) },
         )
 
         assertEquals(Message.Snap(quiet), roundTrip(Message.Snap(quiet)))
@@ -132,10 +154,10 @@ class CodecTest {
             assertEquals(
                 sent.copy(x = 0f, y = 0f, heading = 0f, vx = 0f, vy = 0f, yawRate = 0f, steer = 0f, slip = 0f, damage = 0f,
                     timeLeft = 0f, elapsed = 0f, countdown = 0f, flareLeft = 0f, flareCooldown = 0f, mud = 0f, rain = 0f,
-                    tabletGrab = 0f, hornLeft = 0f, animalLat = 0f, penalty = 0f),
+                    tabletGrab = 0f, hornLeft = 0f, animalLat = 0f, penalty = 0f, tabletSlide = 0f, tabletShake = 0f, doorPull = 0f),
                 got.copy(x = 0f, y = 0f, heading = 0f, vx = 0f, vy = 0f, yawRate = 0f, steer = 0f, slip = 0f, damage = 0f,
                     timeLeft = 0f, elapsed = 0f, countdown = 0f, flareLeft = 0f, flareCooldown = 0f, mud = 0f, rain = 0f,
-                    tabletGrab = 0f, hornLeft = 0f, animalLat = 0f, penalty = 0f),
+                    tabletGrab = 0f, hornLeft = 0f, animalLat = 0f, penalty = 0f, tabletSlide = 0f, tabletShake = 0f, doorPull = 0f),
             )
             checked++
         }

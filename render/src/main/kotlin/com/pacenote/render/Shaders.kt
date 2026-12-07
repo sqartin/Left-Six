@@ -255,7 +255,7 @@ void main() {
             albedo *= 1.0 - 0.3 * rut;
             gloss = (0.25 + 0.45 * wet) * (0.35 + 0.65 * rut);
             shine = 30.0;
-            puddle = max(puddle, (0.4 + 0.6 * wet) * smoothstep(0.62, 0.7, pool + 0.2 * rut));
+            puddle = max(puddle, (0.25 + 0.75 * wet) * smoothstep(0.66, 0.74, pool + 0.2 * rut));
         } else {
             snow = 1.0;
         }

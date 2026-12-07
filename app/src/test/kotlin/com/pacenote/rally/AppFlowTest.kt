@@ -318,6 +318,33 @@ class AppFlowTest {
     }
 
     @Test
+    fun `the loading cover makes way once the stage is up, with the frame loop and animations running`() {
+        activity.showMenu()
+        var world: SlowWorld? = null
+        MainActivity.worldFactory = { SlowWorld(it).also { w -> world = w } }
+        tap(activity.getString(R.string.menu_play))
+        frames(1f)
+        val cover = activity.root.findViewById<View>(R.id.loading_cover)
+        assertEquals("no loading cover while the stage builds", View.VISIBLE, cover.visibility)
+
+        // As on a phone: the clock moves, and on each vsync the app's frame loop and the view
+        // animations both run, rather than the app's frames alone as in the other tests.
+        world!!.built = true
+        val was = ShadowChoreographer.getFrameDelay()
+        val tick = java.time.Duration.ofMillis(16)
+        ShadowChoreographer.setFrameDelay(tick)
+        try {
+            // Through the countdown, and far longer than the cover takes to fade.
+            repeat(360) { shadowOf(Looper.getMainLooper()).idleFor(tick) }
+        } finally {
+            ShadowChoreographer.setFrameDelay(was)
+        }
+        assertFalse("the stage never came up", game().hud.loading)
+        assertEquals(Phase.RUNNING, activity.session!!.run!!.phase)
+        assertEquals("the loading cover stayed over the cockpit (alpha ${cover.alpha})", View.GONE, cover.visibility)
+    }
+
+    @Test
     fun `the solo screen sets the stage, the light, the weather, the car and the navigator`() {
         tap(activity.getString(R.string.menu_solo))
         snap("solo")

@@ -66,6 +66,7 @@ class GameScreen(activity: MainActivity, private val world: WorldLayer? = null) 
     private var before = SplitBoard.EMPTY
     private var bestBefore: Float? = null
     private var covering: RunView? = null
+    private var uncovering = false
     private var coverStart = 0
 
     override val usesBackdrop: Boolean get() = false
@@ -279,19 +280,24 @@ class GameScreen(activity: MainActivity, private val world: WorldLayer? = null) 
     /** What is about to be driven, over the instruments, until the 3D stage is up. */
     private fun cover(run: RunView, on: Boolean) {
         if (!on) {
-            if (loadingCover.visibility == View.VISIBLE) {
+            // Started once, not once a frame: animate() again would restart the fade from where it
+            // stands before it has moved, and the cover would stay over the cockpit for good.
+            if (loadingCover.visibility == View.VISIBLE && !uncovering) {
+                uncovering = true
                 if (Backdrop.animationsOn(activity)) {
-                    loadingCover.animate().alpha(0f).setDuration(260).withEndAction { loadingCover.visibility = View.GONE }.start()
+                    loadingCover.animate().alpha(0f).setDuration(260).withEndAction(::uncovered).start()
                 } else {
-                    loadingCover.visibility = View.GONE
+                    uncovered()
                 }
             }
             return
         }
-        if (covering === run && loadingCover.visibility == View.VISIBLE) return
+        if (covering === run && loadingCover.visibility == View.VISIBLE && !uncovering) return
         covering = run
+        uncovering = false
+        loadingCover.animate().cancel()
         val c = activity
-        loadingCover.removeAllViews()
+        clearCover()
         loadingCover.alpha = 1f
         loadingCover.visibility = View.VISIBLE
         loadingCover.background = null
@@ -320,6 +326,15 @@ class GameScreen(activity: MainActivity, private val world: WorldLayer? = null) 
         })
     }
 
+    /** The cover has gone: nothing of it left to draw or turn. */
+    private fun uncovered() {
+        uncovering = false
+        loadingCover.visibility = View.GONE
+        clearCover()
+    }
+
+    private fun clearCover() = loadingCover.removeAllViews()
+
     /** A small square that turns while the stage builds, so the wait reads as work. */
     private class Progress(c: android.content.Context, colour: Int) : View(c) {
         init {
@@ -329,6 +344,12 @@ class GameScreen(activity: MainActivity, private val world: WorldLayer? = null) 
             if (Backdrop.animationsOn(c)) {
                 animate().rotationBy(36000f).setDuration(100_000L).setInterpolator(android.view.animation.LinearInterpolator()).start()
             }
+        }
+
+        // Taken off with the cover: it stops turning, rather than run on for the full 100 s.
+        override fun onDetachedFromWindow() {
+            animate().cancel()
+            super.onDetachedFromWindow()
         }
     }
 

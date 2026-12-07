@@ -69,6 +69,7 @@ class WorldView(context: Context, quality: Float, private val paint: Int) : Worl
     private var showBuiltFor: ShowKey? = null
     private var showOnScreen: ShowKey? = null
     private var lastShowNanos = 0L
+    @Volatile private var showIntro = true
 
     override val view: View get() = surface
 
@@ -88,7 +89,8 @@ class WorldView(context: Context, quality: Float, private val paint: Int) : Worl
 
     override fun ready(run: RunView): Boolean = onScreen === run
 
-    override fun showcase(stageIndex: Int, carIndex: Int, paint: Int, time: TimeOfDay, weather: Weather) {
+    override fun showcase(stageIndex: Int, carIndex: Int, paint: Int, time: TimeOfDay, weather: Weather, intro: Boolean) {
+        showIntro = intro
         val key = ShowKey(
             stageIndex.coerceIn(0, Stages.all.size - 1), carIndex.coerceIn(0, Garage.cars.size - 1), paint, time, weather,
         )
@@ -192,6 +194,8 @@ class WorldView(context: Context, quality: Float, private val paint: Int) : Worl
         }
         if (showOnScreen != want || !renderer.showingShowcase) {
             renderer.showcase(scene)
+            // Straight onto the orbit when the phone asks for no animations.
+            if (!showIntro) renderer.showcaseTime = SHOWCASE_INTRO
             showOnScreen = want
             builtFor = null
             lastShowNanos = now
@@ -245,5 +249,10 @@ class WorldView(context: Context, quality: Float, private val paint: Int) : Worl
             if (kick > 0f) renderer.shake(kick)
             renderer.draw(drawing, dt.coerceAtMost(0.1f))
         }
+    }
+
+    private companion object {
+        /** Seconds of the showcase's opening move (the renderer's Camera.SHOWCASE_INTRO). */
+        const val SHOWCASE_INTRO = 4.5f
     }
 }

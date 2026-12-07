@@ -35,9 +35,13 @@ interface WorldLayer {
      * the background (the view shows a plain dark frame until then, typically a second or two
      * on a phone) and then animates on its own, redrawing continuously while the view is
      * attached and resumed. Calling it again with other arguments switches scene; [show] (a
-     * stage starting) or [stopShowcase] ends it. The default does nothing.
+     * stage starting) or [stopShowcase] ends it. With [intro] false (the phone is set to remove
+     * animations) the opening move is skipped and the camera starts on the orbit. The default
+     * does nothing.
      */
-    fun showcase(stageIndex: Int, carIndex: Int, paint: Int, time: TimeOfDay = TimeOfDay.DUSK, weather: Weather = Weather.CLEAR) {}
+    fun showcase(
+        stageIndex: Int, carIndex: Int, paint: Int, time: TimeOfDay = TimeOfDay.DUSK, weather: Weather = Weather.CLEAR, intro: Boolean = true,
+    ) {}
 
     /** Ends the showcase and stops the continuous redraw. The default does nothing. */
     fun stopShowcase() {}

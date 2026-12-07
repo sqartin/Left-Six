@@ -96,7 +96,10 @@ class AppFlowTest {
     private fun says(label: String, a: MainActivity = activity) = all(a.root).filterIsInstance<TextView>().any { it.text.toString().contains(label) }
 
     private fun tap(label: String, a: MainActivity = activity) {
-        val view = find(label, a) ?: throw AssertionError("nothing on screen says \"$label\"")
+        val words = find(label, a) ?: throw AssertionError("nothing on screen says \"$label\"")
+        // A label inside a larger touch target (the menu's entries) is pressed through that target.
+        var view: View = words
+        while (!view.hasOnClickListeners()) view = view.parent as? View ?: break
         assertTrue("\"$label\" is not a button", view.hasOnClickListeners() && view.isEnabled)
         view.performClick()
         settle(a)
@@ -131,7 +134,7 @@ class AppFlowTest {
     // --- the menu ---------------------------------------------------------------------------------
 
     @Test
-    fun `every menu button leads somewhere and back brings the menu again`() {
+    fun `every menu entry leads somewhere and back brings the menu again`() {
         snap("menu")
         val places = listOf(
             R.string.menu_online to OnlineScreen::class.java,
@@ -145,6 +148,57 @@ class AppFlowTest {
             tap(activity.getString(R.string.lobby_back))
             assertTrue(activity.screen is MenuScreen)
         }
+    }
+
+    @Test
+    fun `drive now on the menu goes straight into a stage`() {
+        tap(activity.getString(R.string.menu_play))
+        assertTrue(activity.screen is GameScreen)
+    }
+
+    @Test
+    fun `the menu's timing board shows the stage, the best time on it, its medal and the car`() {
+        val stage = com.pacenote.core.game.Stages.all[1]
+        activity.prefs.stage = stage.index
+        activity.prefs.car = 2
+        activity.prefs.paint = 1
+        activity.showMenu()
+        settle()
+        assertTrue("the stage is not named", says(stage.name))
+        assertTrue("an empty board does not say so", says(activity.getString(R.string.best_none)))
+        assertTrue("the car is not named", says(com.pacenote.core.game.Garage.car(2).name))
+        assertTrue("Drive now does not say where it goes", says(activity.getString(R.string.menu_play_about, stage.name)))
+
+        activity.bestTimes.submit(stage.index, stage.goldTime - 1f)
+        activity.showMenu()
+        snap("menu-best")
+        assertTrue(says(com.pacenote.core.game.Readout.stageTime(stage.goldTime - 1f)))
+        assertTrue(says(activity.getString(R.string.medal_gold)))
+        assertTrue(says(activity.getString(R.string.menu_best)))
+
+        // The board is a way to change the stage too.
+        val board = all(activity.root).first { it.contentDescription == activity.getString(R.string.menu_stage_card, stage.name) }
+        board.performClick()
+        settle()
+        assertTrue(activity.screen is SoloScreen)
+    }
+
+    @Test
+    fun `a mock of the menu over a frame of the 3D showcase`() {
+        // The renderer's own still of the showcase, when it has been made (render's shot tests).
+        val shot = java.io.File("../render/build/shots/showcase_farm_4_orbit.png")
+        org.junit.Assume.assumeTrue(shot.exists())
+        activity.prefs.stage = 0
+        activity.prefs.paint = 1
+        activity.bestTimes.submit(0, com.pacenote.core.game.Stages.all[0].silverTime - 2f)
+        activity.showMenu()
+        val menu = activity.root.getChildAt(0) as ViewGroup
+        menu.removeViewAt(0)
+        menu.addView(android.widget.ImageView(activity).apply {
+            scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+            setImageBitmap(android.graphics.BitmapFactory.decodeFile(shot.path))
+        }, 0, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        snap("menu-showcase")
     }
 
     // --- solo -------------------------------------------------------------------------------------

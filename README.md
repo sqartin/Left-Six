@@ -39,11 +39,11 @@ veri; aynı ağda olmaları gerekmez).
 
 1. `dist/pacenote-rally.apk` dosyasını GitHub'dan **iki telefona** indir ve aç (Android
    "bilinmeyen kaynaklardan yükleme" izni ister).
-2. **Telefon A:** **Online co-op** → **Make a room**. Kısa bir "Connecting…" sonrası beş harfli
+2. **Telefon A:** **Play online** → **Make a room**. Kısa bir "Connecting…" sonrası beş harfli
    oda kodu çıkar (ör. `K7QPZ`).
 3. **Telefon A:** **Koda dokun** ve WhatsApp ya da başka bir uygulamayla B'ye gönder. Giden mesaj
    yalnızca kodu içerir: `Pacenote Rally room code: K7QPZ`.
-4. **Telefon B:** **Online co-op** → kodu kutuya yaz (küçük harf de olur; mesajın tamamını
+4. **Telefon B:** **Play online** → kodu kutuya yaz (küçük harf de olur; mesajın tamamını
    yapıştırmak da olur) → **Join** → **Ready**.
 5. **Telefon A:** etabı, saati, havayı ve arabayı seç, **Start**. A sürer, B okur.
 
@@ -209,8 +209,19 @@ write listenable WAVs to `audio/build/demo/`.
 
 ## What has and has not been checked
 
-Checked here, on the build machine: 785 automated tests pass (core 489, online 142, audio 51,
-render 51, app 52) and the old relay's own 54; Android lint reports no errors; the release APK builds.
+Checked here, on the build machine: 796 automated tests pass (core 493, online 142, audio 51,
+render 55, app 55) and the old relay's own 54; Android lint reports no errors; the release APK builds.
+On the Android 9 emulator (software GL) the new main menu shows the live 3D car at dusk
+(`docs/screens/emulator-menu.png`) and **Drive now** starts the stage with the new lighting
+(`docs/screens/emulator-cockpit.png`).
+
+- **Graphics on real phones are not measured.** Tone mapping, bloom, sun shadows and the new sky
+  have only run on Mesa (llvmpipe) and the emulator's SwiftShader. Frame time on a phone GPU and
+  whether every driver handles the shadow map are unknown. The low-graphics setting turns off
+  shadows and post-processing; medium and high add them (see `WorldRenderer.tier`).
+- **Steering:** full lock is about 35° at low speed and follows tyre grip at speed
+  (`CarSpec.lockAt`, `lockGrip`, `turnDriveCut` in `core/.../sim/CarPhysics.kt`); the cockpit wheel
+  turns about 400° each way to match (`render/.../SteeringWheel.kt`).
 
 - **The public MQTT brokers have not been reached from here**: the build machine's network does
   not allow them. Everything online was tested against a local MQTT broker (aedes, over

@@ -3,7 +3,6 @@
     <string name="app_name">Pacenote Rally</string>
 
     <!-- Menu -->
-    <string name="menu_tagline">One of you drives. The other reads the road.</string>
     <string name="best_time">Best %1$s</string>
     <string name="best_none">No time yet</string>
 
@@ -73,12 +72,19 @@
     <string name="nav_hairpin">Hairpin</string>
     <string name="nav_metres">%1$d m</string>
 
-    <string name="menu_play">Play</string>
-    <string name="menu_play_hint">Drive the last stage you chose, alone, with a computer reading the notes.</string>
-    <string name="menu_online">Online co-op</string>
-    <string name="menu_solo">Solo rally</string>
+    <string name="menu_play">Drive now</string>
+    <string name="menu_play_about">Straight into %1$s, with a computer reading the notes.</string>
+    <string name="menu_online">Play online</string>
+    <string name="menu_online_about">One of you drives, the other reads the road. Make a room or join one.</string>
+    <string name="menu_solo">Choose a stage</string>
+    <string name="menu_solo_about">Pick the stage, the light, the weather and who reads the notes.</string>
     <string name="menu_garage">Garage</string>
+    <string name="menu_garage_about">Choose the car and its paint.</string>
     <string name="menu_settings">Settings</string>
+    <string name="menu_settings_about">Sound, steering, graphics, and both seats on one phone.</string>
+    <string name="menu_best">Your best on this stage</string>
+    <string name="menu_no_time">Finish it once to set a time.</string>
+    <string name="menu_stage_card">%1$s, change the stage</string>
 
     <string name="online_title">Online co-op</string>
     <string name="online_blurb">Two phones, anywhere. One makes a room and drives; the other joins with the code and reads the notes.</string>

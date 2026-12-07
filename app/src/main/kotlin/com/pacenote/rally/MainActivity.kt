@@ -198,7 +198,8 @@ class MainActivity : Activity(), Choreographer.FrameCallback {
         if (session?.mode == Session.Mode.SOLO) showSolo() else showMenu()
     }
 
-    fun showGame() = show(GameScreen(this, if (session?.drives == true) worldFactory?.invoke(this) else null))
+    /** Into the stage; both seats get the 3D view, from their own side of the car. */
+    fun showGame() = show(GameScreen(this, if (session != null) worldFactory?.invoke(this) else null))
 
     /** Why the room is gone, in words for the player. */
     fun lostMessage(session: Session, relay: RelayLink?): String = getString(
@@ -356,7 +357,18 @@ class MainActivity : Activity(), Choreographer.FrameCallback {
         private const val KEEP_ALIVE_SECONDS = 0.1f
 
         /** How the 3D view and the sound are made. Tests clear these to run without either. */
-        var worldFactory: ((MainActivity) -> WorldLayer)? = { WorldView(it, if (it.prefs.reducedGraphics) 0.6f else 1f, it.prefs.paintColor) }
+        var worldFactory: ((MainActivity) -> WorldLayer)? = { WorldView(it, worldQuality(it), it.prefs.paintColor) }
+
+        /**
+         * The navigator's view is the lighter one: the road is on the tablet too, so a shorter
+         * draw distance and fewer props there cost nothing and spare the phone.
+         */
+        private fun worldQuality(activity: MainActivity): Float {
+            val full = if (activity.prefs.reducedGraphics) 0.6f else 1f
+            return if (activity.session?.drives == false) full * NAVIGATOR_QUALITY else full
+        }
+
+        private const val NAVIGATOR_QUALITY = 0.85f
         var soundFactory: ((MainActivity) -> GameSound)? = { GameAudio(it) }
     }
 }

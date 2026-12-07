@@ -20,11 +20,15 @@ data class PaceNote(
     val number: Int = 0,
     /** Metres of road a turn takes up; zero for everything else. */
     val length: Float = 0f,
+    /** The turn runs straight on into a tighter one the same way. */
+    val tightens: Boolean = false,
+    /** The turn starts on, or just over, a crest: blind until the car is over the top. */
+    val crest: Boolean = false,
 ) {
     val text: String
         get() = when (kind) {
-            NoteKind.TURN -> "${sideWord()} $grade${if (long) " long" else ""}"
-            NoteKind.HAIRPIN -> "Hairpin ${side.name.lowercase()}"
+            NoteKind.TURN -> "${sideWord()} $grade${if (long) " long" else ""}$modifiers"
+            NoteKind.HAIRPIN -> "Hairpin ${side.name.lowercase()}$modifiers"
             NoteKind.ROCK -> "Rock ${if (side == Side.CENTER) "middle" else side.name.lowercase()}"
             NoteKind.LOG -> "Log, keep ${side.name.lowercase()}"
             NoteKind.WATER -> "Water"
@@ -44,6 +48,10 @@ data class PaceNote(
             NoteKind.CHECKPOINT, NoteKind.FINISH, NoteKind.SURFACE -> false
             else -> true
         }
+
+    /** " tightens", " over crest", or both, as said after the corner. */
+    val modifiers: String
+        get() = (if (tightens) " tightens" else "") + (if (crest) " over crest" else "")
 
     private fun sideWord() = if (side == Side.LEFT) "Left" else "Right"
 

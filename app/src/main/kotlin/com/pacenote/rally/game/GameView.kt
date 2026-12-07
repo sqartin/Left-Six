@@ -49,9 +49,6 @@ class GameView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
     /** Called when the pause button or key is pressed. */
     var onPauseRequested: (() -> Unit)? = null
 
-    /** Called when the camera button or key is pressed. */
-    var onCameraRequested: (() -> Unit)? = null
-
     /** Every game event, once, as it happens: for sound, speech and the buzz in the hand. */
     var onGameEvent: ((GameEvent) -> Unit)? = null
 
@@ -63,9 +60,22 @@ class GameView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
     val hud = DriverHud(type, words)
     val navigator = NavigatorRenderer(type, words)
 
-    /** Where the 3D view shows through; empty on a navigator's phone. */
+    /** Where the driver's side is; empty on a navigator's phone. */
     val driverArea = RectF()
     private val navigatorArea = RectF()
+
+    /**
+     * Where the 3D view shows through: the driver's side, or on a navigator's own phone the
+     * whole screen (the view from the passenger seat, under the tablet).
+     */
+    val worldArea = RectF()
+
+    /** Whether a 3D view is drawn under this view. Without one the navigator's seat gets a plain cabin. */
+    var worldBehind: Boolean
+        get() = navigator.worldBehind
+        set(value) { navigator.worldBehind = value }
+
+    private var toldLate = false
     private val divider = Paint().apply { color = Ink.RULE }
     private val idle = DriverInput()
     private var pendingDt = 0f
@@ -94,10 +104,14 @@ class GameView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
         invalidate()
     }
 
-    /** Steps the game by [dt] seconds and schedules a redraw. */
-    /** Asked once a frame: true holds the stage (clock and countdown) until the 3D world is up. */
+    /**
+     * Asked once a frame: true while this device's 3D world of the run is not up yet. On the
+     * driving device that holds the stage (clock and countdown); on a navigator's phone it keeps
+     * the driving phone waiting. See [Session.update].
+     */
     var holdForWorld: () -> Boolean = { false }
 
+    /** Steps the game by [dt] seconds and schedules a redraw. */
     fun advance(dt: Float) {
         val s = session ?: return
         val steering = s.drives && s.run?.phase != Phase.ENDED && s.run?.paused != true
@@ -105,7 +119,11 @@ class GameView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
         syncHolds()
         val hold = holdForWorld()
         hud.loading = hold
+        navigator.loading = hold
         s.update(dt, if (steering) hud.pad.input else idle, hold)
+        hud.waitingForPeer = s.waitingForPeerWorld
+        if (s.peerWorldLate && !toldLate) hud.say(words.navigatorLate, Ink.AMBER)
+        toldLate = s.peerWorldLate
         for (i in s.events.indices) {
             val event = s.events[i]
             hud.onEvent(event)
@@ -143,6 +161,9 @@ class GameView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
                 navigatorArea.setEmpty()
             }
         }
+        // A navigator with the phone to themselves sits in the passenger seat, over the 3D view.
+        navigator.seat = showsNavigator && !showsDriver
+        if (navigator.seat) worldArea.set(navigatorArea) else worldArea.set(driverArea)
         if (!driverArea.isEmpty) hud.layout(driverArea)
         if (!navigatorArea.isEmpty) navigator.layout(navigatorArea)
         onArranged?.invoke()
@@ -252,10 +273,6 @@ class GameView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
             onPauseRequested?.invoke()
             return
         }
-        if (showsDriver && hud.cameraRect.contains(x, y)) {
-            onCameraRequested?.invoke()
-            return
-        }
         if (showsNavigator && navigatorArea.contains(x, y)) {
             val hold = navigator.holdAt(x, y)
             if (hold != null) {
@@ -264,7 +281,7 @@ class GameView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
                 return
             }
             val job = navigator.cabinAt(x, y)
-            if (job != null) chore(job) else navigator.pad.actionAt(x, y)?.let(::act)
+            if (job != null) chore(job) else navigator.actionAt(x, y)?.let(::act)
             return
         }
         if (showsDriver) hud.pad.pointerDown(id, x, y)
@@ -310,10 +327,6 @@ class GameView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
         if (keyCode == KeyEvent.KEYCODE_P) {
             letGo()
             onPauseRequested?.invoke()
-            return true
-        }
-        if (keyCode == KeyEvent.KEYCODE_C) {
-            if (event.repeatCount == 0) onCameraRequested?.invoke()
             return true
         }
         return super.onKeyDown(keyCode, event)

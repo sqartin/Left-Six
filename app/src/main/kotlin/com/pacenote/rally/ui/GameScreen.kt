@@ -16,7 +16,6 @@ import com.pacenote.core.sim.EventType
 import com.pacenote.core.sim.GameEvent
 import com.pacenote.rally.MainActivity
 import com.pacenote.rally.R
-import com.pacenote.rally.data.Prefs
 import com.pacenote.rally.game.GameView
 import com.pacenote.rally.game.WorldLayer
 import android.widget.FrameLayout
@@ -24,7 +23,9 @@ import kotlin.math.roundToInt
 
 /**
  * The stage itself: the 3D view, the instruments over it, and the pause menu and the
- * end-of-stage summary over those.
+ * end-of-stage summary over those. The view is from the driver's seat on the driving device and
+ * from the passenger seat on a navigator's own phone; with both seats on one device it sits
+ * under the driver's half only.
  */
 class GameScreen(activity: MainActivity, private val world: WorldLayer? = null) : Screen(activity, R.layout.screen_game) {
 
@@ -47,16 +48,15 @@ class GameScreen(activity: MainActivity, private val world: WorldLayer? = null) 
         game.session = session
         game.hud.minimal = activity.prefs.minimalHud
         game.onPauseRequested = { activity.session?.setPaused(true) }
-        game.onCameraRequested = { toggleCamera() }
         game.onGameEvent = ::onEvent
         game.onArranged = ::placeWorld
         game.holdForWorld = {
-            val s = activity.session
-            val run = s?.run
-            world != null && s?.drives == true && run != null && !world.ready(run)
+            val run = activity.session?.run
+            world != null && run != null && !world.ready(run)
         }
-        if (world != null && session?.drives == true) {
-            world.camera = activity.prefs.camera
+        game.worldBehind = world != null
+        if (world != null) {
+            world.passenger = session?.drives == false
             worldHolder.addView(world.view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         }
         val leaveLabel = if (online) R.string.back_to_lobby else R.string.back_to_menu
@@ -78,7 +78,7 @@ class GameScreen(activity: MainActivity, private val world: WorldLayer? = null) 
 
     /** Puts the 3D view exactly where the instruments leave a hole for it. */
     private fun placeWorld() {
-        val area = game.driverArea
+        val area = game.worldArea
         val params = worldHolder.layoutParams as FrameLayout.LayoutParams
         val w = area.width().toInt()
         val left = area.left.toInt()
@@ -88,13 +88,6 @@ class GameScreen(activity: MainActivity, private val world: WorldLayer? = null) 
             worldHolder.layoutParams = params
         }
         worldHolder.showIf(w > 0)
-    }
-
-    private fun toggleCamera() {
-        val layer = world ?: return
-        layer.camera = (layer.camera + 1) % Prefs.CAMERAS
-        activity.prefs.camera = layer.camera
-        tap()
     }
 
     /** Sound, speech and the buzz for one thing that happened in the car. */
@@ -135,7 +128,7 @@ class GameScreen(activity: MainActivity, private val world: WorldLayer? = null) 
         val run = session.run
         activity.sound?.frame(run, session.drives, game.hud.pad.input.throttle)
         if (run == null) return
-        if (world != null && session.drives) world.show(run, dt)
+        world?.show(run, dt)
         if (run !== watched) {
             // A fresh run: a retry, the next stage, or the first time through.
             watched = run

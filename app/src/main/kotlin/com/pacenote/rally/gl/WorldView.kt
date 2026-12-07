@@ -46,7 +46,7 @@ class WorldView(context: Context, quality: Float, paint: Int) : WorldLayer {
     private var pendingDt = 0f
     private var pendingShake = 0f
     private var hasFrame = false
-    @Volatile private var mode = CameraMode.CHASE
+    @Volatile private var mode = CameraMode.COCKPIT
 
     // The world being built, and the last one finished, for which run. Under [lock].
     private var buildingFor: RunView? = null
@@ -60,11 +60,10 @@ class WorldView(context: Context, quality: Float, paint: Int) : WorldLayer {
 
     override val view: View get() = surface
 
-    override var camera: Int
-        get() = mode.ordinal
+    override var passenger: Boolean
+        get() = mode == CameraMode.PASSENGER
         set(value) {
-            // A renderer without the asked-for camera shows the chase camera instead.
-            mode = CameraMode.entries.getOrElse(value) { CameraMode.CHASE }
+            mode = if (value) CameraMode.PASSENGER else CameraMode.COCKPIT
         }
 
     init {

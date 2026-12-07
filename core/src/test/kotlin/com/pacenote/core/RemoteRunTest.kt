@@ -209,6 +209,29 @@ class RemoteRunTest {
     }
 
     @Test
+    fun `the shown car leans out of the corners the way the real one does`() {
+        val farm = Stages.all[0]
+        val real = StageRun(farm, 4)
+        val bot = CrewBot(real)
+        val f = Feed(real, RemoteRun(farm, 4), jitter) { bot.drive() }
+        var agree = 0
+        var disagree = 0
+        var biggest = 0f
+        f.onFrame = {
+            biggest = maxOf(biggest, abs(f.remote.roll), abs(f.remote.pitch))
+            if (f.real.phase == Phase.RUNNING && abs(f.real.roll) > 0.02f) {
+                if (f.remote.roll * f.real.roll > 0f) agree++ else disagree++
+            }
+        }
+
+        f.run(50f)
+
+        assertTrue("only ${agree + disagree} frames of real lean", agree + disagree > 100)
+        assertTrue("leaned with the real car $agree times, against it $disagree", agree > disagree * 4)
+        assertTrue("leaned $biggest rad", biggest < 0.1f)
+    }
+
+    @Test
     fun `it follows a real stage through its corners without leaving the road the car is on`() {
         val forest = Stages.all[2]
         val real = StageRun(forest, 4)

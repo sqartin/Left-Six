@@ -38,6 +38,7 @@ class TrackBuilder(private val name: String, private val halfWidth: Float) {
     private class SideSpec(val s: Float, val keep: Side, val mirror: Boolean)
     private class WaterSpec(val s: Float, val length: Float)
     private class ForkSpec(val s: Float, val length: Float)
+    private class CrestSpec(val s: Float, val length: Float, val height: Float)
 
     private val sections = ArrayList<Section>()
     private val turns = ArrayList<TurnSpec>()
@@ -46,6 +47,7 @@ class TrackBuilder(private val name: String, private val halfWidth: Float) {
     private val gates = ArrayList<SideSpec>()
     private val waters = ArrayList<WaterSpec>()
     private val forkSpecs = ArrayList<ForkSpec>()
+    private val crests = ArrayList<CrestSpec>()
     private val checkpoints = ArrayList<Checkpoint>()
     private val animalPlans = ArrayList<AnimalPlan>()
     private val marks = ArrayList<MarkSpec>()
@@ -89,6 +91,34 @@ class TrackBuilder(private val name: String, private val halfWidth: Float) {
     fun straight(length: Float) = apply {
         sections += section(length, 0f)
         cursor += length
+    }
+
+    /**
+     * A rise and fall of [height] metres over [length] metres, starting [ahead] of the cursor,
+     * on top of whatever slope the road has. A corner that starts on it, or just over the top,
+     * is called "over crest".
+     */
+    fun crest(ahead: Float = 0f, length: Float = 60f, height: Float = 2.4f) = apply {
+        require(length > 0f && height > 0f) { "a crest rises and falls" }
+        crests += CrestSpec(cursor + ahead, length, height)
+    }
+
+    /**
+     * A corner that starts at [radius] and closes up to [tightRadius]: called "tightens", and read
+     * with the tighter part.
+     */
+    fun tightening(dir: Side, radius: Float, angleDeg: Float, tightRadius: Float, tightAngleDeg: Float) = apply {
+        require(tightRadius < radius) { "a tightening corner closes up" }
+        turn(dir, radius, angleDeg)
+        turn(dir, tightRadius, tightAngleDeg)
+    }
+
+    /** Two corners the opposite way with [gap] metres between: "left 3 into right 3". */
+    fun chicane(first: Side, radius: Float, angleDeg: Float, gap: Float = 0f, secondRadius: Float = radius, secondAngleDeg: Float = angleDeg) = apply {
+        require(first != Side.CENTER) { "a chicane starts left or right" }
+        turn(first, radius, angleDeg)
+        if (gap > 0f) straight(gap)
+        turn(first.mirrored(), secondRadius, secondAngleDeg)
     }
 
     fun left(radius: Float, angleDeg: Float) = turn(Side.LEFT, radius, angleDeg)
@@ -165,11 +195,27 @@ class TrackBuilder(private val name: String, private val halfWidth: Float) {
         val grades = smooth(FloatArray(count) { perSample[it].grade }, GRADE_EASE)
         val elevations = FloatArray(count)
         for (i in 1 until count) elevations[i] = elevations[i - 1] + grades[i] * Track.STEP
+        for (c in crests) {
+            // A smooth hump: a half cosine up and down, so the slope eases on and off.
+            for (i in 0 until count) {
+                val u = (i * Track.STEP - c.s) / c.length
+                if (u > 0f && u < 1f) elevations[i] += c.height * 0.5f * (1f - cos(2f * PI.toFloat() * u))
+            }
+        }
 
         val hazards = ArrayList<Hazard>()
         val notes = ArrayList<PaceNote>()
 
-        for (t in turns) notes += PaceNote.forTurn(t.s, t.dir, t.radius, t.angleDeg)
+        for ((i, t) in turns.withIndex()) {
+            val note = PaceNote.forTurn(t.s, t.dir, t.radius, t.angleDeg)
+            val end = t.s + note.length
+            // Runs straight on into a tighter turn the same way: one corner that closes up.
+            val after = turns.getOrNull(i + 1)
+            val tightens = after != null && after.dir == t.dir && after.s - end < TIGHTEN_GAP &&
+                PaceNote.gradeFor(after.radius) < note.grade
+            val crest = crests.any { t.s >= it.s && t.s <= it.s + it.length + CREST_REACH }
+            notes += if (tightens || crest) note.copy(tightens = tightens, crest = crest) else note
+        }
 
         for (r in rocks.sortedBy { it.s }) {
             val lat = if (r.mirror && rng.nextBoolean()) -r.lat else r.lat
@@ -258,13 +304,20 @@ class TrackBuilder(private val name: String, private val halfWidth: Float) {
 
     /** Box-filters the section curvature so turns ease in and out over a few car lengths. */
     private fun smoothedCurvature(count: Int): FloatArray {
+        // Each sample takes the average curvature over the two metres around it, so a turn that
+        // ends between samples still turns the road by exactly its angle.
         val raw = FloatArray(count)
-        var section = 0
-        for (i in 0 until count) {
-            val s = i * Track.STEP
-            while (section < sections.size - 1 && s >= sections[section].start + sections[section].length) section++
-            val sec = sections.getOrNull(section)
-            raw[i] = if (sec != null && s >= sec.start && s < sec.start + sec.length) sec.curvature else 0f
+        for (sec in sections) {
+            if (sec.curvature == 0f) continue
+            val end = sec.start + sec.length
+            val first = ((sec.start / Track.STEP) - 0.5f).toInt().coerceAtLeast(0)
+            val last = ceil(end / Track.STEP + 0.5f).toInt().coerceAtMost(count - 1)
+            for (i in first..last) {
+                val lo = (i - 0.5f) * Track.STEP
+                val hi = (i + 0.5f) * Track.STEP
+                val overlap = minOf(hi, end) - maxOf(lo, sec.start)
+                if (overlap > 0f) raw[i] += sec.curvature * overlap / Track.STEP
+            }
         }
         val out = FloatArray(count)
         for (i in 0 until count) {
@@ -306,7 +359,11 @@ class TrackBuilder(private val name: String, private val halfWidth: Float) {
     companion object {
         private const val DEG_TO_RAD = (PI / 180.0).toFloat()
         private const val START_S = 12f
-        private const val RUN_OFF = 90f
+        /** Metres of straight between two turns the same way that still make one tightening corner. */
+        private const val TIGHTEN_GAP = 2f
+        /** A corner starting this far past the end of a crest is still called over it. */
+        private const val CREST_REACH = 10f
+        private const val RUN_OFF = 130f
         private const val EASE_SAMPLES = 4
         private const val WIDTH_EASE = 6
         private const val GRADE_EASE = 10

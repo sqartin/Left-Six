@@ -10,6 +10,7 @@ import com.pacenote.core.game.Hold
 import com.pacenote.core.game.Phase
 import com.pacenote.core.game.Readout
 import com.pacenote.core.game.RunView
+import com.pacenote.core.game.StageRun
 import com.pacenote.core.input.NavigatorPad
 import com.pacenote.core.input.NavigatorPad.Action
 import com.pacenote.core.track.HazardType
@@ -17,7 +18,6 @@ import com.pacenote.core.track.NoteKind
 import com.pacenote.core.track.PaceNote
 import com.pacenote.core.track.Side
 import com.pacenote.core.track.Track
-import com.pacenote.core.view.Roadbook
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.max
@@ -27,12 +27,18 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * The navigator's desk: a strip map of the road ahead, the roadbook that spells it out note by
- * note, and the buttons that put a call on the driver's screen. This is the only place the whole
+ * The navigator's tablet and switches: a strip map of the road ahead with each bend marked on
+ * it, and the buttons that put a call on the driver's screen. This is the only place the whole
  * road is visible; the driver's screen never draws any of it.
  *
+ * Two layouts. In the passenger seat ([seat], the navigator's own phone) the 3D view from the
+ * right-hand seat fills the screen behind: the tablet is held in the lower middle, tilted a
+ * little, with the cabin switches down the left and the calls down the right, and the
+ * windscreen's mud and rain are drawn over the view. Flat (both seats on one device), the
+ * tablet fills the navigator's half with the switches and calls in rows under it.
+ *
  * The tablet has to be held: a grip down its left edge takes one thumb, and the car's motion
- * shakes the whole page about, more when nobody is holding it, until a loose tablet slides off.
+ * shakes it about, more when nobody is holding it, until a loose tablet slides off.
  * Wipers and door are worked by holding their switches, which means letting go of the grip.
  */
 class NavigatorRenderer(private val type: Type, private val words: Words) {
@@ -43,8 +49,23 @@ class NavigatorRenderer(private val type: Type, private val words: Words) {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val path = Path()
-    private val box = RectF()
-    private val tulip = Tulip()
+    private val windscreen = Windscreen()
+
+    /** The passenger-seat layout, over the 3D view; false for the flat one. Set before [layout]. */
+    var seat = false
+
+    /** In the passenger seat: whether the 3D view is drawn behind. Without it the cabin is a plain dark fill. */
+    var worldBehind = false
+
+    /** True while this phone is still building the stage's 3D world. */
+    var loading = false
+
+    /** The calls (left, right, caution, brake, flare) as a column, in the passenger-seat layout. */
+    private val calls = Array(Action.entries.size) { RectF() }
+    /** The tablet's frame, bezel and all, in the passenger-seat layout. */
+    private val tablet = RectF()
+    private val glass = RectF()
+    private val button = RectF()
 
     private val cabin = Array(3) { RectF() }
     private val desk = RectF()
@@ -55,6 +76,19 @@ class NavigatorRenderer(private val type: Type, private val words: Words) {
     private var cabinTapped: CabinAction? = null
     /** What this device's navigator is holding right now, before the driving device has heard. */
     private val heldHere = BooleanArray(Hold.entries.size)
+
+    /** Which call or the flare a tap at ([x], [y]) is on, if any. */
+    fun actionAt(x: Float, y: Float): Action? {
+        if (!seat) return pad.actionAt(x, y)
+        for (action in Action.entries) if (calls[action.ordinal].contains(x, y)) return action
+        return null
+    }
+
+    /** Where the button for [action] is, for tests and for drawing. */
+    fun rectOf(action: Action, out: RectF): RectF {
+        if (seat) out.set(calls[action.ordinal]) else out.set(pad.leftOf(action), pad.top, pad.rightOf(action), pad.bottom)
+        return out
+    }
 
     /** What a touch at ([x], [y]) takes hold of, if anything: the grip, the wipers or the door. */
     fun holdAt(x: Float, y: Float): Hold? {
@@ -74,7 +108,7 @@ class NavigatorRenderer(private val type: Type, private val words: Words) {
     /** What a tap at ([x], [y]) does in the cabin, if anything. Held switches are [holdAt]. */
     fun cabinAt(x: Float, y: Float): CabinAction? {
         if (cabin[2].contains(x, y)) return CabinAction.HORN
-        if (desk.contains(x, y)) {
+        if (desk.contains(x, y) || seat && tablet.contains(x, y)) {
             if (tabletDown) return CabinAction.TABLET
             if (clutter > 0) return CabinAction.CLUTTER
         }
@@ -94,7 +128,6 @@ class NavigatorRenderer(private val type: Type, private val words: Words) {
     }
 
     private val map = RectF()
-    private val book = RectF()
     private var unit = 1f
     private var headerBottom = 0f
 
@@ -111,13 +144,16 @@ class NavigatorRenderer(private val type: Type, private val words: Words) {
     private var px = 0f
     private var py = 0f
 
-    private var noteTexts: Array<String> = emptyArray()
     private var turnLabels: Array<String?> = emptyArray()
     private var clock = 0f
     private var tapped: Action? = null
     private var tapAge = 1f
 
     fun layout(area: RectF) {
+        if (seat) layoutSeat(area) else layoutFlat(area)
+    }
+
+    private fun layoutFlat(area: RectF) {
         unit = min(area.height() / 36f, area.width() / 27f)
         val u = unit
         headerBottom = area.top + u * 5f
@@ -132,11 +168,47 @@ class NavigatorRenderer(private val type: Type, private val words: Words) {
         gripRect.set(area.left + u, top, area.left + u + u * GRIP_WIDTH, bottom)
         val left = gripRect.right + u * 0.6f
         desk.set(left, top, area.right - u, bottom)
-        val mapW = (area.width() * 0.36f - u * GRIP_WIDTH).coerceIn(u * 8.5f, u * 30f)
-        map.set(left, top, left + mapW, bottom)
-        book.set(map.right + u, top, area.right - u, bottom)
+        map.set(desk)
+        tablet.set(gripRect.left, top, desk.right, bottom)
         val side = u * 3.6f
         pauseRect.set(area.right - u - side, area.top + u * 0.7f, area.right - u, area.top + u * 0.7f + side)
+    }
+
+    /**
+     * The passenger seat: switches in a column down the left, calls down the right, the tablet
+     * held low in the middle, and the top of the screen left to the view through the windscreen.
+     */
+    private fun layoutSeat(area: RectF) {
+        unit = min(area.height() / 36f, area.width() / 60f)
+        val u = unit
+        val column = u * SEAT_COLUMN
+        val top = area.top + u * 5.4f
+        val bottom = area.bottom - u
+        val gap = u * 0.6f
+        val third = (bottom - top - gap * 2f) / 3f
+        for (i in 0..2) cabin[i].set(area.left + u, top + (third + gap) * i, area.left + u + column, top + (third + gap) * i + third)
+        val n = Action.entries.size
+        val fifth = (bottom - top - gap * (n - 1)) / n
+        for (i in 0 until n) calls[i].set(area.right - u - column, top + (fifth + gap) * i, area.right - u, top + (fifth + gap) * i + fifth)
+        // The NavigatorPad is the flat layout's row; here it is only kept out of the way.
+        pad.setRegion(0f, 0f, 0f, 0f)
+
+        // The tablet: about the shape of a ten-inch one held sideways, as big as the gap allows.
+        val room = calls[0].left - cabin[0].right - u * 3f
+        val height = min(area.height() * 0.52f, room / TABLET_ASPECT)
+        val width = height * TABLET_ASPECT
+        val cx = area.centerX()
+        val tabletBottom = area.bottom - u * 0.5f
+        tablet.set(cx - width / 2f, tabletBottom - height, cx + width / 2f, tabletBottom)
+        // Its left bezel is the grip; the screen is inside the bezels, with a status line along its top.
+        gripRect.set(tablet.left, tablet.top, tablet.left + u * SEAT_GRIP, tablet.bottom)
+        desk.set(gripRect.right, tablet.top + u * 0.8f, tablet.right - u * 0.8f, tablet.bottom - u * 0.8f)
+        headerBottom = desk.top + u * 2.3f
+        map.set(desk.left, headerBottom + u * 0.25f, desk.right, desk.bottom)
+
+        glass.set(area.left, area.top, area.right, area.top + area.height() * 0.62f)
+        val side = u * 3.6f
+        pauseRect.set(area.right - u - side, area.top + u * 0.8f, area.right - u, area.top + u * 0.8f + side)
     }
 
     /** Lights the button up at once, before the call has made the round trip to the driver. */
@@ -146,19 +218,20 @@ class NavigatorRenderer(private val type: Type, private val words: Words) {
     }
 
     fun draw(canvas: Canvas, area: RectF, run: RunView, dt: Float, showPause: Boolean) {
-        val u = unit
         clock += dt
         tapAge += dt
         val track = run.track
-        if (mapTrack !== track) {
-            noteTexts = Array(track.notes.size) { track.notes[it].text }
-            turnLabels = Array(track.notes.size) { turnLabel(track.notes[it]) }
-        }
+        if (mapTrack !== track) turnLabels = Array(track.notes.size) { turnLabel(track.notes[it]) }
+        tabletDown = run.tabletDown
+        clutter = run.clutter
+        if (seat) drawSeat(canvas, area, run, dt, showPause) else drawFlat(canvas, area, run, dt, showPause)
+    }
+
+    private fun drawFlat(canvas: Canvas, area: RectF, run: RunView, dt: Float, showPause: Boolean) {
+        val u = unit
         fill.color = Ink.ASPHALT
         canvas.drawRect(area, fill)
         drawHeader(canvas, area, run, showPause)
-        tabletDown = run.tabletDown
-        clutter = run.clutter
         val held = gripped(run)
         if (run.tabletDown) {
             drawFloor(canvas, run)
@@ -166,7 +239,6 @@ class NavigatorRenderer(private val type: Type, private val words: Words) {
             canvas.save()
             shakeTablet(canvas, run, held)
             drawMap(canvas, run, dt)
-            drawBook(canvas, run)
             drawClutter(canvas, run)
             canvas.restore()
             if (!held && run.tabletSlide > SLIP_WARNING && (clock * 4f).toInt() % 2 == 0) {
@@ -176,6 +248,127 @@ class NavigatorRenderer(private val type: Type, private val words: Words) {
         drawGrip(canvas, run, held)
         drawCabin(canvas, run)
         drawButtons(canvas, run)
+    }
+
+    /** From the right-hand seat: the view is behind; the glass, the tablet and the switches over it. */
+    private fun drawSeat(canvas: Canvas, area: RectF, run: RunView, dt: Float, showPause: Boolean) {
+        val u = unit
+        if (!worldBehind) {
+            // No 3D view on this device: a plain cabin, the glass lighter than the dash.
+            fill.color = Ink.ASPHALT
+            canvas.drawRect(area, fill)
+            fill.color = Ink.SLATE
+            canvas.drawRect(glass, fill)
+        }
+        windscreen.draw(canvas, glass, run, u, dt)
+        drawSeatHeader(canvas, area, run, showPause)
+        drawSeatCountdown(canvas, area, run)
+        val held = gripped(run)
+        if (run.tabletDown) {
+            drawFloor(canvas, run)
+        } else {
+            canvas.save()
+            shakeTablet(canvas, run, held)
+            canvas.rotate(SEAT_TILT, tablet.centerX(), tablet.bottom)
+            drawTabletFrame(canvas)
+            drawStatus(canvas, run)
+            drawMap(canvas, run, dt)
+            drawClutter(canvas, run)
+            drawGrip(canvas, run, held)
+            drawHand(canvas, held)
+            canvas.restore()
+            if (!held && run.tabletSlide > SLIP_WARNING && (clock * 4f).toInt() % 2 == 0) {
+                type.tight(canvas, words.slipping, tablet.centerX(), tablet.top - u * 1.2f, u * 2.4f, Ink.RED, Paint.Align.CENTER)
+            }
+        }
+        drawCabin(canvas, run)
+        drawButtons(canvas, run)
+    }
+
+    // --- the passenger seat -------------------------------------------------------------------
+
+    /** Clock, speed and damage in a strip over the top left of the view; pause top right. */
+    private fun drawSeatHeader(canvas: Canvas, area: RectF, run: RunView, showPause: Boolean) {
+        val u = unit
+        val left = area.left + u
+        val baseline = area.top + u * 3.6f
+        fill.color = Ink.alpha(Ink.ASPHALT, 0.72f)
+        canvas.drawRect(left, area.top + u * 0.8f, left + u * 23.5f, area.top + u * 4.4f, fill)
+        val low = run.phase == Phase.RUNNING && run.timeLeft < 10f
+        type.tight(canvas, Readout.clock(run.timeLeft), left + u * 0.6f, baseline, u * 3f, if (low) Ink.RED else Ink.HEADLAMP)
+        type.tight(canvas, Readout.kmh(run.speed).toString(), left + u * 13f, baseline, u * 2.3f, Ink.HEADLAMP, Paint.Align.RIGHT)
+        type.plain(canvas, words.kmh, left + u * 13.4f, baseline, u * 1.1f, Ink.DUST)
+        type.plain(canvas, words.damage, left + u * 16.6f, baseline, u * 1.1f, Ink.DUST)
+        val damage = run.damage.roundToInt()
+        val damageX = left + u * 17f + type.plainWidth(words.damage, u * 1.1f)
+        type.tight(canvas, "$damage%", damageX, baseline, u * 1.9f, if (damage >= 80) Ink.RED else Ink.HEADLAMP)
+        if (showPause) DriverHud.drawPause(canvas, pauseRect, u, fill, line)
+    }
+
+    /** Over the view: the stage being built, the other phone being waited for, or the count. */
+    private fun drawSeatCountdown(canvas: Canvas, area: RectF, run: RunView) {
+        if (run.phase != Phase.COUNTDOWN) return
+        val u = unit
+        val cx = area.centerX()
+        val y = tablet.top - u * 3.5f
+        // Until the driving phone lets the countdown run, it sits at its full length.
+        val held = run.countdown >= StageRun.COUNTDOWN_SECONDS - 0.01f
+        val text = when {
+            loading -> words.loading
+            held -> words.waitingDriver
+            else -> null
+        }
+        if (text != null) {
+            val size = u * 2.8f
+            val w = type.tightWidth(text, size) + u * 3f
+            fill.color = Ink.alpha(Ink.ASPHALT, 0.78f)
+            canvas.drawRect(cx - w / 2f, y - size * 1.05f, cx + w / 2f, y + size * 0.45f, fill)
+            type.tight(canvas, text, cx, y, size, Ink.HEADLAMP, Paint.Align.CENTER)
+        } else {
+            val count = ceil(run.countdown).toInt().coerceAtLeast(1)
+            type.tight(canvas, count.toString(), cx, y, u * 9f, Ink.HEADLAMP, Paint.Align.CENTER)
+        }
+    }
+
+    /** The tablet's case and the black glass around its screen. */
+    private fun drawTabletFrame(canvas: Canvas) {
+        val u = unit
+        fill.color = 0xFF0B0D10.toInt()
+        canvas.drawRoundRect(tablet, u * 1.1f, u * 1.1f, fill)
+        line.color = 0xFF3A424C.toInt()
+        line.strokeWidth = max(1.5f, u * 0.12f)
+        canvas.drawRoundRect(tablet, u * 1.1f, u * 1.1f, line)
+        // The camera dot on the top bezel.
+        fill.color = 0xFF27303A.toInt()
+        canvas.drawCircle(desk.centerX(), tablet.top + u * 0.4f, u * 0.15f, fill)
+    }
+
+    /** The tablet's status line: the stage progress with its checkpoints. */
+    private fun drawStatus(canvas: Canvas, run: RunView) {
+        val u = unit
+        fill.color = Ink.ASPHALT
+        canvas.drawRect(desk.left, desk.top, desk.right, headerBottom + u * 0.25f, fill)
+        val x0 = desk.left + u * 0.8f
+        val w = desk.width() - u * 1.6f
+        val y = (desk.top + headerBottom) / 2f
+        progress(canvas, run, x0, w, y)
+    }
+
+    /** A gloved left hand with its thumb on the grip, while the tablet is held. */
+    private fun drawHand(canvas: Canvas, held: Boolean) {
+        if (!held) return
+        val u = unit
+        val g = gripRect
+        val cy = g.centerY() + g.height() * 0.18f
+        // Sleeve, palm behind the left edge, thumb across the bezel.
+        fill.color = 0xFF2B4A7A.toInt()
+        canvas.drawRoundRect(g.left - u * 4.2f, cy + u * 1.2f, g.left - u * 0.6f, cy + u * 9f, u * 1.2f, u * 1.2f, fill)
+        fill.color = 0xFF1A1A1C.toInt()
+        canvas.drawRoundRect(g.left - u * 3.4f, cy - u * 2.2f, g.left + u * 0.6f, cy + u * 2.6f, u * 1.4f, u * 1.4f, fill)
+        canvas.save()
+        canvas.rotate(-24f, g.left, cy)
+        canvas.drawRoundRect(g.left - u * 0.4f, cy - u * 0.75f, g.left + u * 3f, cy + u * 0.75f, u * 0.75f, u * 0.75f, fill)
+        canvas.restore()
     }
 
     private fun turnLabel(note: PaceNote): String? = when (note.kind) {
@@ -204,18 +397,22 @@ class NavigatorRenderer(private val type: Type, private val words: Words) {
         if (showPause) DriverHud.drawPause(canvas, pauseRect, u, fill, line)
 
         // The rule under the header doubles as the stage progress bar.
-        val x0 = area.left + u
-        val w = area.width() - u * 2f
+        progress(canvas, run, area.left + u, area.width() - u * 2f, headerBottom)
+    }
+
+    /** The stage so far as a bar [w] long at height [y], with a tick for each checkpoint. */
+    private fun progress(canvas: Canvas, run: RunView, x0: Float, w: Float, y: Float) {
+        val u = unit
         val track = run.track
         fill.color = Ink.RULE
-        canvas.drawRect(x0, headerBottom - u * 0.1f, x0 + w, headerBottom + u * 0.1f, fill)
+        canvas.drawRect(x0, y - u * 0.1f, x0 + w, y + u * 0.1f, fill)
         fill.color = Ink.HEADLAMP
-        canvas.drawRect(x0, headerBottom - u * 0.1f, x0 + w * run.progress, headerBottom + u * 0.1f, fill)
+        canvas.drawRect(x0, y - u * 0.1f, x0 + w * run.progress, y + u * 0.1f, fill)
         val span = track.finishS - track.startS
         for (i in track.checkpoints.indices) {
             val x = x0 + w * (track.checkpoints[i].s - track.startS) / span
             fill.color = if (i < run.checkpointsPassed) Ink.GREEN else Ink.DUST
-            canvas.drawRect(x - u * 0.1f, headerBottom - u * 0.5f, x + u * 0.1f, headerBottom + u * 0.5f, fill)
+            canvas.drawRect(x - u * 0.1f, y - u * 0.5f, x + u * 0.1f, y + u * 0.5f, fill)
         }
     }
 
@@ -526,67 +723,19 @@ class NavigatorRenderer(private val type: Type, private val words: Words) {
         canvas.restore()
     }
 
-    // --- roadbook -----------------------------------------------------------------------------
-
-    private fun drawBook(canvas: Canvas, run: RunView) {
-        val u = unit
-        val notes = run.track.notes
-        val wide = book.width() > u * 26f
-        var index = Roadbook.firstAhead(run.track, run.carS)
-        var top = book.top
-        var row = 0
-        while (index < notes.size) {
-            val h = if (row == 0) u * 6.2f else u * 4.7f
-            if (top + h > book.bottom + 1f) break
-            drawRow(canvas, run, notes[index], noteTexts[index], row, top, h, wide)
-            top += h
-            fill.color = Ink.RULE
-            canvas.drawRect(book.left, top - max(1f, u * 0.04f), book.right, top, fill)
-            index++
-            row++
-        }
-    }
-
-    private fun drawRow(canvas: Canvas, run: RunView, note: PaceNote, text: String, row: Int, top: Float, h: Float, wide: Boolean) {
-        val u = unit
-        val first = row == 0
-        val distance = note.s - run.carS
-        val urgent = first && note.demandsAction && distance < URGENT_WITHIN
-        val ink = when {
-            urgent -> Ink.AMBER
-            first -> Ink.HEADLAMP
-            else -> Ink.mix(Ink.HEADLAMP, Ink.DUST, 0.3f + 0.2f * (row - 1))
-        }
-        val side = h - u * 0.9f
-        val distanceText = Readout.distance(distance)
-        val distanceInk = if (first) Ink.HEADLAMP else Ink.DUST
-
-        if (wide) {
-            // The classic roadbook page: distance, diagram, note.
-            val column = u * 8f
-            val baseline = top + h / 2f + (if (first) u else u * 0.75f)
-            type.tight(canvas, distanceText, book.left + column - u, baseline, if (first) u * 2.8f else u * 2.1f, distanceInk, Paint.Align.RIGHT)
-            box.set(book.left + column, top + u * 0.45f, book.left + column + side, top + u * 0.45f + side)
-            tulip.draw(canvas, box, note, ink)
-            val x = box.right + u * 1.2f
-            fitted(canvas, text, x, baseline, if (first) u * 3.2f else u * 2.3f, book.right - x, ink)
-        } else {
-            box.set(book.left, top + u * 0.45f, book.left + side, top + u * 0.45f + side)
-            tulip.draw(canvas, box, note, ink)
-            val x = box.right + u * 0.9f
-            type.tight(canvas, distanceText, x, top + h * 0.39f, if (first) u * 1.9f else u * 1.5f, distanceInk)
-            fitted(canvas, text, x, top + h * 0.84f, if (first) u * 2.8f else u * 2.1f, book.right - x, ink)
-        }
-    }
-
     /** Draws [text] at [size], or smaller if that is what it takes to fit in [room]. */
-    private fun fitted(canvas: Canvas, text: String, x: Float, baseline: Float, size: Float, room: Float, ink: Int) {
+    private fun fitted(canvas: Canvas, text: String, x: Float, baseline: Float, size: Float, room: Float, ink: Int, align: Paint.Align = Paint.Align.LEFT) {
         val natural = type.tightWidth(text, size)
         val fit = if (natural > room) size * room / natural else size
-        type.tight(canvas, text, x, baseline, fit, ink)
+        type.tight(canvas, text, x, baseline, fit, ink, align)
     }
 
-    // --- callouts and the flare -----------------------------------------------------------------
+    /** As [fitted], in the plain face. */
+    private fun fittedPlain(canvas: Canvas, text: String, x: Float, baseline: Float, size: Float, room: Float, ink: Int, align: Paint.Align) {
+        val natural = type.plainWidth(text, size)
+        val fit = if (natural > room) size * room / natural else size
+        type.plain(canvas, text, x, baseline, fit, ink, align)
+    }
 
     // --- the tablet in the hand -----------------------------------------------------------------
 
@@ -648,8 +797,14 @@ class NavigatorRenderer(private val type: Type, private val words: Words) {
     /** The tablet has been thrown onto the floor: no map and no notes until it is picked up. */
     private fun drawFloor(canvas: Canvas, run: RunView) {
         val u = unit
-        fill.color = Ink.SLATE
-        canvas.drawRect(desk, fill)
+        if (seat) {
+            // Out of the hands: only a dark patch where it was, over the view.
+            fill.color = Ink.alpha(Ink.ASPHALT, 0.82f)
+            canvas.drawRoundRect(tablet, u * 1.1f, u * 1.1f, fill)
+        } else {
+            fill.color = Ink.SLATE
+            canvas.drawRect(desk, fill)
+        }
         val cx = desk.centerX()
         val cy = desk.centerY()
         // The tablet, lying askew among the pedals.
@@ -721,7 +876,7 @@ class NavigatorRenderer(private val type: Type, private val words: Words) {
             fill.color = when {
                 on -> Ink.HEADLAMP
                 flash -> Ink.RED
-                else -> Ink.SLATE
+                else -> Ink.alpha(Ink.SLATE, if (seat) SEAT_OPACITY else 1f)
             }
             canvas.drawRect(r, fill)
             if (action == CabinAction.DOOR && run.doorOpen && run.doorPull > 0f) {
@@ -743,29 +898,35 @@ class NavigatorRenderer(private val type: Type, private val words: Words) {
                 CabinAction.DOOR -> if (run.doorOpen) words.doorOpen else words.doorOk
                 else -> if (alert) words.animalAhead else words.hornIdle
             }
-            type.tight(canvas, label, r.centerX(), r.top + u * 2.1f, u * 1.9f, ink, Paint.Align.CENTER)
+            val labelY = if (seat) r.centerY() + u * 0.5f else r.top + u * 2.1f
+            val labelSize = if (seat) u * 2.3f else u * 1.9f
+            fitted(canvas, label, r.centerX(), labelY, labelSize, r.width() - u * 1.2f, ink, Paint.Align.CENTER)
             val tag = type.plainWidth(words.hold, u)
-            if (action != CabinAction.HORN && type.tightWidth(label, u * 1.9f) + tag * 2f + u * 2f < r.width()) {
+            if (action != CabinAction.HORN && (seat || type.tightWidth(label, labelSize) + tag * 2f + u * 2f < r.width())) {
                 // A held switch, not a button: say so in its corner, where there is room.
                 type.plain(canvas, words.hold, r.right - u * 0.5f, r.top + u * 1.3f, u, if (on) Ink.ASPHALT else Ink.DUST, Paint.Align.RIGHT)
             }
-            type.plain(canvas, status, r.centerX(), r.bottom - u * 0.6f, u * 1.15f, if (on) Ink.ASPHALT else if (alert) Ink.HEADLAMP else Ink.DUST, Paint.Align.CENTER)
+            val statusInk = if (on) Ink.ASPHALT else if (alert) Ink.HEADLAMP else Ink.DUST
+            fittedPlain(canvas, status, r.centerX(), r.bottom - u * 0.6f, u * 1.15f, r.width() - u * 0.8f, statusInk, Paint.Align.CENTER)
         }
     }
 
     private fun drawButtons(canvas: Canvas, run: RunView) {
         val u = unit
-        val inset = u * 0.2f
+        val inset = if (seat) 0f else u * 0.2f
         val widest = type.tightWidth(words.callout(Callout.CAUTION), u * 2.3f)
-        val room = pad.rightOf(Action.LEFT) - pad.leftOf(Action.LEFT) - inset * 2f - u * 1.2f
+        val room = rectOf(Action.LEFT, button).width() - inset * 2f - u * 1.2f
         val size = if (widest > room) u * 2.3f * room / widest else u * 2.3f
         val live = run.phase == Phase.RUNNING
 
         for (action in Action.entries) {
-            val l = pad.leftOf(action) + inset
-            val r = pad.rightOf(action) - inset
+            rectOf(action, button)
+            val l = button.left + inset
+            val r = button.right - inset
+            val t = button.top
+            val b = button.bottom
             val cx = (l + r) / 2f
-            val mid = (pad.top + pad.bottom) / 2f
+            val mid = (t + b) / 2f
             val flare = action == Action.FLARE
             val recharging = flare && run.flareCooldown > 0f && run.flareLeft <= 0f
             val active = if (flare) run.flareLeft > 0f else run.callout?.ordinal == action.ordinal
@@ -774,12 +935,12 @@ class NavigatorRenderer(private val type: Type, private val words: Words) {
             fill.color = when {
                 active && urgent -> Ink.RED
                 active -> Ink.AMBER
-                else -> Ink.SLATE
+                else -> Ink.alpha(Ink.SLATE, if (seat) SEAT_OPACITY else 1f)
             }
-            canvas.drawRect(l, pad.top, r, pad.bottom, fill)
+            canvas.drawRect(l, t, r, b, fill)
             line.color = if (tapped == action && tapAge < TAP_SECONDS) Ink.HEADLAMP else if (active) fill.color else Ink.RULE
             line.strokeWidth = max(1.5f, u * 0.09f)
-            canvas.drawRect(l, pad.top, r, pad.bottom, line)
+            canvas.drawRect(l, t, r, b, line)
 
             val ink = when {
                 active && urgent -> Ink.HEADLAMP
@@ -803,10 +964,18 @@ class NavigatorRenderer(private val type: Type, private val words: Words) {
         const val LATERAL = 1.8f
         const val MAP_STEP = 4f
         const val FLARE_RANGE = 170f
-        const val URGENT_WITHIN = 150f
         const val TAP_SECONDS = 0.18f
         /** Width of the grip strip, in units. */
         const val GRIP_WIDTH = 3.4f
+        /** In the passenger seat: width of the switch and call columns, and of the grip bezel, in units. */
+        const val SEAT_COLUMN = 10f
+        const val SEAT_GRIP = 3f
+        /** Width over height of the tablet held in the passenger seat. */
+        const val TABLET_ASPECT = 1.6f
+        /** How far the held tablet leans, in degrees: a little anticlockwise, as a left hand holds it. */
+        const val SEAT_TILT = -2.5f
+        /** How much of the view the switches and calls let through. */
+        const val SEAT_OPACITY = 0.88f
         /** Jitter of the page per unit of shake, in units: in a hand, and loose. */
         const val HELD_JITTER = 0.25f
         const val LOOSE_JITTER = 0.8f

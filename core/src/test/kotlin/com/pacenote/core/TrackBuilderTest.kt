@@ -438,4 +438,62 @@ class TrackBuilderTest {
         assertEquals(a.centerX(a.finishS), b.centerX(b.finishS), 0f)
         assertEquals(a.hazards.map { it.s }, b.hazards.map { it.s })
     }
+
+    // --- rally figures ------------------------------------------------------------------------
+
+    @Test
+    fun `a corner that runs on into a tighter one the same way is called as tightening`() {
+        val track = builder().straight(100f).tightening(Side.RIGHT, 60f, 30f, 20f, 70f).straight(100f)
+            .right(60f, 30f).straight(10f).right(20f, 70f).straight(100f).finish().build(1)
+        val turns = track.notes.filter { it.kind == NoteKind.TURN }
+
+        assertEquals(listOf("Right 4 tightens", "Right 2", "Right 4", "Right 2"), turns.map { it.text })
+        assertTrue(turns[0].tightens)
+        assertFalse("a straight between makes them two corners", turns[2].tightens)
+    }
+
+    @Test
+    fun `opening out or turning the other way is not tightening`() {
+        val track = builder().straight(100f).right(20f, 60f).right(60f, 30f).straight(100f)
+            .right(60f, 30f).left(20f, 60f).straight(100f).finish().build(1)
+
+        assertTrue(track.notes.none { it.tightens })
+    }
+
+    @Test
+    fun `a chicane is two corners the opposite way, back to back or with a gap`() {
+        val tight = builder().straight(100f).chicane(Side.LEFT, 30f, 50f).straight(100f).finish().build(1)
+        val spaced = builder().straight(100f).chicane(Side.RIGHT, 30f, 50f, gap = 12f, secondRadius = 45f).straight(100f).finish().build(1)
+
+        assertEquals(listOf("Left 3", "Right 3"), tight.notes.filter { it.kind == NoteKind.TURN }.map { it.text })
+        assertEquals(listOf("Right 3", "Left 4"), spaced.notes.filter { it.kind == NoteKind.TURN }.map { it.text })
+        val turns = spaced.notes.filter { it.kind == NoteKind.TURN }
+        assertEquals(12f, turns[1].s - (turns[0].s + turns[0].length), 0.01f)
+        // Back on the heading it started with.
+        assertEquals(tight.headingAt(50f), tight.headingAt(tight.finishS), 0.001f)
+    }
+
+    @Test
+    fun `a crest lifts the road and drops it again, and the corner on it is called over it`() {
+        val track = builder().straight(200f).slope(0f).crest(ahead = 140f, length = 60f, height = 3f).straight(200f)
+            .right(30f, 60f).straight(100f).left(30f, 60f).straight(100f).finish().build(1)
+        val turns = track.notes.filter { it.kind == NoteKind.TURN }
+
+        assertEquals(0f, track.elevationAt(330f), 0.01f)
+        assertEquals(3f, track.elevationAt(370f), 0.05f)
+        assertEquals(0f, track.elevationAt(410f), 0.01f)
+        assertTrue("climbs into it", track.gradeAt(355f) > 0.05f)
+        assertTrue("and drops away", track.gradeAt(385f) < -0.05f)
+        assertEquals(listOf("Right 3 over crest", "Left 3"), turns.map { it.text })
+    }
+
+    @Test
+    fun `a tight corner turned most of the way round over a crest is still a hairpin`() {
+        val track = builder().straight(150f).crest(ahead = 120f, length = 40f).straight(150f)
+            .left(12f, 160f).straight(150f).finish().build(1)
+        val note = track.notes.single { it.kind == NoteKind.HAIRPIN }
+
+        assertEquals("Hairpin left over crest", note.text)
+        assertEquals(1, note.grade)
+    }
 }

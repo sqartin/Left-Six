@@ -19,8 +19,8 @@ object PaceNotes {
     fun name(note: PaceNote): String = when (note.kind) {
         NoteKind.TURN -> (if (note.long) "Long " else "") + GRADE_WORDS[note.grade].let {
             if (note.long) it.lowercase() else it
-        } + " " + note.side.name.lowercase()
-        NoteKind.HAIRPIN -> "${note.side.name.lowercase().replaceFirstChar { it.uppercase() }} hairpin"
+        } + " " + note.side.name.lowercase() + note.modifiers
+        NoteKind.HAIRPIN -> "${note.side.name.lowercase().replaceFirstChar { it.uppercase() }} hairpin" + note.modifiers
         else -> note.text
     }
 

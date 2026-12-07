@@ -15,7 +15,7 @@ import kotlin.math.roundToInt
  * every locale. Plain text on purpose: `nc <host> 47800` shows a live game scrolling past.
  */
 object Codec {
-    const val PROTOCOL_VERSION = 3
+    const val PROTOCOL_VERSION = 4
     const val MAX_NAME = 16
     private const val SNAP_FIELDS = 33
 
@@ -33,6 +33,7 @@ object Codec {
         is Message.HoldDo -> "O|${message.what.ordinal}|${bit(message.on)}"
         is Message.Result -> encode(message.result)
         is Message.Ready -> "A"
+        is Message.WorldReady -> "W|${message.seed}"
         is Message.Ping -> "P"
         is Message.Bye -> "B"
     }
@@ -55,6 +56,7 @@ object Codec {
                 "O" -> f.exactly(3) { if (f[2] == "0" || f[2] == "1") Message.HoldDo(enumAt(f[1]), f[2] == "1") else null }
                 "R" -> f.exactly(9) { Message.Result(decodeResult(f)) }
                 "A" -> f.exactly(1) { Message.Ready }
+                "W" -> f.exactly(2) { Message.WorldReady(f[1].toLong()) }
                 "P" -> f.exactly(1) { Message.Ping }
                 "B" -> f.exactly(1) { Message.Bye }
                 else -> null

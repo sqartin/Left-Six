@@ -56,16 +56,10 @@ class Prefs(context: Context) {
     var minimalHud: Boolean
         get() = store.getBoolean("minimal_hud", true)
         set(value) = store.edit().putBoolean("minimal_hud", value).apply()
-    /** 0 behind the car, 1 on the bonnet, 2 in the driver's seat. */
-    var camera: Int
-        get() = store.getInt("camera", CAMERA_COCKPIT).coerceIn(0, CAMERAS - 1)
-        set(value) = store.edit().putInt("camera", value.coerceIn(0, CAMERAS - 1)).apply()
 
     companion object {
         /** Body colours offered in the garage, 0xRRGGBB. */
         val PAINTS = intArrayOf(0xD9D4C7, 0xC8402E, 0x2F6FB0, 0xE0A21A, 0x3E7D52, 0x30343A)
         val LEVELS = floatArrayOf(0f, 0.35f, 0.7f, 1f)
-        const val CAMERAS = 3
-        const val CAMERA_COCKPIT = 2
     }
 }

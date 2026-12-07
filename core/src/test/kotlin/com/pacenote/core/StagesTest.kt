@@ -11,6 +11,7 @@ import com.pacenote.core.game.StageRun
 import com.pacenote.core.game.Stages
 import com.pacenote.core.game.Weather
 import com.pacenote.core.nav.AiNavigator
+import com.pacenote.core.nav.PaceNotes
 import com.pacenote.core.nav.Personality
 import com.pacenote.core.support.CrewBot
 import com.pacenote.core.support.StagePreview
@@ -103,16 +104,56 @@ class StagesTest {
     }
 
     @Test
-    fun `the first stage is open road with nothing tighter than a three`() {
+    fun `the first stage is fast lanes broken by square junctions, with no hairpins`() {
         val track = farm.buildTrack(1)
         val turns = track.notes.filter { it.kind == NoteKind.TURN || it.kind == NoteKind.HAIRPIN }
 
         assertTrue(turns.size >= 8)
-        assertTrue(turns.all { it.grade >= 3 })
+        assertTrue(turns.none { it.kind == NoteKind.HAIRPIN })
+        assertTrue("square junctions", turns.count { it.grade == 1 && it.angleDeg in 80f..100f } >= 3)
+        assertTrue("mostly open road", turns.count { it.grade >= 3 } * 2 >= turns.size)
         assertTrue(track.forks.isEmpty())
         assertTrue(track.hazards.all { it.type == HazardType.ROCK })
         assertTrue(track.animals.size >= 2)
         assertEquals(Weather.CLEAR, farm.conditions.weather)
+    }
+
+    @Test
+    fun `every stage has sharp corners, chicanes, corners that tighten and crests`() {
+        for (stage in Stages.all) for (seed in seedsFor(stage)) {
+            val track = stage.buildTrack(seed)
+            val corners = track.notes.indices.filter { PaceNotes.isCorner(track.notes[it]) }
+            val label = "${stage.name} seed $seed"
+            assertTrue("$label: sharp corners", corners.count { track.notes[it].grade <= 2 } >= 3)
+            assertTrue("$label: a chicane", corners.any { i ->
+                val next = PaceNotes.linked(track, i)
+                next != null && next.side != track.notes[i].side
+            })
+            assertTrue("$label: a corner that tightens", corners.any { track.notes[it].tightens })
+            assertTrue("$label: a crest", corners.any { track.notes[it].crest })
+            if (stage !== farm) assertTrue("$label: a hairpin", corners.any { track.notes[it].kind == NoteKind.HAIRPIN })
+        }
+    }
+
+    @Test
+    fun `a corner that tightens is read with the tighter part, and hairpins are always called as hairpins`() {
+        for (stage in Stages.all) for (seed in seedsFor(stage)) {
+            val track = stage.buildTrack(seed)
+            for ((i, note) in track.notes.withIndex()) {
+                if (!PaceNotes.isCorner(note)) continue
+                if (note.tightens) {
+                    val next = PaceNotes.linked(track, i)
+                    assertTrue("${stage.name} seed $seed at ${note.s}", next != null && next.side == note.side && next.grade < note.grade)
+                    assertTrue(PaceNotes.name(note).endsWith("tightens") || PaceNotes.name(note).contains("tightens "))
+                }
+                val radius = PaceNotes.radius(note)
+                if (radius < 16f && note.angleDeg >= 140f) {
+                    assertEquals(NoteKind.HAIRPIN, note.kind)
+                    assertTrue(PaceNotes.name(note).contains("hairpin"))
+                }
+                if (note.kind == NoteKind.HAIRPIN) assertEquals(1, note.grade)
+            }
+        }
     }
 
     @Test

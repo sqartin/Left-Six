@@ -136,7 +136,9 @@ class Words(context: Context) {
     val doorWarning: String = res.getString(R.string.hud_door)
     val mudWarning: String = res.getString(R.string.hud_mud)
     val waiting: String = res.getString(R.string.hud_waiting)
-    val camera: String = res.getString(R.string.hud_camera)
+    val waitingNavigator: String = res.getString(R.string.hud_waiting_navigator)
+    val waitingDriver: String = res.getString(R.string.hud_waiting_driver)
+    val navigatorLate: String = res.getString(R.string.hud_navigator_late)
     private val clutterNames = res.getStringArray(R.array.clutter)
     private val surfaces = res.getStringArray(R.array.surfaces)
 

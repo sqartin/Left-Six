@@ -58,6 +58,8 @@ class CodecTest {
             Message.Call(Callout.LEFT),
             Message.Flare,
             Message.Ready,
+            Message.WorldReady(seed = -8123456789012345L),
+            Message.WorldReady(seed = 0L),
             Message.Ping,
             Message.Bye,
             Message.Event(GameEvent(EventType.IMPACT, value = 0.875f, arg = -2)),

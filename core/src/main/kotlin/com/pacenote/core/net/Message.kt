@@ -51,6 +51,12 @@ sealed class Message {
     /** A hand put on ([on]) or taken off something in the cabin. */
     data class HoldDo(val what: Hold, val on: Boolean) : Message()
 
+    /**
+     * Navigating device to driving device: the 3D world of the run started from [seed] is built
+     * and on screen here, so the countdown may run as far as this phone is concerned.
+     */
+    data class WorldReady(val seed: Long) : Message()
+
     data object Ping : Message()
     data object Bye : Message()
 

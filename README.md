@@ -1,7 +1,7 @@
 # Pacenote Rally
 
 A two-phone co-op rally game for Android. One phone drives. The other phone, anywhere else with
-an internet connection, holds the roadbook, the map and the cabin, and has to say what is coming.
+an internet connection, sits in the passenger seat with the map on a tablet, and has to say what is coming.
 If the navigator stops talking, the driver goes off the road.
 
 The driver's phone is the only place the car exists. It runs the physics and sends what happened
@@ -50,11 +50,14 @@ oyun sırasında ekranın üstündeki küçük ışık kimin konuştuğunu göst
 
 **Driver.** Slide a thumb left or right anywhere on the left half to steer; the further from where
 the thumb landed, the more lock. Gas and brake are the big pads bottom right, the handbrake sits
-above the brake. The camera button cycles through the driver's seat (the default), behind the car and the bonnet. On a keyboard:
-A/D or arrows steer, W gas, S brake, Space handbrake, C camera, P pause.
+above the brake. The view is always from the driver's seat (the car is left-hand drive), with the
+navigator sitting beside you holding the tablet. On a keyboard: A/D or arrows steer, W gas,
+S brake, Space handbrake, P pause.
 
-**Navigator.** The map shows the road ahead and how far the driver can see. The roadbook lists
-the next notes with their distance. The call row (Left, Right, Caution, Brake) flashes a call on
+**Navigator.** You sit in the right-hand seat: the screen is your view through the windscreen,
+with the tablet held low in your hands. The tablet shows only the map of the road ahead, each
+bend marked on it, and how far the driver can see. The switches run down the left, the calls
+down the right. Each call (Left, Right, Caution, Brake) flashes on
 the driver's screen; Flare lights the road ahead for a few seconds. The tablet has to be held:
 keep a thumb on the grip down its left edge. Corners, braking, bumps and rough gravel work a loose
 tablet across the knees (the page shakes, tilts and slides) until it falls to the floor; held, it
@@ -124,8 +127,11 @@ the Android SDK, built and tested in a cloud container, with the APK committed f
 ## When a stage starts
 
 The whole stage's 3D world (road, ground, trees, fences, houses) is built when the stage starts.
-That happens on a background thread; until it is done the driver's screen says "Building the
-stage…" and the countdown and the clock wait. On the navigator's phone the countdown waits too.
+That happens on a background thread, on both phones (the navigator's phone draws the view from
+the passenger seat); until it is done the screen says "Building the stage…". The countdown and
+the clock wait until both phones have it on screen: the navigator's phone tells the driving one
+when its world is up. A navigator's phone that has not answered a minute after the driver's is
+ready is not waited for any longer, and the driver is told so.
 
 ## Build and run
 

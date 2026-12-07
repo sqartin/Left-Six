@@ -98,9 +98,10 @@ class RenderShotsTest {
         }
     }
 
-    private fun shoot(session: Session, name: String, mode: CameraMode = CameraMode.CHASE) {
+    private fun shoot(session: Session, name: String, mode: CameraMode = CameraMode.CHASE, headTurn: Float = 0f) {
         val full = session.name + "_" + name
         renderer.cameraMode = mode
+        renderer.headTurn = headTurn
         if (mode != CameraMode.CHASE) repeat(3) { warm(session, 1f / 60f) }
         renderer.onResize(WIDTH, HEIGHT)
         session.capture()
@@ -119,6 +120,7 @@ class RenderShotsTest {
         maxDraws = maxOf(maxDraws, gl.drawCalls)
         maxTris = maxOf(maxTris, renderer.lastTriangles)
         renderer.cameraMode = CameraMode.CHASE
+        renderer.headTurn = 0f
         // Not a flat image: something was drawn.
         var lo = 255; var hi = 0
         for (y in 0 until HEIGHT step 16) for (x in 0 until WIDTH step 16) {
@@ -179,6 +181,13 @@ class RenderShotsTest {
         hold(s, 0.6f, steer = -0.5f, throttle = true)
         shoot(s, "06_door_open", CameraMode.COCKPIT)
         shoot(s, "07_door_open_chase")
+        s.doorOpen = false
+        // The two front seats: the driver looking across at the navigator, and the navigator's own view.
+        driveTo(s, 420f)
+        shoot(s, "08_look_across", CameraMode.COCKPIT, headTurn = 0.75f)
+        shoot(s, "09_glance_right", CameraMode.COCKPIT, headTurn = 0.3f)
+        shoot(s, "10_passenger", CameraMode.PASSENGER)
+        shoot(s, "11_passenger_look_left", CameraMode.PASSENGER, headTurn = -0.6f)
     }
 
     /** The three views on every stage, and the cab in every light and weather. */
@@ -192,6 +201,7 @@ class RenderShotsTest {
             shoot(s, "chase")
             shoot(s, "hood", CameraMode.HOOD)
             shoot(s, "cockpit", CameraMode.COCKPIT)
+            shoot(s, "passenger", CameraMode.PASSENGER)
         }
         for ((tag, cond) in listOf(
             "cabnight" to Conditions(TimeOfDay.NIGHT, Weather.CLEAR),
@@ -202,6 +212,7 @@ class RenderShotsTest {
             if (!wanted(tag)) continue
             val s = open(0, cond, tag)
             driveTo(s, 836f); shoot(s, "village", CameraMode.COCKPIT)
+            shoot(s, "village_passenger", CameraMode.PASSENGER)
         }
     }
 
@@ -243,6 +254,7 @@ class RenderShotsTest {
             driveTo(s, 836f)
             shoot(s, "village")
             shoot(s, "cockpit", CameraMode.COCKPIT)
+            shoot(s, "passenger", CameraMode.PASSENGER)
         } finally {
             renderer = keep
             plain.setRun(null)

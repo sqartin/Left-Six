@@ -288,4 +288,15 @@ class PaceNotesTest {
         assertEquals(3, Personality.entries.map { it.label }.toSet().size)
         assertTrue(Personality.entries.all { it.blurb.isNotBlank() && it.pitch > 0.5f && it.rate > 0.5f })
     }
+
+    @Test
+    fun `tightening corners and crests are said after the corner`() {
+        val track = builder().straight(300f).crest(ahead = -30f, length = 50f).tightening(Side.LEFT, 60f, 30f, 20f, 80f)
+            .straight(100f).right(12f, 160f).straight(200f).finish().build(1)
+        val first = track.indexOf(NoteKind.TURN)
+
+        assertEquals("Easy left tightens over crest", PaceNotes.name(track.notes[first]))
+        assertEquals("Easy left tightens over crest, 80 metres, into sharp left", PaceNotes.call(track, first, 80f, speed = 10f))
+        assertEquals("Right hairpin", PaceNotes.name(track.notes[track.indexOf(NoteKind.HAIRPIN)]))
+    }
 }

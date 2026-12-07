@@ -169,7 +169,7 @@ class AppFlowTest {
     /** A 3D layer that is as slow as the test wants: not ready until [built] is set. */
     private class SlowWorld(context: android.content.Context) : WorldLayer {
         override val view = View(context)
-        override var camera = 0
+        override var passenger = false
         var built = false
         var shown = 0
         override fun show(run: RunView, dt: Float) { shown++ }
@@ -320,13 +320,13 @@ class AppFlowTest {
         tap(activity.getString(R.string.menu_settings))
         snap("settings")
         val p = activity.prefs
-        val was = listOf(p.engineLevel, p.effectsLevel, p.voice, p.haptics, p.reducedGraphics, p.camera, p.minimalHud)
+        val was = listOf(p.engineLevel, p.effectsLevel, p.voice, p.haptics, p.reducedGraphics, p.minimalHud)
 
-        for (row in listOf(R.string.set_engine, R.string.set_effects, R.string.set_voice, R.string.set_haptics, R.string.set_graphics, R.string.set_camera, R.string.set_hud)) {
+        for (row in listOf(R.string.set_engine, R.string.set_effects, R.string.set_voice, R.string.set_haptics, R.string.set_graphics, R.string.set_hud)) {
             arrow(activity.getString(row))
         }
 
-        val now = listOf(p.engineLevel, p.effectsLevel, p.voice, p.haptics, p.reducedGraphics, p.camera, p.minimalHud)
+        val now = listOf(p.engineLevel, p.effectsLevel, p.voice, p.haptics, p.reducedGraphics, p.minimalHud)
         for (i in was.indices) assertNotEquals("setting $i did not change", was[i], now[i])
         assertFalse(activity.feedback!!.enabled)
     }
@@ -499,6 +499,51 @@ class AppFlowTest {
         await("the host to be told") { driver.screen is OnlineScreen }
         settle(driver)
         assertTrue(says(driver.getString(R.string.lost_left), driver))
+    }
+
+    @Test
+    fun `online, each phone sees the stage from its own seat and the countdown waits for both to build it`() {
+        val relay = RelayServer.start().also { server = it }
+        val worlds = HashMap<MainActivity, SlowWorld>()
+        MainActivity.worldFactory = { a -> SlowWorld(a).also { worlds[a] = it } }
+        val driver = activity
+        val navigator = launch()
+        tap(driver.getString(R.string.menu_online), driver)
+        field(R.string.field_server, driver).setText(relay.address)
+        tap(driver.getString(R.string.online_create), driver)
+        await("a room code") { driver.relay?.code != null }
+        tap(navigator.getString(R.string.menu_online), navigator)
+        field(R.string.field_code, navigator).setText(driver.relay!!.code!!)
+        tap(navigator.getString(R.string.online_join), navigator)
+        await("the two phones to see each other", navigator) { driver.session!!.peerConnected && navigator.session!!.peerConnected }
+        tap(navigator.getString(R.string.lobby_ready), navigator)
+        await("ready", navigator) { driver.session!!.canStart }
+        settle(driver)
+        tap(driver.getString(R.string.lobby_start), driver)
+        await("the stage on both phones", navigator) { driver.screen is GameScreen && navigator.screen is GameScreen }
+
+        val mine = worlds[driver] ?: throw AssertionError("the driver's phone made no 3D view")
+        val theirs = worlds[navigator] ?: throw AssertionError("the navigator's phone made no 3D view")
+        assertFalse("the driver sees from the driver's seat", mine.passenger)
+        assertTrue("the navigator sees from the passenger seat", theirs.passenger)
+        settle(navigator)
+        assertEquals("the navigator's view fills the screen", 2400f, game(navigator).worldArea.width(), 0f)
+
+        // The driver's phone is ready first; the countdown waits for the navigator's.
+        mine.built = true
+        val run = driver.session!!.run!!
+        await("the driver's phone to wait for the other", navigator) { driver.session!!.waitingForPeerWorld }
+        repeat(60) { driver.step(frame); navigator.step(frame); Thread.sleep(4) }
+        assertEquals(Phase.COUNTDOWN, run.phase)
+        assertEquals(StageRun.COUNTDOWN_SECONDS, run.countdown, 0f)
+        assertTrue(game(navigator).navigator.loading)
+        snap("online-navigator-building", navigator)
+        snap("online-driver-waiting-for-navigator", driver)
+
+        theirs.built = true
+        await("the countdown to run out", navigator, 20f) { run.phase == Phase.RUNNING }
+        assertFalse(driver.session!!.peerWorldLate)
+        snap("online-navigator-seat", navigator)
     }
 
     @Test

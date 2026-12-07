@@ -6,6 +6,7 @@ import com.pacenote.core.game.Conditions
 import com.pacenote.core.game.DriverInput
 import com.pacenote.core.game.Garage
 import com.pacenote.core.game.Hold
+import com.pacenote.core.game.Phase
 import com.pacenote.core.game.RemoteRun
 import com.pacenote.core.game.Role
 import com.pacenote.core.game.RunView
@@ -101,6 +102,26 @@ class Session private constructor(
     private val held = BooleanArray(Hold.entries.size)
     /** True while this device is waiting for the driving device to confirm a new run. */
     private var awaitingReady = false
+    /** Driving device: the run (by seed) whose world the other phone last said was on screen. */
+    private var peerWorldSeed: Long? = null
+    /** Driving device: seconds spent ready and waiting for the other phone's world this run. */
+    private var peerWorldWait = 0f
+    /** Navigating device: the run (by seed) this device has already said its world is up for. */
+    private var worldSentFor: Long? = null
+
+    /**
+     * True while the driving device's own world is up but the countdown is held for the other
+     * phone, which is still building the stage. Never true on a single device.
+     */
+    var waitingForPeerWorld = false
+        private set
+
+    /**
+     * Set when the driving device stopped waiting for the other phone's world ([PEER_WORLD_LIMIT])
+     * and started the countdown without it. Cleared by the next run.
+     */
+    var peerWorldLate = false
+        private set
 
     val stage: Stage get() = Stages.all[stageIndex]
     val conditions: Conditions get() = Conditions(setup.time, setup.weather)
@@ -129,9 +150,12 @@ class Session private constructor(
     // --- every frame ------------------------------------------------------------------------
 
     /**
-     * One frame. With [hold] the run does not move (its clock and countdown wait) while
-     * everything else, the link included, carries on: the driving phone holds the stage while it
-     * is still building the 3D world, and the other phone sees the countdown wait with it.
+     * One frame. [hold] says this device's 3D world of the current run is not on screen yet.
+     * On the driving device the run then does not move (its clock and countdown wait) while
+     * everything else, the link included, carries on; the other phone sees the countdown wait
+     * with it. Online, the driving device also holds the countdown until the navigating phone
+     * says its own world is up, which that phone does on its first frame without [hold], or
+     * until [PEER_WORLD_LIMIT] seconds have passed.
      */
     fun update(dt: Float, input: DriverInput, hold: Boolean = false) {
         events.clear()
@@ -140,12 +164,15 @@ class Session private constructor(
         remote?.advance(step)
         if (link != null && lost == null) {
             watchPeer(link)
+            // Before anything new arrives: [hold] was worked out for the run on screen now.
+            if (!hold) announceWorld()
             pump()
             keepAlive(step)
         }
 
         val auth = authority ?: return
-        if (hold) accumulator = 0f else accumulator += step
+        val stall = hold || holdForPeerWorld(auth, hold, step)
+        if (stall) accumulator = 0f else accumulator += step
         while (accumulator >= StageRun.TICK) {
             accumulator -= StageRun.TICK
             auth.step(input)
@@ -170,6 +197,28 @@ class Session private constructor(
                 send(Message.Result(result))
             }
         }
+    }
+
+    /** Navigating device: tells the driving device, once per run, that this phone's world is up. */
+    private fun announceWorld() {
+        if (drives || screen != Screen.GAME || run == null || worldSentFor == seed) return
+        if (!peerConnected || !peerPresent) return
+        worldSentFor = seed
+        send(Message.WorldReady(seed))
+    }
+
+    /** Driving device, online: whether the countdown waits for the other phone's world this frame. */
+    private fun holdForPeerWorld(auth: StageRun, hold: Boolean, step: Float): Boolean {
+        waitingForPeerWorld = false
+        if (link == null || auth.phase != Phase.COUNTDOWN || peerWorldSeed == seed || peerWorldLate) return false
+        // Counted from when this phone is ready: a slow phone of our own is not the other's fault.
+        if (!hold) peerWorldWait += step
+        if (peerWorldWait >= PEER_WORLD_LIMIT) {
+            peerWorldLate = true
+            return false
+        }
+        waitingForPeerWorld = !hold
+        return true
     }
 
     // --- lobby ------------------------------------------------------------------------------
@@ -313,6 +362,8 @@ class Session private constructor(
         } else {
             sinceHeard = 0f
             send(Message.Hello(Codec.PROTOCOL_VERSION, myName))
+            // Anything said while it was away was lost, the world being ready included.
+            worldSentFor = null
             resync()
         }
     }
@@ -384,6 +435,7 @@ class Session private constructor(
                 Ask.RESUME -> setPausedByPeer(false)
             }
             is Message.Ready -> awaitingReady = false
+            is Message.WorldReady -> if (drives) peerWorldSeed = message.seed
             is Message.Snap -> if (!awaitingReady) remote?.apply(message.snapshot)
             is Message.Event -> if (!awaitingReady) remote?.let {
                 it.onEvent(message.event)
@@ -423,6 +475,9 @@ class Session private constructor(
         myReady = false
         peerReady = false
         held.fill(false)
+        peerWorldWait = 0f
+        peerWorldLate = false
+        waitingForPeerWorld = false
         val car = Garage.car(setup.car)
         if (drives) {
             remote = null
@@ -468,6 +523,12 @@ class Session private constructor(
     companion object {
         /** Seconds without a word from the other device before it is treated as gone. */
         const val SILENCE_LIMIT = 8f
+
+        /**
+         * How long the driving phone, its own world up, holds the countdown for the other phone
+         * to finish building the stage before starting without it.
+         */
+        const val PEER_WORLD_LIMIT = 60f
 
         private const val PING_INTERVAL = 1f
         /** Twenty a second: enough for a smooth map, about 2.5 kB/s on the wire. */

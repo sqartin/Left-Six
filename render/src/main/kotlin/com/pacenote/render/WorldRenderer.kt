@@ -36,6 +36,13 @@ import kotlin.math.tan
 class WorldRenderer(private val gl: Gl) {
     var cameraMode = CameraMode.CHASE
     /**
+     * Turns the head in either seat by this many radians, right positive, on top of what the
+     * drive does; for shots that look across the cabin.
+     */
+    var headTurn: Float
+        get() = camera.headTurn
+        set(value) { camera.headTurn = value }
+    /**
      * 0.5..1: scales draw distance and prop density for slower phones. Below 1 the world fades
      * out at `sight * quality`, never further than the game's own sight limit. Prop density is
      * read when [setRun] builds the world.
@@ -86,6 +93,8 @@ class WorldRenderer(private val gl: Gl) {
     private var carWheelRight: GlMesh? = null
     private var carInterior: GlMesh? = null
     private var carSteering: GlMesh? = null
+    private var carPassenger: GlMesh? = null
+    private var carDriver: GlMesh? = null
     private var skyMesh: GlMesh? = null
     private var dynMesh: GlMesh? = null
     private var fxMesh: GlMesh? = null
@@ -362,6 +371,8 @@ class WorldRenderer(private val gl: Gl) {
         carWheelRight = upload(c.wheelRight.build())
         carInterior = upload(c.interior.build())
         carSteering = upload(c.steering.build())
+        carPassenger = upload(c.passenger.build())
+        carDriver = upload(c.driver.build())
     }
 
     private fun release(m: GlMesh?) {
@@ -385,8 +396,10 @@ class WorldRenderer(private val gl: Gl) {
     private fun releaseCar() {
         release(carBody); release(carBodyAhead); release(carDoor); release(carDoorHole); release(carDoorTrim)
         release(carWheel); release(carWheelRight); release(carInterior); release(carSteering)
+        release(carPassenger); release(carDriver)
         carBody = null; carBodyAhead = null; carDoor = null; carDoorHole = null; carDoorTrim = null
         carWheel = null; carWheelRight = null; carInterior = null; carSteering = null
+        carPassenger = null; carDriver = null
     }
 
     // --- one frame ----------------------------------------------------------------------------
@@ -613,7 +626,7 @@ class WorldRenderer(private val gl: Gl) {
             Mat4.multiply(viewProjCabin, projCabin, view)
             gl.useProgram(worldProgram)
             gl.uniformMatrix4f(wu[W_VIEWPROJ], viewProjCabin)
-            car(frame, step, cameraMode == CameraMode.COCKPIT)
+            car(frame, step, cameraMode == CameraMode.COCKPIT || cameraMode == CameraMode.PASSENGER)
         }
         gl.bindVertexArray(0)
         firstFrame = false
@@ -776,6 +789,8 @@ class WorldRenderer(private val gl: Gl) {
         if (cockpit) {
             gl.uniformMatrix4f(wu[W_MODEL], body)
             carInterior?.let { drawMesh(it) }
+            // Whoever sits in the other seat.
+            (if (cameraMode == CameraMode.PASSENGER) carDriver else carPassenger)?.let { drawMesh(it) }
             // The wheel turns several times further than the road wheels, as through a real rack.
             val turn = (f.steerAngle * STEERING_RATIO).coerceIn(-2.2f, 2.2f)
             steerShown += (turn - steerShown) * (1f - exp(-dt * 18f))

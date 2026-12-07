@@ -1,5 +1,6 @@
 package com.pacenote.core
 
+import com.pacenote.core.game.Garage
 import com.pacenote.core.sim.CarPhysics
 import com.pacenote.core.sim.CarSpec
 import com.pacenote.core.track.Surface
@@ -144,5 +145,86 @@ class CarPhysicsTest {
         c.run(10f, throttle = 1f)
         assertTrue(c.gear > g1)
         assertTrue(c.rpm in 0f..1f)
+    }
+
+    // --- planted on a phone: what stamping on the controls does ---------------------------------
+
+    /** Drives [phases] of (seconds, steer, throttle, brake, handbrake) and returns the largest body slide seen from phase [from] on. */
+    private fun peakSlide(
+        spec: CarSpec, speed: Float, surface: Surface, vararg phases: FloatArray, from: Int = 0,
+    ): Float {
+        val c = CarPhysics(spec).apply { place(0f, 0f, north, speed) }
+        var peak = 0f
+        phases.forEachIndexed { i, p ->
+            repeat((p[0] / dt).toInt()) {
+                c.step(dt, p[1], p[2], p[3], p[4] > 0f, surface, 0f)
+                if (i >= from) peak = maxOf(peak, abs(c.driftAngle))
+            }
+        }
+        return peak
+    }
+
+    private val roadSurfaces = listOf(Surface.ASPHALT, Surface.GRAVEL, Surface.MUD, Surface.SNOW)
+
+    @Test fun `full steering at speed on gravel turns the car without letting the tail go`() {
+        // Thumb slammed to full lock at 90 km/h with the gas held: the old car spun (83 degrees).
+        val slide = peakSlide(CarSpec(), 25f, Surface.GRAVEL, floatArrayOf(3f, 1f, 1f, 0f, 0f))
+        assertTrue("slid to ${Math.toDegrees(slide.toDouble())} degrees", slide < 0.3f)
+        val c = car(25f).apply { run(3f, steer = 1f, throttle = 1f, surface = Surface.GRAVEL) }
+        assertTrue("and it did turn", c.heading < north - 0.6f)
+    }
+
+    @Test fun `lifting off or braking mid-corner does not spin the car on any surface`() {
+        for (surface in roadSurfaces) {
+            val lift = peakSlide(CarSpec(), 22f, surface, floatArrayOf(2f, 0.5f, 1f, 0f, 0f), floatArrayOf(1.5f, 0.5f, 0f, 0f, 0f), from = 1)
+            val brake = peakSlide(CarSpec(), 22f, surface, floatArrayOf(2f, 0.5f, 1f, 0f, 0f), floatArrayOf(1f, 0.5f, 0f, 1f, 0f), from = 1)
+            assertTrue("$surface: lift-off slid to ${Math.toDegrees(lift.toDouble())} degrees", lift < 0.42f)
+            assertTrue("$surface: braking slid to ${Math.toDegrees(brake.toDouble())} degrees", brake < 0.3f)
+        }
+    }
+
+    @Test fun `full lock flat out is caught before it becomes a spin`() {
+        for (surface in roadSurfaces) {
+            val slide = peakSlide(CarSpec(), 38f, surface, floatArrayOf(2f, 1f, 1f, 0f, 0f))
+            assertTrue("$surface: ${Math.toDegrees(slide.toDouble())} degrees", slide < 0.45f)
+        }
+    }
+
+    @Test fun `no car in the garage spins in a full-lock slalom, though the light one slides most`() {
+        val slalom = Array(6) { floatArrayOf(0.6f, if (it % 2 == 0) 1f else -1f, 1f, 0f, 0f) }
+        val worst = Garage.cars.map { spec -> roadSurfaces.maxOf { peakSlide(spec, 25f, it, *slalom) } }
+        for ((i, slide) in worst.withIndex()) {
+            assertTrue("${Garage.cars[i].name}: ${Math.toDegrees(slide.toDouble())} degrees", slide < 0.5f)
+        }
+        assertEquals("the rear-driven Stoat is the lively one", worst.indices.maxBy { worst[it] }, 1)
+    }
+
+    @Test fun `loose ground still lets the car move about more than tarmac`() {
+        val step = floatArrayOf(3f, 1f, 1f, 0f, 0f)
+        val tarmac = peakSlide(CarSpec(), 25f, Surface.ASPHALT, step)
+        val gravel = peakSlide(CarSpec(), 25f, Surface.GRAVEL, step)
+        val mud = peakSlide(CarSpec(), 25f, Surface.MUD, step)
+        assertTrue("tarmac $tarmac, gravel $gravel", gravel > tarmac * 1.5f)
+        assertTrue("gravel $gravel, mud $mud", mud > gravel)
+    }
+
+    @Test fun `the handbrake still swings the car round a hairpin`() {
+        fun turned(handbrake: Boolean, surface: Surface): Float {
+            val c = car(12f)
+            c.run(0.7f, steer = 1f, handbrake = handbrake, surface = surface)
+            c.run(1f, steer = 1f, throttle = 1f, surface = surface)
+            return Math.toDegrees((north - c.heading).toDouble()).toFloat()
+        }
+        val gravel = turned(true, Surface.GRAVEL)
+        val gravelPlain = turned(false, Surface.GRAVEL)
+        assertTrue("gravel: $gravel degrees with the handbrake, $gravelPlain without", gravel > 100f && gravel > gravelPlain + 45f)
+        val tarmac = turned(true, Surface.ASPHALT)
+        assertTrue("tarmac: $tarmac degrees", tarmac > 150f)
+    }
+
+    @Test fun `steering winds on more slowly at speed`() {
+        val slow = car(3f).apply { step(dt * 6, 1f, 0f, 0f, false, Surface.ASPHALT, 0f) }
+        val fast = car(38f).apply { step(dt * 6, 1f, 0f, 0f, false, Surface.ASPHALT, 0f) }
+        assertTrue("slow ${slow.steer}, fast ${fast.steer}", fast.steer < slow.steer * 0.6f)
     }
 }

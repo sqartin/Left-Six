@@ -14,9 +14,10 @@ import kotlin.math.sqrt
 
 /**
  * CHASE follows the car from behind, HOOD rides on the bonnet, COCKPIT is the driver's own eyes
- * behind the wheel.
+ * behind the wheel, PASSENGER the navigator's from the other front seat. The game itself uses
+ * only the two seats; the outside cameras are kept for tests and tools.
  */
-enum class CameraMode { CHASE, HOOD, COCKPIT }
+enum class CameraMode { CHASE, HOOD, COCKPIT, PASSENGER }
 
 /**
  * Where the driver's eye is. CHASE trails the car on a spring: about 7 m back and 2.8 m up,
@@ -51,6 +52,8 @@ internal class Camera {
     private var headNod = 0f
     private var glance = 0f
     private var primedHead = false
+    /** Turns the head in a seat by this much on top of the drive's own glance, right positive. */
+    var headTurn = 0f
 
     fun reset() {
         primed = false
@@ -101,18 +104,24 @@ internal class Camera {
             near = WORLD_NEAR
             return
         }
-        if (mode == CameraMode.COCKPIT) {
+        if (mode == CameraMode.COCKPIT || mode == CameraMode.PASSENGER) {
             // The head lags the shell: thrown outwards in a corner, forwards under braking, and it
-            // turns a little towards where the car is being pointed.
+            // turns a little towards where the car is being pointed. The driver looks into the
+            // turn; the navigator, with no wheel to aim, much less, and a little down at the road.
             val k = 1f - exp(-dt * 6f)
+            val driving = mode == CameraMode.COCKPIT
             val wantSway = (f.roll * 0.35f).coerceIn(-0.05f, 0.05f)
             val wantNod = (f.pitch * 0.5f).coerceIn(-0.05f, 0.06f)
-            val wantGlance = (f.steerAngle * 0.32f + f.driftAngle * 0.25f).coerceIn(-0.3f, 0.3f)
+            val wantGlance = if (driving) {
+                (f.steerAngle * 0.32f + f.driftAngle * 0.25f).coerceIn(-0.3f, 0.3f)
+            } else {
+                (f.steerAngle * 0.12f + f.driftAngle * 0.1f).coerceIn(-0.12f, 0.12f)
+            }
             if (!primedHead || jump) { headSway = wantSway; headNod = wantNod; glance = wantGlance; primedHead = true }
             headSway += (wantSway - headSway) * k
             headNod += (wantNod - headNod) * k
             glance += (wantGlance - glance) * (1f - exp(-dt * 3.5f))
-            val e = car.eye
+            val e = if (driving) car.eye else car.passengerEye
             // Road buzz: a small tremor that grows with speed, plus any impact.
             val buzz = min(f.speed, 40f) * 0.00022f
             val hx = e[0] + headNod + shake * 0.03f * sin(clock * 47f)
@@ -122,14 +131,14 @@ internal class Camera {
             eyeY = Mat4.transformY(body, hx, hy, hz)
             eyeZ = Mat4.transformZ(body, hx, hy, hz)
             // Looking down the bonnet, turned by the glance (to the right for a right-hand turn: -y).
-            val cg = cos(glance); val sg = sin(glance)
-            val lx = cg; val ly = -sg; val lz = -0.07f
+            val cg = cos(glance + headTurn); val sg = sin(glance + headTurn)
+            val lx = cg; val ly = -sg; val lz = if (driving) -0.07f else -0.04f
             fx = body[0] * lx + body[4] * ly + body[8] * lz
             fy = body[1] * lx + body[5] * ly + body[9] * lz
             fz = body[2] * lx + body[6] * ly + body[10] * lz
             // Mostly the car's own up, a little of the world's: the horizon tilts less than the dash does.
             ux = body[8] * 0.75f; uy = body[9] * 0.75f; uz = body[10] * 0.75f + 0.25f
-            fov = 1.2f
+            fov = if (driving) 1.2f else 1.15f
             near = WORLD_NEAR
             return
         }

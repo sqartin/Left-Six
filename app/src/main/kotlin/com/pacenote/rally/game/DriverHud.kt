@@ -13,8 +13,6 @@ import com.pacenote.core.input.DriverPad.Zone
 import com.pacenote.core.sim.EventType
 import com.pacenote.core.sim.GameEvent
 import kotlin.math.ceil
-import kotlin.math.cos
-import kotlin.math.sin
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -35,8 +33,6 @@ class DriverHud(private val type: Type, private val words: Words) {
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val path = Path()
 
-    val cameraRect = RectF()
-
     /**
      * Leaves out the progress bar, the distance to the next checkpoint and the speed, gear and
      * surface readout: the driver's-seat camera has its own dials. Pedals, steering, buttons,
@@ -46,9 +42,12 @@ class DriverHud(private val type: Type, private val words: Words) {
 
     /** True while the stage waits for its 3D world: the countdown says so instead of counting. */
     var loading = false
+
+    /** True while the stage waits for the navigator's phone to build its world. */
+    var waitingForPeer = false
+    private val windscreen = Windscreen()
     private val hand = RectF()
     private val glass = RectF()
-    private var wiperPhase = 0f
     private var pace: String? = null
     private var paceAge = 0f
     private var paceUrgent = false
@@ -88,7 +87,6 @@ class DriverHud(private val type: Type, private val words: Words) {
 
         val side = u * 4.4f
         pauseRect.set(area.right - margin - side, area.top + margin, area.right - margin, area.top + margin + side)
-        cameraRect.set(pauseRect.left - gap - side, pauseRect.top, pauseRect.left - gap, pauseRect.bottom)
     }
 
     fun onEvent(event: GameEvent) {
@@ -110,7 +108,8 @@ class DriverHud(private val type: Type, private val words: Words) {
         paceUrgent = urgent
     }
 
-    private fun say(text: String, color: Int) {
+    /** Puts a short line on the screen for a couple of seconds. */
+    fun say(text: String, color: Int) {
         note = text
         noteColor = color
         noteAge = 0f
@@ -123,11 +122,8 @@ class DriverHud(private val type: Type, private val words: Words) {
             calloutAge += dt
             damagePulse = max(0f, damagePulse - dt * 2.5f)
         }
-        if (!run.paused) {
-            paceAge += dt
-            if (run.wipers) wiperPhase += dt * 2.2f
-        }
-        drawGlass(canvas, run)
+        if (!run.paused) paceAge += dt
+        windscreen.draw(canvas, glass, run, unit, dt)
         drawClock(canvas, area, run)
         drawDamage(canvas, area, run)
         if (!minimal) {
@@ -137,7 +133,6 @@ class DriverHud(private val type: Type, private val words: Words) {
         drawPads(canvas)
         if (showPause) {
             drawPause(canvas, pauseRect, unit, fill, line)
-            drawCamera(canvas)
         }
         drawWarnings(canvas, area, run)
         drawPace(canvas, area, run)
@@ -267,68 +262,6 @@ class DriverHud(private val type: Type, private val words: Words) {
     }
 
     // --- the windscreen -----------------------------------------------------------------------
-
-    /** Mud and rain on the glass, and the wipers clearing it. Drawn under every readout. */
-    private fun drawGlass(canvas: Canvas, run: RunView) {
-        val u = unit
-        if (run.rain > 0.02f) {
-            fill.color = Ink.alpha(0xFFB8C4CC.toInt(), run.rain * 0.42f)
-            canvas.drawRect(glass, fill)
-            fill.color = Ink.alpha(0xFFE8F0F4.toInt(), run.rain * 0.5f)
-            for (i in 0 until 46) {
-                val x = glass.left + glass.width() * hash(i * 7 + 1)
-                val y = glass.top + glass.height() * hash(i * 13 + 5)
-                canvas.drawCircle(x, y, u * (0.18f + 0.3f * hash(i * 3)), fill)
-            }
-        }
-        if (run.mud > 0.02f) {
-            // Blobs land in a fixed order, so the screen fills in rather than flickers.
-            val blobs = (run.mud * MUD_BLOBS).toInt()
-            fill.color = Ink.alpha(0xFF4A3B2A.toInt(), 0.96f)
-            for (i in 0 until blobs) {
-                val x = glass.left + glass.width() * hash(i * 17 + 3)
-                val y = glass.top + glass.height() * (0.05f + 0.7f * hash(i * 29 + 11))
-                val r = u * (2.2f + 4.6f * hash(i * 5 + 2))
-                canvas.drawCircle(x, y, r, fill)
-                canvas.drawCircle(x + r * 0.7f, y + r * 0.9f, r * 0.55f, fill)
-            }
-            fill.color = Ink.alpha(0xFF4A3B2A.toInt(), run.mud * 0.55f)
-            canvas.drawRect(glass, fill)
-        }
-        if (run.wipers) {
-            val swing = (sin(wiperPhase * Math.PI.toFloat()) * 0.5f + 0.5f)
-            line.color = Ink.alpha(Ink.ASPHALT, 0.92f)
-            line.strokeWidth = u * 0.7f
-            for (k in 0..1) {
-                val px = glass.left + glass.width() * (0.22f + 0.5f * k)
-                val py = glass.bottom + u * 2f
-                val angle = Math.toRadians((200f + swing * 110f).toDouble())
-                val len = glass.height() * 0.95f
-                canvas.drawLine(px, py, px + (cos(angle) * len).toFloat(), py + (sin(angle) * len).toFloat(), line)
-            }
-        }
-    }
-
-    private fun hash(n: Int): Float {
-        var x = n * 374761393 + 668265263
-        x = (x xor (x ushr 13)) * 1274126177
-        return ((x xor (x ushr 16)) and 0xFFFF) / 65535f
-    }
-
-    private fun drawCamera(canvas: Canvas) {
-        val r = cameraRect
-        fill.color = Ink.alpha(Ink.ASPHALT, 0.62f)
-        canvas.drawRect(r, fill)
-        line.color = Ink.alpha(Ink.HEADLAMP, 0.42f)
-        line.strokeWidth = max(1.5f, unit * 0.09f)
-        canvas.drawRect(r, line)
-        val w = r.width()
-        fill.color = Ink.HEADLAMP
-        canvas.drawRect(r.left + w * 0.24f, r.top + w * 0.38f, r.right - w * 0.24f, r.bottom - w * 0.28f, fill)
-        canvas.drawRect(r.left + w * 0.4f, r.top + w * 0.28f, r.right - w * 0.4f, r.top + w * 0.4f, fill)
-        fill.color = Ink.ASPHALT
-        canvas.drawCircle(r.centerX(), r.top + w * 0.55f, w * 0.1f, fill)
-    }
 
     /** Things the driver needs the navigator to deal with. */
     private fun drawWarnings(canvas: Canvas, area: RectF, run: RunView) {
@@ -469,6 +402,8 @@ class DriverHud(private val type: Type, private val words: Words) {
         val y = area.top + area.height() * 0.36f + u * 4.2f
         if (run.phase == Phase.COUNTDOWN && loading) {
             type.tight(canvas, words.loading, area.centerX(), y - u * 3f, u * 3.6f, Ink.HEADLAMP, Paint.Align.CENTER)
+        } else if (run.phase == Phase.COUNTDOWN && waitingForPeer) {
+            type.tight(canvas, words.waitingNavigator, area.centerX(), y - u * 3f, u * 2.8f, Ink.HEADLAMP, Paint.Align.CENTER)
         } else if (run.phase == Phase.COUNTDOWN) {
             val count = ceil(run.countdown).toInt().coerceAtLeast(1)
             type.tight(canvas, count.toString(), area.centerX(), y, u * 12f, Ink.HEADLAMP, Paint.Align.CENTER)
@@ -483,7 +418,6 @@ class DriverHud(private val type: Type, private val words: Words) {
         private const val NOTE_SECONDS = 2.2f
         private const val GO_SECONDS = 0.8f
         private const val PACE_SECONDS = 3.2f
-        private const val MUD_BLOBS = 26f
 
         /** The pause button, shared with the navigator's screen. */
         fun drawPause(canvas: Canvas, rect: RectF, unit: Float, fill: Paint, line: Paint) {

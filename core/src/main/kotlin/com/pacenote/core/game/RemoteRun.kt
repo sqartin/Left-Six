@@ -8,6 +8,7 @@ import com.pacenote.core.track.Track
 import com.pacenote.core.track.TrackPos
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.max
 
@@ -50,8 +51,15 @@ class RemoteRun(
         private set
     override val driftAngle get() = 0f
     override val slip get() = latest?.slip ?: 0f
-    override val roll get() = 0f
-    override val pitch get() = 0f
+    /**
+     * The body's lean is not sent: it is worked out here from how the shown car turns and
+     * changes speed, the way the driving device's suspension would lean it, so a camera in the
+     * car sways with the corners.
+     */
+    override var roll = 0f
+        private set
+    override var pitch = 0f
+        private set
     override val heave get() = 0f
     override val surface: Surface
         get() = if (offroad) Surface.GRASS else if (inWater) Surface.FORD else Conditions.surface(track.surfaceAt(pos.s), weather)
@@ -186,6 +194,7 @@ class RemoteRun(
             show(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.heading + turn(a.heading, b.heading) * t, b)
             speed = hypot(a.vx + (b.vx - a.vx) * t, a.vy + (b.vy - a.vy) * t)
         }
+        lean(dt)
 
         if (paused) return
         if (phase == Phase.RUNNING) {
@@ -196,6 +205,19 @@ class RemoteRun(
         }
         flareLeft = max(0f, flareLeft - dt)
         flareCooldown = max(0f, flareCooldown - dt)
+    }
+
+    private var lastSpeed = 0f
+    private var accel = 0f
+
+    private fun lean(dt: Float) {
+        if (dt <= 0f) return
+        accel += (((speed - lastSpeed) / dt).coerceIn(-15f, 10f) - accel) * (1f - exp(-dt * 8f))
+        lastSpeed = speed
+        val k = 1f - exp(-dt * LEAN_RATE)
+        // Turning left (yaw rate up) throws the body out to the right: right side down is positive.
+        roll += ((speed * yawRate * ROLL_PER_ACCEL).coerceIn(-MAX_LEAN, MAX_LEAN) - roll) * k
+        pitch += ((accel * PITCH_PER_ACCEL).coerceIn(-MAX_LEAN, MAX_LEAN) - pitch) * k
     }
 
     private fun show(x: Float, y: Float, h: Float, from: Snapshot) {
@@ -224,5 +246,10 @@ class RemoteRun(
         private const val MAX_SPEED = 90f
         private const val OFF_ROAD_LIMIT = 25f
         private const val TWO_PI = (2 * PI).toFloat()
+        /** As the driving device's suspension leans the body, per m/s² (see `CarPhysics`). */
+        private const val ROLL_PER_ACCEL = 0.0065f
+        private const val PITCH_PER_ACCEL = 0.0045f
+        private const val MAX_LEAN = 0.09f
+        private const val LEAN_RATE = 7f
     }
 }

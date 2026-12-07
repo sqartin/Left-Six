@@ -192,17 +192,11 @@
     <string name="set_voice">Navigator voice</string>
     <string name="set_haptics">Vibration</string>
     <string name="set_graphics">Picture</string>
-    <string name="set_camera">Camera</string>
     <string name="graphics_reduced">Lighter, for slower phones</string>
     <string name="graphics_full">Full</string>
     <string name="set_hud">Driver\'s readouts</string>
     <string name="hud_minimal">Minimal: the cockpit has dials</string>
     <string name="hud_full">Full: speed, gear, progress</string>
-    <string-array name="cameras">
-        <item>Behind the car</item>
-        <item>Bonnet</item>
-        <item>Driver\'s seat</item>
-    </string-array>
     <string name="dev_blurb">For trying things out: both seats side by side on this one device.</string>
     <string name="dev_both">Play both seats here</string>
 
@@ -213,7 +207,6 @@
     <string name="hud_door">Door open</string>
     <string name="hud_mud">Can\'t see: wipers</string>
     <string name="hud_waiting">Stage held</string>
-    <string name="hud_camera">Change camera</string>
     <string name="cabin_wipers">Wipers</string>
     <string name="cabin_door">Door</string>
     <string name="cabin_door_shut">Shut the door</string>
@@ -249,4 +242,7 @@
     <string name="voice_denied">Microphone not allowed. The buttons still work; to talk, allow the microphone for Pacenote Rally in Android settings.</string>
     <string name="voice_unavailable">No microphone free (another app may be using it). The buttons still work.</string>
     <string name="hud_loading">Building the stage…</string>
+    <string name="hud_waiting_navigator">Waiting for the navigator\'s phone…</string>
+    <string name="hud_waiting_driver">Waiting for the driver\'s phone…</string>
+    <string name="hud_navigator_late">The navigator\'s phone is still building: started without it</string>
 </resources>

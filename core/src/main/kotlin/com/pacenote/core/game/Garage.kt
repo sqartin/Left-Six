@@ -14,7 +14,7 @@ object Garage {
         // Heavy four-wheel drive: slower to change direction, hard to upset.
         CarSpec(
             name = "Ox", mass = 1500f, yawInertia = 2400f, power = 215_000f, maxDrive = 11_500f,
-            driveRear = 0.5f, catchAssist = 0.45f, brakeG = 1.05f,
+            driveRear = 0.5f, catchAssist = 0.55f, brakeG = 1.05f,
         ),
     )
 

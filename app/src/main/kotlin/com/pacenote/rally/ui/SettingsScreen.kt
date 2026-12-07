@@ -5,7 +5,6 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import com.pacenote.rally.MainActivity
 import com.pacenote.rally.R
-import com.pacenote.rally.data.Prefs
 import com.pacenote.rally.ui.Ui.add
 
 /** Name, server, sound, graphics, and the two-roles-on-one-phone test mode. */
@@ -17,7 +16,6 @@ class SettingsScreen(activity: MainActivity) : Screen(activity, Ui.Page(activity
     private val voice: Ui.Chooser
     private val haptics: Ui.Chooser
     private val graphics: Ui.Chooser
-    private val camera: Ui.Chooser
     private val hud: Ui.Chooser
 
     init {
@@ -40,9 +38,8 @@ class SettingsScreen(activity: MainActivity) : Screen(activity, Ui.Page(activity
         voice = Ui.Chooser(c, R.string.set_voice) { p.voice = !p.voice; refresh() }
         haptics = Ui.Chooser(c, R.string.set_haptics) { p.haptics = !p.haptics; refresh() }
         graphics = Ui.Chooser(c, R.string.set_graphics) { p.reducedGraphics = !p.reducedGraphics; refresh() }
-        camera = Ui.Chooser(c, R.string.set_camera) { by -> p.camera = SetupPanel.wrap(p.camera + by, Prefs.CAMERAS); refresh() }
         hud = Ui.Chooser(c, R.string.set_hud) { p.minimalHud = !p.minimalHud; refresh() }
-        for (row in listOf(engine, effects, voice, haptics, graphics, camera, hud)) main.add(row.view, top = 6f)
+        for (row in listOf(engine, effects, voice, haptics, graphics, hud)) main.add(row.view, top = 6f)
 
         main.add(Ui.text(c, R.style.Text_Body, c.getString(R.string.dev_blurb)), top = 18f)
         main.add(Ui.button(c, false, R.string.dev_both) { save(); activity.playBoth() }, top = 6f)
@@ -57,7 +54,6 @@ class SettingsScreen(activity: MainActivity) : Screen(activity, Ui.Page(activity
         voice.show(onOff(p.voice))
         haptics.show(onOff(p.haptics))
         graphics.show(activity.getString(if (p.reducedGraphics) R.string.graphics_reduced else R.string.graphics_full))
-        camera.show(activity.resources.getStringArray(R.array.cameras)[p.camera])
         hud.show(activity.getString(if (p.minimalHud) R.string.hud_minimal else R.string.hud_full))
         activity.applySound()
     }

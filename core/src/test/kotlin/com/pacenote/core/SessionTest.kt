@@ -782,6 +782,87 @@ class SessionTest {
     }
 
     @Test
+    fun `online, the countdown also waits for the navigating phone to build its world`() {
+        for (hostRole in Role.entries) {
+            val crew = Crew(hostRole)
+            crew.host.start()
+            // The driving phone's world is up; the navigating phone is still building.
+            repeat((4f / frame).toInt()) {
+                crew.driver.update(frame, idle)
+                crew.navigator.update(frame, idle, hold = true)
+            }
+            val run = crew.driver.run!!
+            assertEquals("$hostRole", Phase.COUNTDOWN, run.phase)
+            assertEquals("$hostRole", StageRun.COUNTDOWN_SECONDS, run.countdown, 0f)
+            assertTrue("$hostRole", crew.driver.waitingForPeerWorld)
+            assertFalse("$hostRole", crew.navigator.waitingForPeerWorld)
+
+            // Its world comes up: it says so once, and the countdown runs.
+            crew.pump(4f)
+            assertEquals("$hostRole", Phase.RUNNING, run.phase)
+            assertFalse("$hostRole", crew.driver.waitingForPeerWorld)
+            assertFalse("$hostRole", crew.driver.peerWorldLate)
+            val navigatorLink = if (crew.host.drives) crew.clientLink else crew.hostLink
+            assertEquals("$hostRole", 1, navigatorLink.sent.count { it is Message.WorldReady })
+
+            // A retry is a new road: the wait starts over.
+            crew.host.retry()
+            repeat((2f / frame).toInt()) {
+                crew.driver.update(frame, idle)
+                crew.navigator.update(frame, idle, hold = true)
+            }
+            assertEquals("$hostRole", Phase.COUNTDOWN, crew.driver.run!!.phase)
+            assertTrue("$hostRole", crew.driver.waitingForPeerWorld)
+        }
+    }
+
+    @Test
+    fun `while the driving phone is still building, it is not the other phone being waited for`() {
+        val crew = Crew()
+        crew.host.start()
+        repeat((Session.PEER_WORLD_LIMIT * 1.5f / frame).toInt()) {
+            crew.driver.update(frame, idle, hold = true)
+            crew.navigator.update(frame, idle, hold = true)
+        }
+        assertFalse(crew.driver.waitingForPeerWorld)
+        assertFalse("the time spent on its own world was put down to the other phone", crew.driver.peerWorldLate)
+        assertEquals(Phase.COUNTDOWN, crew.driver.run!!.phase)
+    }
+
+    @Test
+    fun `a navigating phone that never gets its world up is waited for a minute, then the stage goes without it`() {
+        val crew = Crew()
+        crew.host.start()
+        repeat(((Session.PEER_WORLD_LIMIT - 1f) / frame).toInt()) {
+            crew.driver.update(frame, idle)
+            crew.navigator.update(frame, idle, hold = true)
+        }
+        assertEquals(Phase.COUNTDOWN, crew.driver.run!!.phase)
+        assertTrue(crew.driver.waitingForPeerWorld)
+        assertFalse(crew.driver.peerWorldLate)
+        assertNull("the wait must not cost the room", crew.driver.lost)
+
+        repeat((5f / frame).toInt()) {
+            crew.driver.update(frame, idle)
+            crew.navigator.update(frame, idle, hold = true)
+        }
+        assertTrue(crew.driver.peerWorldLate)
+        assertFalse(crew.driver.waitingForPeerWorld)
+        assertEquals(Phase.RUNNING, crew.driver.run!!.phase)
+        assertEquals(Phase.RUNNING, crew.navigator.run!!.phase)
+    }
+
+    @Test
+    fun `alone or with both seats on one device nothing waits for another phone`() {
+        for (session in listOf(Session.both(seeds), Session.solo(Personality.MARTA, seeds))) {
+            session.start()
+            repeat((4f / frame).toInt()) { session.update(frame, idle) }
+            assertEquals(Phase.RUNNING, session.run!!.phase)
+            assertFalse(session.waitingForPeerWorld)
+        }
+    }
+
+    @Test
     fun `both devices hear the countdown and the start`() {
         for (hostRole in Role.entries) {
             val crew = Crew(hostRole)

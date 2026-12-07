@@ -4,11 +4,14 @@ import android.view.View
 import com.pacenote.core.game.RunView
 import com.pacenote.core.sim.GameEvent
 
-/** The 3D view of the stage that sits under the driver's instruments. */
+/**
+ * The 3D view of the stage, seen from inside the car: under the driver's instruments, or, on
+ * the navigator's phone, under the tablet and the switches.
+ */
 interface WorldLayer {
     val view: View
-    /** Which camera: 0 behind the car, 1 on the bonnet, 2 in the driver's seat. */
-    var camera: Int
+    /** False (the default): from the driver's seat. True: from the navigator's, the right-hand one. */
+    var passenger: Boolean
 
     /** Hands the renderer the car and the world as they are this frame. */
     fun show(run: RunView, dt: Float)

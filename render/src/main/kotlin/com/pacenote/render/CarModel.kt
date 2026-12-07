@@ -36,6 +36,16 @@ class CarModel(val spec: CarSpec, val library: ModelLibrary = ModelLibrary.EMPTY
     val interior = MeshBuilder(1024)
     /** The steering wheel about its hub, turning about its own +x. */
     val steering = MeshBuilder(512)
+    /**
+     * The navigator in the right-hand seat, in car space: seat, body, helmet, arms and the
+     * tablet held in the lap. Drawn from the driver's seat.
+     */
+    val passenger = MeshBuilder(1024)
+    /**
+     * The driver in the left-hand seat, in car space, without the hands (they are on the
+     * [steering] wheel and turn with it). Drawn from the navigator's seat.
+     */
+    val driver = MeshBuilder(1024)
 
     internal val kit = CarKit(spec, library)
     /** True when the shell comes from the model library rather than being built here. */
@@ -55,6 +65,8 @@ class CarModel(val spec: CarSpec, val library: ModelLibrary = ModelLibrary.EMPTY
 
     /** The driver's eye, the bonnet camera and the steering wheel hub, in car space. */
     val eye = FloatArray(3)
+    /** The navigator's eye: the driver's mirrored across the car (the car is left-hand drive). */
+    val passengerEye = FloatArray(3)
     val hoodEye = FloatArray(3)
     val steeringHub = FloatArray(3)
     private var dashZ = 0.97f
@@ -87,8 +99,10 @@ class CarModel(val spec: CarSpec, val library: ModelLibrary = ModelLibrary.EMPTY
         // The dash top: at the foot of the screen, but never so high that the driver cannot see over it.
         dashZ = min(kit.screenBaseZ, eye[2] - 0.27f)
         hoodEye[0] = kit.screenBaseX + 0.12f; hoodEye[1] = 0f; hoodEye[2] = dashZ + 0.34f
+        passengerEye[0] = eye[0]; passengerEye[1] = -eye[1]; passengerEye[2] = eye[2]
         buildInterior()
         buildSteering()
+        buildCrew()
     }
 
     // --- from the model library -----------------------------------------------------------------
@@ -222,25 +236,6 @@ class CarModel(val spec: CarSpec, val library: ModelLibrary = ModelLibrary.EMPTY
         b.quad(tx + 0.046f, 0.105f, tz - 0.105f, tx + 0.046f, -0.105f, tz - 0.105f, tx + 0.046f, -0.105f, tz - 0.047f, tx + 0.046f, 0.105f, tz - 0.047f)
         b.material = Material.NO_SNOW
         b.variation = 0.04f
-        // The navigator: a forearm in from the right, a gloved hand, and the pace notes it holds against the dash.
-        b.color = 0x2b4a7a
-        b.beam(eye[0] + 0.12f, -ey - 0.22f, bz - 0.2f, dashBack - 0.02f, -ey - 0.06f, bz + 0.0f, 0.085f, 0.085f)
-        b.color = 0x1a1a1c
-        b.blob(dashBack + 0.0f, -ey - 0.05f, bz + 0.03f, 0.055f, 0.05f, 0.045f, 0.1f, 11)
-        b.color = 0xe9e4d2
-        b.push()
-        b.translate(dashBack + 0.02f, -ey + 0.07f, bz + 0.07f)
-        b.rotateY(-0.9f)
-        b.box(0f, 0f, 0f, 0.085f, 0.06f, 0.006f)
-        b.color = 0x3a3a40
-        for (i in 0 until 4) b.box(0.05f - i * 0.03f, 0f, 0.007f, 0.004f, 0.045f, 0.001f)
-        b.pop()
-        // Seat edge and harness on the navigator's side, for when the view swings.
-        b.color = 0x24262b
-        b.box(eye[0] - 0.12f, -ey, k.beltZ - 0.05f, 0.07f, 0.24f, 0.36f)
-        b.color = 0xc22a22
-        b.box(eye[0] - 0.045f, -ey + 0.1f, k.beltZ + 0.02f, 0.004f, 0.025f, 0.28f)
-        b.box(eye[0] - 0.045f, -ey - 0.1f, k.beltZ + 0.02f, 0.004f, 0.025f, 0.28f)
         b.material = Material.PLAIN
 
         // The inside of the driver's door, hung on the same hinge as the outside.
@@ -257,6 +252,106 @@ class CarModel(val spec: CarSpec, val library: ModelLibrary = ModelLibrary.EMPTY
         // Window frame: up the back edge and along the top.
         t.beam(-doorLen + 0.03f, inY, k.beltZ, -doorLen + 0.03f, k.screenTopHalf - hingeY, k.screenTopZ, 0.06f, 0.05f)
         t.material = Material.PLAIN
+    }
+
+    // --- the crew -----------------------------------------------------------------------------------
+
+    private fun buildCrew() {
+        val ex = eye[0]; val ez = eye[2]; val ey = eye[1]
+        // The navigator: blue overalls, white helmet, the tablet in both hands on the knees.
+        val p = passenger
+        p.material = Material.NO_SNOW
+        p.variation = 0.04f
+        person(p, ex, -ey, ez, suit = 0x2b4a7a, helmet = 0xdedcd4, stripe = 0x2b4a7a)
+        val y = -ey
+        // The tablet, its far edge raised so the screen faces the eyes.
+        val tx = ex + 0.34f; val tz = ez - 0.44f
+        p.push()
+        p.translate(tx, y, tz)
+        p.rotateY(-0.62f)
+        p.color = 0x151618
+        p.box(0f, 0f, 0f, 0.095f, 0.135f, 0.007f)
+        p.variation = 0f
+        p.color = 0x2d3a40
+        p.box(0f, 0f, 0.0075f, 0.082f, 0.118f, 0.0008f)
+        // The road on the map: a pale ribbon winding up the screen.
+        p.color = 0xc9c2ad
+        p.box(-0.045f, 0.012f, 0.0086f, 0.035f, 0.011f, 0.0006f)
+        p.box(0.01f, -0.01f, 0.0086f, 0.026f, 0.011f, 0.0006f)
+        p.box(0.055f, -0.04f, 0.0086f, 0.022f, 0.011f, 0.0006f)
+        p.color = 0xe0a21a
+        p.box(-0.06f, 0.012f, 0.0092f, 0.008f, 0.008f, 0.0006f)
+        p.variation = 0.04f
+        p.pop()
+        // Arms: shoulders down to the elbows, forearms in to the tablet's two sides.
+        for (side in -1..1 step 2) {
+            val s = side.toFloat()
+            val handX = tx - 0.01f; val handY = y + s * 0.13f; val handZ = tz + 0.01f
+            val elbowX = ex + 0.06f; val elbowY = y + s * 0.235f; val elbowZ = ez - 0.43f
+            p.color = 0x2b4a7a
+            p.beam(ex - 0.1f, y + s * 0.2f, ez - 0.23f, elbowX, elbowY, elbowZ, 0.095f, 0.095f)
+            p.beam(elbowX, elbowY, elbowZ, handX - 0.02f, handY + s * 0.02f, handZ, 0.08f, 0.08f)
+            p.color = 0x1a1a1c
+            p.blob(handX, handY, handZ + 0.01f, 0.05f, 0.035f, 0.04f, 0.12f, 30 + side)
+        }
+        p.material = Material.PLAIN
+
+        // The driver: red overalls, yellow helmet; the hands are on the wheel.
+        val d = driver
+        d.material = Material.NO_SNOW
+        d.variation = 0.04f
+        person(d, ex, ey, ez, suit = 0x7d2226, helmet = 0xe2c21c, stripe = 0x18191b)
+        val hub = steeringHub
+        for (side in -1..1 step 2) {
+            val s = side.toFloat()
+            // Shoulder to the elbow, where the sleeve on the steering wheel takes over.
+            d.color = 0x7d2226
+            d.beam(ex - 0.1f, ey + s * 0.2f, ez - 0.23f, hub[0] - 0.2f, ey + s * 0.26f, hub[2] - 0.16f, 0.095f, 0.095f)
+        }
+        d.material = Material.PLAIN
+    }
+
+    /**
+     * One of the crew sitting in a bucket seat on the side at [y], eye at ([ex], [ez]): seat,
+     * legs, body, harness and helmet. Arms are added by the caller.
+     */
+    private fun person(b: MeshBuilder, ex: Float, y: Float, ez: Float, suit: Int, helmet: Int, stripe: Int) {
+        val hipZ = ez - 0.72f
+        // The seat: cushion, back, side bolsters and a head rest.
+        b.color = 0x24262b
+        b.box(ex + 0.02f, y, hipZ - 0.08f, 0.26f, 0.24f, 0.05f)
+        b.taper(ex - 0.24f, y, hipZ - 0.06f, 0.06f, 0.25f, ex - 0.32f, y, ez - 0.08f, 0.05f, 0.23f)
+        for (side in -1..1 step 2) {
+            val s = side.toFloat()
+            b.box(ex - 0.16f, y + s * 0.24f, hipZ + 0.18f, 0.1f, 0.03f, 0.22f)
+            b.box(ex + 0.12f, y + s * 0.23f, hipZ, 0.15f, 0.03f, 0.06f)
+        }
+        b.box(ex - 0.29f, y, ez + 0.0f, 0.05f, 0.13f, 0.1f)
+        // Legs: thighs out along the cushion, shins down into the footwell.
+        b.color = suit
+        for (side in -1..1 step 2) {
+            val s = side.toFloat()
+            b.beam(ex - 0.06f, y + s * 0.1f, hipZ + 0.04f, ex + 0.42f, y + s * 0.12f, hipZ + 0.12f, 0.15f, 0.14f)
+            b.beam(ex + 0.42f, y + s * 0.12f, hipZ + 0.12f, ex + 0.62f, y + s * 0.13f, hipZ - 0.24f, 0.12f, 0.12f)
+        }
+        // Body, leaning back into the seat, and the neck.
+        b.taper(ex - 0.08f, y, hipZ - 0.02f, 0.13f, 0.17f, ex - 0.14f, y, ez - 0.2f, 0.11f, 0.21f)
+        b.color = 0x1b1c1f
+        b.prism(ex - 0.1f, y, ez - 0.22f, 0.05f, ez - 0.1f, 0.045f, 6)
+        // Harness: two red shoulder straps and the lap belt.
+        b.color = 0xc22a22
+        for (side in -1..1 step 2) {
+            val s = side.toFloat()
+            b.beam(ex - 0.04f, y + s * 0.08f, ez - 0.2f, ex + 0.06f, y + s * 0.06f, hipZ + 0.06f, 0.055f, 0.014f)
+        }
+        b.box(ex + 0.05f, y, hipZ + 0.08f, 0.012f, 0.16f, 0.03f)
+        // Helmet with a dark visor and a stripe over the crown.
+        b.color = helmet
+        b.blob(ex - 0.08f, y, ez + 0.02f, 0.13f, 0.115f, 0.135f, 0.05f, 7)
+        b.color = 0x101114
+        b.box(ex + 0.04f, y, ez + 0.0f, 0.02f, 0.085f, 0.04f)
+        b.color = stripe
+        b.box(ex - 0.08f, y, ez + 0.14f, 0.11f, 0.025f, 0.02f)
     }
 
     /** A dial facing the driver: pale face, dark needle at [angle]. */

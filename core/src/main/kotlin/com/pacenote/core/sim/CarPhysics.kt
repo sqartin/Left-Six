@@ -42,15 +42,37 @@ data class CarSpec(
     val lockSlow: Float = 0.56f,
     val lockFast: Float = 0.11f,
     val lockFadeSpeed: Float = 38f,
+    /** How fast the wheel winds on when crawling, and flat out (full lock per second). */
     val steerRate: Float = 5.5f,
+    val steerRateFast: Float = 2.2f,
     val steerReturnRate: Float = 8f,
     /** How much the front wheels turn into a slide on their own; 0 is none. */
-    val catchAssist: Float = 0.35f,
+    val catchAssist: Float = 0.45f,
+
+    /**
+     * Rear tyres' sideways grip and stiffness against the fronts'. Above 1 the car runs out of
+     * front grip first (it pushes wide) instead of the tail letting go: planted, predictable.
+     */
+    val rearGrip: Float = 1.12f,
+    val rearStiff: Float = 1.4f,
+    /**
+     * Share of each axle's grip the engine and brakes may use while cornering hard (traction
+     * control and brake proportioning); the rest is kept for holding the line, so a stamp on
+     * either pedal mid-corner never lets the tail go on its own. In a straight line they get
+     * nearly all of it.
+     */
+    val frontLimit: Float = 0.92f,
+    val rearLimit: Float = 0.72f,
+    /**
+     * Strength of the stability assist that leans against a slide growing past what the surface
+     * allows, and damps the spin. 0 is off. Never acts while the handbrake is held.
+     */
+    val stability: Float = 1f,
 
     /** Tyre curve: stiffness sets where grip peaks, shape how much is left once sliding. */
     val tyreStiffTarmac: Float = 10f,
     val tyreStiffLoose: Float = 6.5f,
-    val tyreShape: Float = 1.45f,
+    val tyreShape: Float = 1.35f,
 
     val halfWidth: Float = 0.9f,
     val halfLength: Float = 2f,
@@ -104,6 +126,8 @@ class CarPhysics(val spec: CarSpec) {
     private var pitchRate = 0f
     private var heaveRate = 0f
     private var travelled = 0f
+    /** 0 right after the handbrake is let go, back to 1 as the stability assist returns. */
+    private var assist = 1f
 
     var gear = 1; private set
     /** 0 idle to 1 redline. */
@@ -169,13 +193,21 @@ class CarPhysics(val spec: CarSpec) {
         val vR = vx * fy - vy * fx
         val v = hypot(vF, vR)
 
+        assist = if (handbrake) 0f else min(1f, assist + dt / ASSIST_RETURN)
+
         // Steering: the wheel winds on at a fixed rate and the lock shrinks as speed builds.
         val target = steerInput.coerceIn(-1f, 1f)
         val unwinding = abs(target) < abs(steer) || target * steer < 0f
-        steer = approach(steer, target, (if (unwinding) p.steerReturnRate else p.steerRate) * dt)
-        val lock = p.lockSlow + (p.lockFast - p.lockSlow) * min(1f, abs(vF) / p.lockFadeSpeed)
+        val pace = min(1f, abs(vF) / p.lockFadeSpeed)
+        val windRate = p.steerRate + (p.steerRateFast - p.steerRate) * pace
+        steer = approach(steer, target, (if (unwinding) p.steerReturnRate else windRate) * dt)
+        val lock = p.lockSlow + (p.lockFast - p.lockSlow) * pace
         val body = if (v > 3f) atan2(vR, abs(vF)) else 0f
-        steerAngle = (steer * lock + body * p.catchAssist).coerceIn(-p.lockSlow, p.lockSlow)
+        // The wheels catch a slide on their own, except one the driver started with the handbrake.
+        // Only so much, and less at a crawl, where a slide is usually a hairpin being turned on purpose.
+        val catch = p.catchAssist * assist * min(1f, v / CATCH_FULL_SPEED)
+        steerAngle = (steer * lock + body.coerceIn(-CATCH_MAX_SLIDE, CATCH_MAX_SLIDE) * catch)
+            .coerceIn(-p.lockSlow, p.lockSlow)
 
         // Load on each axle: static split, shifted by acceleration.
         val shift = p.mass * forwardAccel * p.cgHeight / p.wheelbase
@@ -205,8 +237,15 @@ class CarPhysics(val spec: CarSpec) {
         if (abs(vF) < 0.3f && brake > 0f && driveForce == 0f) { frontLong = 0f; rearLong = 0f }
 
         wheelspin = max(0f, max(abs(frontLong) / frontGrip, abs(rearLong) / rearGrip) - 1f).coerceAtMost(1f)
-        frontLong = frontLong.coerceIn(-frontGrip, frontGrip)
-        rearLong = rearLong.coerceIn(-rearGrip, rearGrip)
+        // Traction control and brake proportioning: neither the engine nor the brakes may take
+        // all of an axle's grip, so there is always some left to hold the line.
+        // Going straight they may have nearly all of it; the harder the car is cornering, the less.
+        val cornering = min(1f, abs(lateralAccel) / (mu * G))
+        val room = sqrt(1f - cornering * cornering) * STRAIGHT_LIMIT
+        val frontCap = max(p.frontLimit, room)
+        val rearCap = max(p.rearLimit, room)
+        frontLong = frontLong.coerceIn(-frontGrip * frontCap, frontGrip * frontCap)
+        rearLong = rearLong.coerceIn(-rearGrip * rearCap, rearGrip * rearCap)
 
         // Sideways: each axle pushes back against its slip angle, with whatever grip is left over.
         val stiff = if (surface.grip > 0.9f) p.tyreStiffTarmac else p.tyreStiffLoose
@@ -222,13 +261,13 @@ class CarPhysics(val spec: CarSpec) {
             val slide = hypot(vF, rearSide)
             if (slide > 0.3f) {
                 rearLong = -rearGrip * 0.9f * vF / slide
-                rearLat = -rearGrip * 0.9f * rearSide / slide
+                rearLat = -rearGrip * HANDBRAKE_SIDE * rearSide / slide
             } else {
                 rearLong = (-vF * p.mass / dt * 0.5f).coerceIn(-rearGrip, rearGrip)
                 rearLat = 0f
             }
         } else {
-            rearLat = -tyre(rearSlip, stiff) * left(rearGrip, rearLong)
+            rearLat = -tyre(rearSlip, stiff * p.rearStiff) * left(rearGrip, rearLong) * p.rearGrip
         }
         // At a crawl the slip angles are noise; fade the side forces into plain damping.
         if (v < LOW_SPEED) {
@@ -241,7 +280,8 @@ class CarPhysics(val spec: CarSpec) {
         val sn = sin(steerAngle)
         var forceF = frontLong * cs - frontLat * sn + rearLong
         val forceR = frontLong * sn + frontLat * cs + rearLat
-        val torque = -(frontLong * sn + frontLat * cs) * p.frontAxle + rearLat * p.rearAxle
+        var torque = -(frontLong * sn + frontLat * cs) * p.frontAxle + rearLat * p.rearAxle
+        torque += stabilityTorque(dt, v, vF, vR, mu, handbrake)
 
         // Everything that only ever slows the car.
         val resist = p.aeroDrag * vF * abs(vF) + (surface.drag + extraDrag) * p.mass * vF +
@@ -276,6 +316,30 @@ class CarPhysics(val spec: CarSpec) {
 
         suspension(dt, surface, v)
         gearbox(abs(vF))
+    }
+
+    /**
+     * Yaw damping that grows with speed, and an assist that pushes back once the body slides
+     * further than the surface allows ([SLIDE_TARMAC] on tarmac, more on loose ground). Off while
+     * the handbrake is held, and eased back in after it is let go, so a pull still swings the car.
+     */
+    private fun stabilityTorque(dt: Float, v: Float, vF: Float, vR: Float, mu: Float, handbrake: Boolean): Float {
+        val p = spec
+        if (p.stability <= 0f || v < ASSIST_FROM || vF <= 0f) return 0f
+        val gain = p.stability * assist * min(1f, (v - ASSIST_FROM) / ASSIST_RAMP)
+        if (gain <= 0f) return 0f
+        val beta = atan2(vR, vF)
+        val allowed = SLIDE_TARMAC + (1f - min(1f, mu)) * SLIDE_LOOSE
+        // A positive slide (going right of where it points) grows when the car spins anticlockwise.
+        val excess = abs(beta) - allowed
+        var yawAccel = -yawRate * YAW_DAMP * min(1f, v / 30f)
+        // Only ever lean against a spin that is making the slide worse, and never so hard that it
+        // turns the car back: once the rotation stops the tyres straighten things out themselves.
+        if (excess > 0f && yawRate * beta > 0f) {
+            val push = yawRate * SPIN_DAMP * min(1f, excess / 0.1f) + sign(beta) * excess * SLIDE_PUSH
+            yawAccel -= sign(yawRate) * min(abs(push), abs(yawRate) / dt * 0.5f)
+        }
+        return yawAccel * gain * p.yawInertia
     }
 
     /** Normalised tyre force for a slip angle: rises to 1, then eases back as the tyre lets go. */
@@ -328,6 +392,19 @@ class CarPhysics(val spec: CarSpec) {
         private const val LOW_SPEED = 2.5f
         private const val ROLLING = 0.16f
         private const val ENGINE_BRAKE = 0.75f
+        /** A locked rear axle's sideways hold against its sliding grip: low, so a pull swings the tail. */
+        private const val HANDBRAKE_SIDE = 0.4f
+        private const val STRAIGHT_LIMIT = 0.97f
+        private const val CATCH_FULL_SPEED = 16f
+        private const val CATCH_MAX_SLIDE = 0.5f
+        private const val ASSIST_FROM = 5f
+        private const val ASSIST_RAMP = 7f
+        private const val ASSIST_RETURN = 1.2f
+        private const val SLIDE_TARMAC = 0.12f
+        private const val SLIDE_LOOSE = 0.3f
+        private const val SLIDE_PUSH = 10f
+        private const val SPIN_DAMP = 5f
+        private const val YAW_DAMP = 0.15f
         private const val SLIP_ONSET = 0.13f
         private const val SLIP_RANGE = 0.3f
         private const val ROLL_PER_ACCEL = 0.0065f

@@ -425,7 +425,7 @@ class GameViewTest {
     }
 
     @Test
-    fun `the minimal driver's readouts leave out speed and progress`() {
+    fun `the minimal driver's readouts leave out the full speed readout and progress`() {
         val full = splitGame().also { it.hud.minimal = false }
         val minimal = splitGame().also { it.hud.minimal = true }
         for (v in listOf(full, minimal)) {

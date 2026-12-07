@@ -185,8 +185,8 @@
     <string name="garage_paint_n">Paint %1$d</string>
     <string name="garage_kw">%1$d kW</string>
     <string name="garage_kg">%1$d kg</string>
-    <string name="garage_rwd">Rear</string>
-    <string name="garage_awd">All four</string>
+    <string name="garage_rwd">Rear-wheel drive</string>
+    <string name="garage_awd">Four-wheel drive</string>
 
     <string name="settings_title">Settings</string>
     <string name="settings_blurb">Sound, feel and picture.</string>
@@ -261,4 +261,43 @@
     <string name="hud_waiting_navigator">Waiting for the navigator\'s phone…</string>
     <string name="hud_waiting_driver">Waiting for the driver\'s phone…</string>
     <string name="hud_navigator_late">The navigator\'s phone is still building: started without it</string>
+    <!-- In-race moments: split gaps, the finish banner, the first-run hints. -->
+    <string name="hud_split">Split %1$d</string>
+    <string name="hud_time_up">Out of time</string>
+    <string name="hud_wrecked">Wrecked</string>
+    <string name="hud_new_best">Best time</string>
+    <string name="hud_hint_steer">Hold to steer</string>
+    <string name="hud_hint_pedals">Hold Gas to go</string>
+    <!-- Screens after the menu (ui/): stage cards, garage, settings, online, room, pause, result. -->
+    <string name="stage_facts">%1$s km, mostly %2$s</string>
+    <string name="stage_new_road">A new road every run</string>
+    <string name="stage_conditions">%1$s, %2$s</string>
+    <string name="garage_agility">Agility</string>
+    <string name="garage_stability">Stability</string>
+    <string name="section_driving">Driving</string>
+    <string name="section_sound">Sound</string>
+    <string name="section_you">You</string>
+    <string name="section_picture">Picture</string>
+    <string name="steering_buttons_short">Buttons</string>
+    <string name="steering_slide_short">Slide</string>
+    <string name="hud_minimal_short">Minimal</string>
+    <string name="hud_full_short">Full</string>
+    <string name="graphics_full_short">Full</string>
+    <string name="graphics_reduced_short">Lighter</string>
+    <string name="graphics_full_note">The 3D stage behind the menus, and every detail on the road</string>
+    <string name="online_make_title">New room</string>
+    <string name="online_make_about">You get a code to send to the other phone.</string>
+    <string name="online_join_title">Join a room</string>
+    <string name="online_join_about">Type the code, or paste the whole message it came in.</string>
+    <string name="lobby_swap">Swap seats</string>
+    <string name="pause_where">%1$s, %2$s on the clock</string>
+    <string name="summary_you">You</string>
+    <string name="summary_off_best">%1$s s off your best, %2$s</string>
+    <string name="summary_inside">%1$s s inside %2$s</string>
+    <string name="summary_off_medal">%1$s s off %2$s</string>
+    <string-array name="medal_names">
+        <item>Bronze</item>
+        <item>Silver</item>
+        <item>Gold</item>
+    </string-array>
 </resources>

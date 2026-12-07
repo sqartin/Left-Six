@@ -1,6 +1,7 @@
 package com.pacenote.rally.audio
 
 import android.content.Context
+import com.pacenote.audio.EngineNote
 import com.pacenote.audio.Ground
 import com.pacenote.audio.Shot
 import com.pacenote.core.game.Outcome
@@ -15,15 +16,30 @@ import com.pacenote.rally.game.GameSound
 class GameAudio(context: Context) : GameSound {
     private val engine = AudioEngine()
     private val voice = NavigatorVoice(context)
+    /** Free revs on the line, shift cuts, the limiter and exhaust pops, over the car's own revs. */
+    private val note = EngineNote()
+    private var noteFor: RunView? = null
+    private var lastNanos = 0L
 
     init {
         engine.start()
         quiet()
     }
 
+    private var engineLevel = 1f
+    private var effectsLevel = 1f
+    /** 0..1: how far the car's sound is ducked under the co-driver's voice. */
+    private var duck = 0f
+
     override fun levels(engine: Float, effects: Float) {
-        this.engine.engineVolume = engine
-        this.engine.effectsVolume = effects
+        engineLevel = engine
+        effectsLevel = effects
+        applyLevels()
+    }
+
+    private fun applyLevels() {
+        engine.engineVolume = engineLevel * (1f - ENGINE_DUCK * duck)
+        engine.effectsVolume = effectsLevel * (1f - EFFECTS_DUCK * duck)
     }
 
     override fun frame(run: RunView?, driving: Boolean, throttle: Boolean) {
@@ -31,12 +47,30 @@ class GameAudio(context: Context) : GameSound {
         // Never the mixer's own pause: that would silence the buttons of the pause menu too.
         s.paused = false
         if (run == null || run.paused || run.result != null) {
+            lastNanos = 0L
             quiet()
             return
         }
         s.engineOn = true
-        s.rpm = run.rpm
-        s.throttle = if (driving) (if (throttle) 1f else 0f) else if (run.braking) 0f else 0.7f
+        if (noteFor !== run) {
+            noteFor = run
+            note.reset()
+        }
+        val now = System.nanoTime()
+        val dt = if (lastNanos == 0L) 0f else ((now - lastNanos) / 1e9f).coerceIn(0f, 0.1f)
+        lastNanos = now
+        // Under a spoken note the engine and tyres step back, so the call is clear over them.
+        val wantDuck = if (voice.speaking) 1f else 0f
+        val was = duck
+        duck += (wantDuck - duck) * (1f - kotlin.math.exp(-dt * if (wantDuck > duck) 14f else 4f))
+        if (kotlin.math.abs(duck - was) > 0.002f) applyLevels()
+        // The navigator's phone does not know the pedal; off the brake it is taken as on the gas.
+        val gas = if (driving) throttle else !run.braking && run.speed > 1f
+        val events = note.update(dt, run.rpm, gas, run.speed, run.gear)
+        if (events and EngineNote.SHIFT != 0) engine.play(Shot.SHIFT, 0.55f)
+        if (events and EngineNote.BACKFIRE != 0) engine.play(Shot.BACKFIRE, 0.5f + 0.4f * note.rpm)
+        s.rpm = note.rpm
+        s.throttle = if (driving) note.throttle else note.throttle * 0.7f
         s.speed = run.speed
         s.slip = run.slip
         s.wheelspin = if (throttle && run.speed < 6f) run.slip else 0f
@@ -86,6 +120,11 @@ class GameAudio(context: Context) : GameSound {
             }
             EventType.PACE -> Unit
         }
+    }
+
+    private companion object {
+        const val ENGINE_DUCK = 0.45f
+        const val EFFECTS_DUCK = 0.3f
     }
 
     override fun say(text: String, pitch: Float, rate: Float, urgent: Boolean) = voice.speak(text, pitch, rate, urgent)

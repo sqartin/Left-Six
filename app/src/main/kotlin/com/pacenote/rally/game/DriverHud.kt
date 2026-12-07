@@ -5,6 +5,8 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import com.pacenote.core.game.Callout
+import com.pacenote.core.game.Medal
+import com.pacenote.core.game.Outcome
 import com.pacenote.core.game.Phase
 import com.pacenote.core.game.Readout
 import com.pacenote.core.game.RunView
@@ -60,6 +62,36 @@ class DriverHud(private val type: Type, private val words: Words) {
 
     /** True while the stage waits for the navigator's phone to build its world. */
     var waitingForPeer = false
+
+    /** The first stage on this device: the pads say what they do until the car is going. */
+    var firstRun = false
+    private var hintAge = 0f
+
+    // A checkpoint's split against the crew's best, shown for a few seconds at the top.
+    private var splitLabel = ""
+    private var splitText = ""
+    private var splitColor = 0
+    private var splitAge = SPLIT_SECONDS
+
+    // An impact: a red rim round the screen, and a white flash for a big one.
+    private var hitRim = 0f
+    private var hitWhite = 0f
+
+    // The finish: a banner with the outcome, the time and the gap to the best.
+    private var finishTitle: String? = null
+    private var finishTime = ""
+    private var finishGap: String? = null
+    private var finishGapColor = 0
+    private var finishColor = 0
+    private var finishAge = 0f
+    private var lastGear = 0
+    private var gearAge = 1f
+
+    /** The split on screen now ("-1.24", or the time with nothing to compare), or null. */
+    val splitShown: String? get() = if (splitAge < SPLIT_SECONDS) splitText else null
+
+    /** The finish banner's title while it is up, or null. */
+    val finishShown: String? get() = finishTitle
     private val windscreen = Windscreen()
     private val hand = RectF()
     private val glass = RectF()
@@ -120,10 +152,68 @@ class DriverHud(private val type: Type, private val words: Words) {
             EventType.PENALTY -> say(words.penalty(event.value.roundToInt()), Ink.RED)
             EventType.GO -> goAge = 0f
             EventType.CALLOUT -> calloutAge = 0f
-            EventType.IMPACT -> damagePulse = 1f
+            EventType.IMPACT -> {
+                damagePulse = 1f
+                val hit = event.value.coerceIn(0f, 1f)
+                hitRim = max(hitRim, 0.35f + 0.65f * hit)
+                if (hit > 0.55f) hitWhite = max(hitWhite, (hit - 0.4f) * 0.6f)
+            }
             EventType.RESET -> say(words.offRoad, Ink.RED)
             else -> Unit
         }
+    }
+
+    /** Forgets the moments of the last run (its finish banner, its split), for a new one. */
+    fun newRun() {
+        finishTitle = null
+        splitAge = SPLIT_SECONDS
+        hitRim = 0f
+        hitWhite = 0f
+        hintAge = 0f
+        goAge = GO_SECONDS
+        lastGear = 0
+        note = null
+        pace = null
+    }
+
+    /**
+     * A checkpoint passed at stage time [split]: the gap to the crew's best run there in green
+     * (up) or red (down), or, with no best run to compare with, the split itself.
+     */
+    fun showSplit(checkpoint: Int, split: Float, gap: Float?) {
+        splitLabel = words.split(checkpoint + 1)
+        splitText = if (gap != null) Readout.gap(gap) else Readout.stageTime(split)
+        splitColor = when {
+            gap == null -> Ink.HEADLAMP
+            gap <= 0f -> Ink.GREEN
+            else -> Ink.RED
+        }
+        splitAge = 0f
+    }
+
+    /** The stage is over: the banner the summary will take over from. [gap] is to the best run, if any. */
+    fun showFinish(outcome: Outcome, time: Float, medal: Medal, gap: Float?) {
+        finishAge = 0f
+        finishTitle = when (outcome) {
+            Outcome.FINISHED -> words.finish
+            Outcome.TIME_UP -> words.timeUp
+            Outcome.WRECKED -> words.wrecked
+        }
+        finishTime = if (outcome == Outcome.FINISHED) Readout.stageTime(time) else ""
+        finishColor = when {
+            outcome != Outcome.FINISHED -> Ink.RED
+            medal == Medal.GOLD -> Ink.GOLD
+            medal == Medal.SILVER -> Ink.SILVER
+            medal == Medal.BRONZE -> Ink.BRONZE
+            else -> Ink.HEADLAMP
+        }
+        finishGap = when {
+            outcome != Outcome.FINISHED -> null
+            gap == null || gap < 0f -> words.newBest + (if (gap != null) "  " + Readout.gap(gap) else "")
+            else -> Readout.gap(gap)
+        }
+        finishGapColor = if (gap == null || gap < 0f) Ink.GREEN else Ink.RED
+        if (outcome == Outcome.FINISHED) hitWhite = max(hitWhite, 0.35f)
     }
 
     /** Shows what the AI navigator has just read out. */
@@ -146,16 +236,32 @@ class DriverHud(private val type: Type, private val words: Words) {
             goAge += dt
             calloutAge += dt
             damagePulse = max(0f, damagePulse - dt * 2.5f)
+            splitAge += dt
+            finishAge += dt
+            gearAge += dt
+            if (run.phase == Phase.RUNNING) hintAge += dt
         }
+        // The flash fades on its own even while paused, so a pause never freezes it on screen.
+        hitRim = max(0f, hitRim - dt * 2.2f)
+        hitWhite = max(0f, hitWhite - dt * 3.5f)
         if (!run.paused) paceAge += dt
+        if (run.gear != lastGear) {
+            if (lastGear != 0) gearAge = 0f
+            lastGear = run.gear
+        }
         windscreen.draw(canvas, glass, run, unit, dt)
+        drawHit(canvas, area)
         drawClock(canvas, area, run)
         drawDamage(canvas, area, run)
         if (!minimal) {
             drawProgress(canvas, area, run)
             drawSpeed(canvas, area, run)
+        } else {
+            drawGauge(canvas, area, run)
         }
         drawPads(canvas)
+        if (firstRun) drawHints(canvas, run)
+        drawSplit(canvas, area)
         if (showPause) {
             drawPause(canvas, pauseRect, unit, fill, line)
         }
@@ -164,6 +270,131 @@ class DriverHud(private val type: Type, private val words: Words) {
         drawCallout(canvas, area, run)
         drawNote(canvas, area)
         drawCountdown(canvas, area, run)
+        drawFinish(canvas, area)
+    }
+
+    /** The rim of the screen flushes red on a hit, harder the harder it was; a big one flashes white. */
+    private fun drawHit(canvas: Canvas, area: RectF) {
+        if (hitWhite > 0.01f) {
+            fill.color = Ink.alpha(Ink.HEADLAMP, hitWhite)
+            canvas.drawRect(area, fill)
+        }
+        if (hitRim <= 0.01f) return
+        val u = unit
+        line.strokeWidth = u * 0.9f
+        for (i in 0 until RIM_BANDS) {
+            line.color = Ink.alpha(Ink.RED, hitRim * 0.5f * (1f - i / RIM_BANDS.toFloat()))
+            val inset = u * 0.45f + i * u * 0.85f
+            canvas.drawRect(area.left + inset, area.top + inset, area.right - inset, area.bottom - inset, line)
+        }
+    }
+
+    /**
+     * The minimal readout: the gear, large, the speed beside it and a row of shift lights over
+     * them, low in the middle where a glance down lands. The full HUD has its own.
+     */
+    private fun drawGauge(canvas: Canvas, area: RectF, run: RunView) {
+        if (run.phase == Phase.ENDED) return
+        val u = unit
+        val cx = area.centerX()
+        val bottom = area.bottom - u * 1.2f
+        val w = u * 9.6f
+        val h = u * 5.6f
+        val left = cx - w / 2f
+        val top = bottom - h
+        fill.color = Ink.alpha(Ink.ASPHALT, 0.72f)
+        canvas.drawRect(left, top, left + w, bottom, fill)
+        // Shift lights: green, then amber, then red as the revs climb; all red and flashing at the limit.
+        val lights = SHIFT_LIGHTS
+        val lit = ((run.rpm - 0.45f) / 0.5f * lights).toInt().coerceIn(0, lights)
+        val flash = run.rpm > 0.95f && (gearAge * 12f).toInt() % 2 == 0
+        val gap = u * 0.25f
+        val lw = (w - u * 1.2f - gap * (lights - 1)) / lights
+        for (i in 0 until lights) {
+            val on = i < lit
+            val color = when {
+                flash -> Ink.RED
+                i < 3 -> Ink.GREEN
+                i < 5 -> Ink.AMBER
+                else -> Ink.RED
+            }
+            fill.color = if (on || flash) color else Ink.alpha(Ink.HEADLAMP, 0.12f)
+            val x = left + u * 0.6f + i * (lw + gap)
+            canvas.drawRect(x, top + u * 0.55f, x + lw, top + u * 1.05f, fill)
+        }
+        // The gear pops a little as it changes.
+        val pop = 1f + 0.25f * max(0f, 1f - gearAge / 0.15f)
+        val gearSize = u * 3.6f * pop
+        type.tight(canvas, run.gear.toString(), left + u * 2.2f, bottom - u * 0.85f, gearSize, Ink.AMBER, Paint.Align.CENTER)
+        type.tight(canvas, Readout.kmh(run.speed).toString(), left + w - u * 0.7f, bottom - u * 1.6f, u * 2.9f, Ink.HEADLAMP, Paint.Align.RIGHT)
+        type.plain(canvas, words.kmh, left + w - u * 0.7f, bottom - u * 0.45f, u * 1f, Ink.DUST, Paint.Align.RIGHT)
+    }
+
+    /** First run only: what the pads do, until the car has been going a few seconds. */
+    private fun drawHints(canvas: Canvas, run: RunView) {
+        if (run.phase == Phase.ENDED || hintAge > HINT_SECONDS) return
+        val u = unit
+        val fade = min(1f, (HINT_SECONDS - hintAge) / 0.6f)
+        val pulse = 0.75f + 0.25f * kotlin.math.sin(hintAge * 5f + if (run.phase == Phase.COUNTDOWN) run.countdown * 5f else 0f)
+        val size = u * 1.6f
+        val y = steerLeft.top - u * 2.6f
+        hint(canvas, words.hintSteer, (steerLeft.left + steerRight.right) / 2f, y, size, fade * pulse)
+        hint(canvas, words.hintPedals, gas.centerX(), hand.top - u * 1.1f, size, fade * pulse)
+    }
+
+    private fun hint(canvas: Canvas, text: String, cx: Float, baseline: Float, size: Float, alpha: Float) {
+        val u = unit
+        val w = type.tightWidth(text, size) + u * 1.6f
+        fill.color = Ink.alpha(Ink.AMBER, 0.92f * alpha)
+        canvas.drawRect(cx - w / 2f, baseline - size * 1.05f, cx + w / 2f, baseline + size * 0.4f, fill)
+        type.tight(canvas, text, cx, baseline, size, Ink.alpha(Ink.ASPHALT, alpha), Paint.Align.CENTER)
+    }
+
+    /** The split, top middle: "Split 2" over the gap, green when up on the best run, red when down. */
+    private fun drawSplit(canvas: Canvas, area: RectF) {
+        if (splitAge >= SPLIT_SECONDS) return
+        val u = unit
+        val fade = min(1f, (SPLIT_SECONDS - splitAge) / 0.4f)
+        val slide = max(0f, 1f - splitAge / 0.18f)
+        val size = u * 2.8f
+        val labelSize = u * 1.3f
+        val w = max(type.tightWidth(splitText, size), type.plainWidth(splitLabel, labelSize)) + u * 3f
+        val cx = area.centerX()
+        val top = area.top + u * 0.8f - slide * u * 2f
+        val h = u * 4.6f
+        fill.color = Ink.alpha(Ink.ASPHALT, 0.86f * fade)
+        canvas.drawRect(cx - w / 2f, top, cx + w / 2f, top + h, fill)
+        fill.color = Ink.alpha(splitColor, fade)
+        canvas.drawRect(cx - w / 2f, top + h - u * 0.3f, cx + w / 2f, top + h, fill)
+        type.plain(canvas, splitLabel, cx, top + u * 1.45f, labelSize, Ink.alpha(Ink.DUST, fade), Paint.Align.CENTER)
+        type.tight(canvas, splitText, cx, top + u * 3.85f, size, Ink.alpha(splitColor, fade), Paint.Align.CENTER)
+    }
+
+    /** The finish banner: it lands oversized and settles, with the time and the gap under it. */
+    private fun drawFinish(canvas: Canvas, area: RectF) {
+        val title = finishTitle ?: return
+        val u = unit
+        val inAt = min(1f, finishAge / 0.22f)
+        val pop = 1f + 0.35f * (1f - inAt) * (1f - inAt)
+        val cx = area.centerX()
+        val cy = area.top + area.height() * 0.36f
+        val titleSize = u * 5.4f
+        val timeSize = u * 3.6f
+        val w = max(type.tightWidth(title, titleSize), type.tightWidth(finishTime, timeSize)) + u * 6f
+        val h = if (finishTime.isEmpty()) u * 8f else u * 14.5f
+        canvas.save()
+        canvas.scale(pop, pop, cx, cy)
+        fill.color = Ink.alpha(Ink.ASPHALT, 0.9f * inAt)
+        canvas.drawRect(cx - w / 2f, cy - u * 6f, cx + w / 2f, cy - u * 6f + h, fill)
+        fill.color = Ink.alpha(finishColor, inAt)
+        canvas.drawRect(cx - w / 2f, cy - u * 6f, cx + w / 2f, cy - u * 5.4f, fill)
+        type.tight(canvas, title, cx, cy, titleSize, Ink.alpha(finishColor, inAt), Paint.Align.CENTER)
+        if (finishTime.isNotEmpty()) {
+            type.tight(canvas, finishTime, cx, cy + u * 4.4f, timeSize, Ink.alpha(Ink.HEADLAMP, inAt), Paint.Align.CENTER)
+            val gap = finishGap
+            if (gap != null) type.tight(canvas, gap, cx, cy + u * 7.3f, u * 2f, Ink.alpha(finishGapColor, inAt), Paint.Align.CENTER)
+        }
+        canvas.restore()
     }
 
     private fun drawClock(canvas: Canvas, area: RectF, run: RunView) {
@@ -426,6 +657,28 @@ class DriverHud(private val type: Type, private val words: Words) {
         canvas.restore()
     }
 
+    /** The start gantry: [LIGHTS] lamps in a dark housing, [lit] of them on in [color]. */
+    private fun startLights(canvas: Canvas, area: RectF, lit: Int, color: Int, alpha: Float) {
+        val u = unit
+        val r = u * 1.5f
+        val step = r * 2.7f
+        val cx = area.centerX()
+        val cy = area.top + u * 9.2f
+        val w = step * LIGHTS + u * 0.6f
+        fill.color = Ink.alpha(Ink.ASPHALT, 0.88f * alpha)
+        canvas.drawRect(cx - w / 2f, cy - r * 1.6f, cx + w / 2f, cy + r * 1.6f, fill)
+        for (i in 0 until LIGHTS) {
+            val x = cx - step * (LIGHTS - 1) / 2f + i * step
+            val on = i < lit
+            if (on) {
+                fill.color = Ink.alpha(color, 0.3f * alpha)
+                canvas.drawCircle(x, cy, r * 1.35f, fill)
+            }
+            fill.color = Ink.alpha(if (on) color else Ink.RULE, alpha)
+            canvas.drawCircle(x, cy, r, fill)
+        }
+    }
+
     private fun triangle(canvas: Canvas, x0: Float, y0: Float, x1: Float, y1: Float, x2: Float, y2: Float) {
         path.rewind()
         path.moveTo(x0, y0)
@@ -464,18 +717,29 @@ class DriverHud(private val type: Type, private val words: Words) {
             type.tight(canvas, words.waitingNavigator, area.centerX(), y - u * 3f, u * 2.8f, Ink.HEADLAMP, Paint.Align.CENTER)
         } else if (run.phase == Phase.COUNTDOWN) {
             val count = ceil(run.countdown).toInt().coerceAtLeast(1)
-            type.tight(canvas, count.toString(), area.centerX(), y, u * 12f, Ink.HEADLAMP, Paint.Align.CENTER)
+            // Each second lands big and shrinks a little, under the start lights.
+            val into = 1f - (run.countdown - (count - 1))
+            val size = u * (9.5f + 2.5f * max(0f, 1f - into / 0.2f))
+            startLights(canvas, area, LIGHTS + 1 - count, Ink.RED, 1f)
+            type.tight(canvas, count.toString(), area.centerX(), y + u * 2f, size, Ink.HEADLAMP, Paint.Align.CENTER)
         } else if (goAge < GO_SECONDS && run.phase == Phase.RUNNING) {
             val fade = min(1f, (GO_SECONDS - goAge) / 0.25f)
-            type.tight(canvas, words.go, area.centerX(), y, u * 12f, Ink.alpha(Ink.AMBER, fade), Paint.Align.CENTER)
+            startLights(canvas, area, LIGHTS, Ink.GREEN, fade)
+            val size = u * (12f + 3f * max(0f, 1f - goAge / 0.15f))
+            type.tight(canvas, words.go, area.centerX(), y + u * 2f, size, Ink.alpha(Ink.GREEN, fade), Paint.Align.CENTER)
         }
     }
 
     companion object {
         private const val LOW_TIME = 10f
         private const val NOTE_SECONDS = 2.2f
-        private const val GO_SECONDS = 0.8f
+        private const val GO_SECONDS = 1.0f
         private const val PACE_SECONDS = 3.2f
+        private const val SPLIT_SECONDS = 3f
+        private const val HINT_SECONDS = 6f
+        private const val SHIFT_LIGHTS = 7
+        private const val RIM_BANDS = 5
+        private const val LIGHTS = 3
 
         /** The pause button, shared with the navigator's screen. */
         fun drawPause(canvas: Canvas, rect: RectF, unit: Float, fill: Paint, line: Paint) {

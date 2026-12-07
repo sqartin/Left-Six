@@ -9,9 +9,14 @@
     <color name="amber">#F5A800</color>
     <color name="amber_pressed">#D99500</color>
     <color name="verge_green">#58B07A</color>
+    <color name="brake_red">#E0603F</color>
     <color name="medal_gold">#E3B23C</color>
     <color name="medal_silver">#C3CAD2</color>
     <color name="medal_bronze">#C07A45</color>
     <color name="scrim">#F712161B</color>
+    <!-- Smoked glass: panels laid over the 3D stage. -->
+    <color name="glass">#B80E1217</color>
+    <color name="glass_lit">#D9232B35</color>
+    <color name="hairline">#33F3EBDD</color>
     <color name="ic_launcher_background">#12161B</color>
 </resources>

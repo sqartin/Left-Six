@@ -21,6 +21,14 @@ object Readout {
         return "$minutes:${two(secs)}.${two(hundredths % 100)}"
     }
 
+    /** A gap to another time, signed, to the hundredth: "-1.50" ahead, "+0.07" behind. */
+    fun gap(seconds: Float): String {
+        val hundredths = (seconds * 100f).roundToInt()
+        val sign = if (hundredths < 0) "-" else "+"
+        val a = kotlin.math.abs(hundredths)
+        return "$sign${a / 100}.${two(a % 100)}"
+    }
+
     fun kmh(metresPerSecond: Float): Int = (metresPerSecond * 3.6f).roundToInt()
 
     /** Distance to the next note: "now", then to the nearest 5 m, 10 m, or tenth of a kilometre. */

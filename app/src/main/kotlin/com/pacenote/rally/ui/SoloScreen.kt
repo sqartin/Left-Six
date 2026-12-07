@@ -1,32 +1,74 @@
 package com.pacenote.rally.ui
 
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.ScrollView
+import android.widget.TextView
+import com.pacenote.core.game.Garage
 import com.pacenote.core.nav.Personality
 import com.pacenote.core.session.Session
 import com.pacenote.rally.MainActivity
 import com.pacenote.rally.R
 import com.pacenote.rally.ui.Ui.add
 
-/** Drive alone with a computer in the navigator's seat. Pick the stage, the weather and who reads. */
-class SoloScreen(activity: MainActivity) : Screen(activity, Ui.Page(activity, R.string.solo_title, R.string.solo_blurb).root) {
+/**
+ * Choose a stage, alone, with a computer reading the notes. The stage stands behind the screen
+ * as it will be driven: pick another card, or another light or weather, and the scene follows.
+ */
+class SoloScreen(activity: MainActivity) : Screen(activity, FrameLayout(activity)) {
+    private val frame = Ui.Scaffold(activity, "", { activity.showMenu() })
+    private val about: TextView
+    private val picker = StagePicker(activity) { activity.session }
     private val navigator: Ui.Chooser
-    private val setup: SetupPanel
+    private val car: Ui.Chooser
+    private val start: TextView
+    private var accent = Ui.accent(activity)
 
     init {
         val c = activity
-        val root = view as LinearLayout
-        val side = root.getChildAt(0) as LinearLayout
-        val main = (root.getChildAt(1) as ScrollView).getChildAt(0) as LinearLayout
-        side.add(Ui.button(c, false, R.string.lobby_back) { activity.showMenu() }, top = 18f, wide = false)
+        (view as FrameLayout).addView(frame.root, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        val body = frame.body
+
+        about = Ui.shadowed(Ui.text(c, R.style.Text_Body)).apply {
+            setTextColor(c.getColor(R.color.headlamp))
+            alpha = 0.88f
+            maxWidth = Ui.dp(c, 380f)
+            maxLines = 4
+        }
+        body.addView(about, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START).apply {
+            marginStart = Ui.dp(c, 62f)
+        })
+
         navigator = Ui.Chooser(c, R.string.setup_navigator) { by ->
             val all = Personality.entries
             activity.prefs.personality = all[SetupPanel.wrap(activity.prefs.personality.ordinal + by, all.size)]
             activity.rebuildSolo()
+            refresh()
         }
-        main.add(navigator.view)
-        setup = SetupPanel(activity, main.also { it.add(android.view.View(c), top = 6f) }) { activity.session }
-        main.add(Ui.button(c, true, R.string.lobby_start) { start() }, top = 14f)
+        navigator.limitNote(230f)
+        car = Ui.Chooser(c, R.string.setup_car) { by ->
+            activity.session?.let { it.selectCar(SetupPanel.wrap(it.setup.car + by, Garage.cars.size)) }
+            refresh()
+        }
+        val choosers = Ui.row(c).apply { gravity = Gravity.TOP }
+        choosers.add(navigator.view)
+        choosers.add(car.view, start = 12f)
+        body.addView(choosers, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END))
+
+        val bottom = Ui.column(c)
+        bottom.add(picker.cards)
+        val actions = Ui.row(c)
+        actions.add(picker.time.view)
+        actions.add(picker.weather.view, start = 10f)
+        actions.add(android.view.View(c), weight = 1f)
+        start = Ui.button(c, true, R.string.lobby_start) { start() }
+        actions.addView(start, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(c, 48f)).apply { marginStart = Ui.dp(c, 10f) })
+        bottom.add(actions, top = 10f)
+        body.addView(bottom, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
+        // Everything shows its value from the first frame on, not only once the frame loop runs.
+        refresh()
     }
 
     private fun start() {
@@ -36,14 +78,26 @@ class SoloScreen(activity: MainActivity) : Screen(activity, Ui.Page(activity, R.
         s.start()
     }
 
+    override fun setInsets(left: Int, top: Int, right: Int, bottom: Int) = frame.inset(left, top, right, bottom)
+
     override fun frame(dt: Float) {
         val s = activity.session ?: return
         if (s.screen == Session.Screen.GAME) {
             activity.showGame()
             return
         }
+        refresh()
+    }
+
+    private fun refresh() {
+        val s = activity.session ?: return
+        val stage = s.stage
+        if (frame.title.text.toString() != stage.name) frame.title.text = stage.name
+        if (about.text.toString() != stage.summary) about.text = stage.summary
         val p = activity.prefs.personality
         navigator.show(p.label, p.blurb)
-        setup.refresh()
+        car.show(Garage.car(s.setup.car).name)
+        picker.refresh(accent)
+        activity.backdrop.show(stage.index, s.setup.car, activity.prefs.paintColor, s.setup.time, s.setup.weather)
     }
 }

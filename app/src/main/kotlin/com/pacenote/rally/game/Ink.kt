@@ -17,6 +17,11 @@ object Ink {
     const val RED = 0xFFE0452F.toInt()
     const val GREEN = 0xFF58B07A.toInt()
 
+    // Medals, for the finish banner.
+    const val GOLD = 0xFFE8B931.toInt()
+    const val SILVER = 0xFFC9CED6.toInt()
+    const val BRONZE = 0xFFC07A45.toInt()
+
     const val WATER = 0xFF27425C.toInt()
     const val ROCK = 0xFF7B838C.toInt()
     const val WOOD = 0xFF80603F.toInt()
@@ -115,6 +120,13 @@ class Words(context: Context) {
     fun penalty(seconds: Int): String = res.getString(R.string.hud_penalty, seconds)
     fun flareWait(seconds: Int): String = res.getString(R.string.nav_flare_wait, seconds)
     fun metres(value: Int): String = res.getString(R.string.nav_metres, value)
+
+    val timeUp: String = res.getString(R.string.hud_time_up)
+    val wrecked: String = res.getString(R.string.hud_wrecked)
+    val newBest: String = res.getString(R.string.hud_new_best)
+    val hintSteer: String = res.getString(R.string.hud_hint_steer)
+    val hintPedals: String = res.getString(R.string.hud_hint_pedals)
+    fun split(number: Int): String = res.getString(R.string.hud_split, number)
 
     val handbrake: String = res.getString(R.string.pad_handbrake)
     val steerHint: String = res.getString(R.string.pad_steer)

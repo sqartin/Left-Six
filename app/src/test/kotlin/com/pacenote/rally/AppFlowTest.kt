@@ -61,6 +61,8 @@ class AppFlowTest {
         // No GL surface and no audio device here: the flat screens are what these tests cover.
         MainActivity.worldFactory = null
         MainActivity.soundFactory = null
+        // The frame clock is held, so a screen's fade-in would never finish.
+        MainActivity.transitions = false
         activity = launch()
     }
 
@@ -70,15 +72,19 @@ class AppFlowTest {
         server?.stop()
         MainActivity.roomOptions = com.pacenote.online.MqttOptions()
         MainActivity.networkCheck = null
+        MainActivity.transitions = true
     }
 
     private fun launch(): MainActivity =
         Robolectric.buildActivity(MainActivity::class.java).setup().get().also { opened += it; settle(it) }
 
+    /** The phone's screen in pixels: 800 x 360 dp at xxhdpi, unless a test says otherwise. */
+    private var screenPx = 2400 to 1080
+
     private fun settle(a: MainActivity = activity) {
         shadowOf(Looper.getMainLooper()).idle()
         // With the frame loop held, nothing lays out a newly shown screen unless asked.
-        Screens.size(a.root, 2400, 1080)
+        Screens.size(a.root, screenPx.first, screenPx.second)
     }
 
     private fun frames(seconds: Float, a: MainActivity = activity) = repeat((seconds / frame).toInt()) { a.step(frame) }
@@ -93,10 +99,14 @@ class AppFlowTest {
     private fun find(label: String, a: MainActivity = activity): TextView? =
         all(a.root).filterIsInstance<TextView>().firstOrNull { it.text.toString() == label && it !is EditText }
 
+    /** Words on screen, or a control named [label] for accessibility (an icon such as Back). */
+    private fun findAny(label: String, a: MainActivity = activity): View? =
+        find(label, a) ?: all(a.root).firstOrNull { it.contentDescription?.toString() == label && it.hasOnClickListeners() }
+
     private fun says(label: String, a: MainActivity = activity) = all(a.root).filterIsInstance<TextView>().any { it.text.toString().contains(label) }
 
     private fun tap(label: String, a: MainActivity = activity) {
-        val words = find(label, a) ?: throw AssertionError("nothing on screen says \"$label\"")
+        val words = findAny(label, a) ?: throw AssertionError("nothing on screen says \"$label\"")
         // A label inside a larger touch target (the menu's entries) is pressed through that target.
         var view: View = words
         while (!view.hasOnClickListeners()) view = view.parent as? View ?: break
@@ -105,15 +115,47 @@ class AppFlowTest {
         settle(a)
     }
 
-    /** Presses the arrow on the setup row called [row]. */
+    /** Presses an arrow beside the value called [row] (‹ Marta ›). */
     private fun arrow(row: String, forward: Boolean = true, a: MainActivity = activity) {
         val name = find(row, a) ?: throw AssertionError("no row called $row")
-        val line = name.parent as ViewGroup
-        val button = line.getChildAt(if (forward) 3 else 2)
+        val line = (name.parent as ViewGroup).getChildAt(1) as ViewGroup
+        val button = line.getChildAt(if (forward) 2 else 0)
         assertEquals("the arrows of $row are hidden", View.VISIBLE, button.visibility)
         button.performClick()
         a.step(frame)
         settle(a)
+    }
+
+    /** Picks [option] in the segmented choice called [group]. */
+    private fun pick(group: String, option: String, a: MainActivity = activity) {
+        val row = all(a.root).filterIsInstance<ViewGroup>().firstOrNull { it.contentDescription?.toString() == group }
+            ?: throw AssertionError("no choice called $group")
+        val segment = (0 until row.childCount).map { row.getChildAt(it) }.filterIsInstance<TextView>().firstOrNull { it.text.toString() == option }
+            ?: throw AssertionError("$group has no $option")
+        assertTrue("$group cannot be changed here", segment.isClickable)
+        segment.performClick()
+        a.step(frame)
+        settle(a)
+    }
+
+    /** Presses the control named [label] for accessibility, such as one step of a level. */
+    private fun press(label: String, a: MainActivity = activity) {
+        val v = all(a.root).firstOrNull { it.contentDescription?.toString() == label && it.hasOnClickListeners() }
+            ?: throw AssertionError("no control called $label")
+        v.performClick()
+        a.step(frame)
+        settle(a)
+    }
+
+    /** True when [view] has been laid out with some size, wholly inside the screen. */
+    private fun onScreen(view: View, a: MainActivity = activity): Boolean {
+        val at = IntArray(2)
+        view.getLocationInWindow(at)
+        val box = IntArray(2)
+        a.root.getLocationInWindow(box)
+        val x = at[0] - box[0]
+        val y = at[1] - box[1]
+        return view.width > 0 && view.height > 0 && x >= 0 && y >= 0 && x + view.width <= a.root.width && y + view.height <= a.root.height
     }
 
     private fun field(hint: Int, a: MainActivity = activity): EditText =
@@ -192,12 +234,10 @@ class AppFlowTest {
         activity.prefs.paint = 1
         activity.bestTimes.submit(0, com.pacenote.core.game.Stages.all[0].silverTime - 2f)
         activity.showMenu()
-        val menu = activity.root.getChildAt(0) as ViewGroup
-        menu.removeViewAt(0)
-        menu.addView(android.widget.ImageView(activity).apply {
+        activity.backdrop.cover(android.widget.ImageView(activity).apply {
             scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
             setImageBitmap(android.graphics.BitmapFactory.decodeFile(shot.path))
-        }, 0, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        })
         snap("menu-showcase")
     }
 
@@ -280,12 +320,16 @@ class AppFlowTest {
         tap(activity.getString(R.string.menu_solo))
         snap("solo")
         val before = activity.session!!.setup
+        val times = activity.resources.getStringArray(R.array.times)
+        val weathers = activity.resources.getStringArray(R.array.weathers)
 
-        arrow(activity.getString(R.string.setup_stage))
-        arrow(activity.getString(R.string.setup_time))
-        arrow(activity.getString(R.string.setup_weather))
+        tap(com.pacenote.core.game.Stages.all[1].name)
+        activity.step(frame)
+        pick(activity.getString(R.string.setup_time), times[(before.time.ordinal + 1) % times.size])
+        pick(activity.getString(R.string.setup_weather), weathers[(before.weather.ordinal + 1) % weathers.size])
         arrow(activity.getString(R.string.setup_car))
         arrow(activity.getString(R.string.setup_navigator))
+        snap("stage-select")
 
         val after = activity.session!!.setup
         assertEquals(1, after.stage)
@@ -300,6 +344,45 @@ class AppFlowTest {
         assertTrue(activity.screen is GameScreen)
         assertEquals(1, activity.session!!.run!!.stage.index)
         assertEquals(1, activity.prefs.stage)
+    }
+
+    @Test
+    fun `the stage screen shows every choice's value the moment it opens`() {
+        tap(activity.getString(R.string.menu_solo))
+        // No frame has run yet: what is on screen came from the screen itself.
+        val p = activity.prefs
+        for (words in listOf(p.personality.label, com.pacenote.core.game.Garage.car(p.car).name)) {
+            val value = find(words) ?: throw AssertionError("$words is not on the stage screen")
+            assertTrue("$words is not laid out inside the screen", onScreen(value))
+        }
+        for (stage in com.pacenote.core.game.Stages.all.take(3)) {
+            assertTrue("${stage.name}'s card is off screen", onScreen(find(stage.name)!!))
+        }
+        val selected = all(activity.root).filterIsInstance<TextView>().filter { it.isSelected }.map { it.text.toString() }
+        assertTrue("the light is not shown as chosen: $selected", activity.resources.getStringArray(R.array.times)[activity.session!!.setup.time.ordinal] in selected)
+        assertTrue(onScreen(find(activity.getString(R.string.lobby_start))!!))
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land-xxhdpi")
+    fun `on a small phone every screen keeps its controls on screen`() {
+        screenPx = 1920 to 1080
+        settle()
+        val checks = listOf(
+            R.string.menu_solo to listOf(activity.getString(R.string.lobby_start), activity.getString(R.string.setup_navigator), com.pacenote.core.game.Stages.all[0].name),
+            R.string.menu_garage to listOf(activity.getString(R.string.menu_solo), com.pacenote.core.game.Garage.car(2).name, activity.getString(R.string.garage_stability)),
+            R.string.menu_online to listOf(activity.getString(R.string.online_create), activity.getString(R.string.online_join)),
+            R.string.menu_settings to listOf(activity.getString(R.string.set_steering), activity.getString(R.string.set_engine)),
+        )
+        for ((entry, labels) in checks) {
+            tap(activity.getString(entry))
+            for (label in labels) {
+                val v = find(label) ?: throw AssertionError("$label is missing")
+                assertTrue("$label is clipped on a small phone", onScreen(v))
+            }
+            snap("small-" + activity.getString(entry).lowercase().replace(' ', '-'))
+            tap(activity.getString(R.string.lobby_back))
+        }
     }
 
     @Test
@@ -362,10 +445,18 @@ class AppFlowTest {
     fun `the garage changes the car and the paint that the next stage uses`() {
         tap(activity.getString(R.string.menu_garage))
         snap("garage")
-        arrow(activity.getString(R.string.setup_car))
+        tap(com.pacenote.core.game.Garage.car(1).name)
         all(activity.root).first { it.contentDescription == activity.getString(R.string.garage_paint_n, 3) }.performClick()
+        settle()
         assertEquals(1, activity.prefs.car)
         assertEquals(2, activity.prefs.paint)
+        // The screen follows the choice: the car's own description and drive, and the scene behind.
+        assertTrue(says(com.pacenote.core.game.Garage.blurbs[1]))
+        assertTrue(says(activity.getString(R.string.garage_rwd)))
+        assertTrue(find(com.pacenote.core.game.Garage.car(1).name)!!.isSelected)
+        assertEquals(1, activity.backdrop.scene?.car)
+        assertEquals(com.pacenote.rally.data.Prefs.PAINTS[2], activity.backdrop.scene?.paint)
+        snap("garage-stoat")
 
         tap(activity.getString(R.string.lobby_back))
         tap(activity.getString(R.string.menu_play))
@@ -379,9 +470,15 @@ class AppFlowTest {
         val p = activity.prefs
         val was = listOf(p.engineLevel, p.effectsLevel, p.voice, p.haptics, p.reducedGraphics, p.minimalHud, p.steering, p.sensitivity)
 
-        for (row in listOf(R.string.set_engine, R.string.set_effects, R.string.set_voice, R.string.set_haptics, R.string.set_graphics, R.string.set_hud, R.string.set_steering, R.string.set_sensitivity)) {
-            arrow(activity.getString(row))
-        }
+        press(activity.getString(R.string.set_engine) + " 4")
+        press(activity.getString(R.string.set_effects) + " 1")
+        tap(activity.getString(R.string.set_voice))
+        tap(activity.getString(R.string.set_haptics))
+        pick(activity.getString(R.string.set_graphics), activity.getString(R.string.graphics_reduced_short))
+        pick(activity.getString(R.string.set_hud), activity.getString(R.string.hud_full_short))
+        pick(activity.getString(R.string.set_steering), activity.getString(R.string.steering_slide_short))
+        press(activity.getString(R.string.set_sensitivity) + " 4")
+        snap("settings-changed")
 
         val now = listOf(p.engineLevel, p.effectsLevel, p.voice, p.haptics, p.reducedGraphics, p.minimalHud, p.steering, p.sensitivity)
         for (i in was.indices) assertNotEquals("setting $i did not change", was[i], now[i])
@@ -392,7 +489,7 @@ class AppFlowTest {
     fun `the driver's readouts follow the setting`() {
         assertTrue("minimal by default", activity.prefs.minimalHud)
         tap(activity.getString(R.string.menu_settings))
-        arrow(activity.getString(R.string.set_hud))
+        pick(activity.getString(R.string.set_hud), activity.getString(R.string.hud_full_short))
         assertTrue(says(activity.getString(R.string.hud_full)))
         tap(activity.getString(R.string.lobby_back))
         tap(activity.getString(R.string.menu_play))
@@ -409,11 +506,10 @@ class AppFlowTest {
         tap(activity.getString(R.string.menu_settings))
         assertTrue(says(activity.getString(R.string.steering_buttons)))
         assertTrue(says("Normal"))
-        arrow(activity.getString(R.string.set_sensitivity))
-        arrow(activity.getString(R.string.set_sensitivity))
+        press(activity.getString(R.string.set_sensitivity) + " 5")
         assertTrue(says("Very quick"))
         assertEquals(DriverPad.Sensitivity.VERY_QUICK, p.sensitivity)
-        arrow(activity.getString(R.string.set_sensitivity), forward = false)
+        press(activity.getString(R.string.set_sensitivity) + " 4")
         assertEquals(DriverPad.Sensitivity.QUICK, p.sensitivity)
         snap("settings-steering")
 
@@ -434,7 +530,7 @@ class AppFlowTest {
         activity.showMenu()
         settle()
         tap(activity.getString(R.string.menu_settings))
-        arrow(activity.getString(R.string.set_steering))
+        pick(activity.getString(R.string.set_steering), activity.getString(R.string.steering_slide_short))
         assertTrue(says(activity.getString(R.string.steering_slide)))
         assertTrue(says(activity.getString(R.string.sensitivity_slide_note)))
         tap(activity.getString(R.string.lobby_back))
@@ -618,13 +714,17 @@ class AppFlowTest {
         assertTrue(navigator.session!!.navigates && !navigator.session!!.drives)
 
         // The host picks the stage; the guest sees the choice but cannot change it.
-        arrow(driver.getString(R.string.setup_stage), true, driver)
+        val stages = com.pacenote.core.game.Stages.all
+        tap(stages[1].name, driver)
         await("the stage choice to arrive", navigator) { navigator.session!!.stageIndex == 1 }
-        arrow(driver.getString(R.string.setup_stage), false, driver)
+        tap(stages[0].name, driver)
         await("the stage choice to arrive", navigator) { navigator.session!!.stageIndex == 0 }
+        navigator.step(frame)
         settle(navigator)
-        val guestRow = find(navigator.getString(R.string.setup_stage), navigator)!!.parent as ViewGroup
-        assertEquals(View.INVISIBLE, guestRow.getChildAt(3).visibility)
+        val guestCard = all(navigator.root).first { it.contentDescription == stages[1].name }
+        assertFalse("the guest can change the stage", guestCard.isClickable)
+        val guestTime = all(navigator.root).filterIsInstance<ViewGroup>().first { it.contentDescription == navigator.getString(R.string.setup_time) }
+        assertFalse("the guest can change the light", guestTime.getChildAt(0).isClickable)
 
         // Nobody starts until the guest is ready.
         assertFalse(driver.session!!.canStart)

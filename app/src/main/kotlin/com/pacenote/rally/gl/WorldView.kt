@@ -67,7 +67,11 @@ class WorldView(context: Context, quality: Float, private val paint: Int) : Worl
     private var showWanted: ShowKey? = null
     private var showBuilt: WorldRenderer.Showcase? = null
     private var showBuiltFor: ShowKey? = null
-    private var showOnScreen: ShowKey? = null
+    @Volatile private var showOnScreen: ShowKey? = null
+
+    /** True once a showcase scene is on screen, so a still laid over the view can make way. */
+    @Volatile var showcaseDrawn = false
+        private set
     private var lastShowNanos = 0L
     @Volatile private var showIntro = true
 
@@ -119,6 +123,7 @@ class WorldView(context: Context, quality: Float, private val paint: Int) : Worl
         synchronized(lock) {
             was = showWanted != null
             showWanted = null
+            showcaseDrawn = false
             showBuilt = null
             showBuiltFor = null
         }
@@ -174,6 +179,12 @@ class WorldView(context: Context, quality: Float, private val paint: Int) : Worl
 
     override fun pause() = surface.onPause()
 
+    /** Done with for good: the showcase ends and the builder thread goes. */
+    fun dispose() {
+        stopShowcase()
+        builder.shutdown()
+    }
+
     override fun resume() = surface.onResume()
 
     /** Draws a frame of the showcase if one is wanted; false to draw the game as usual. GL thread. */
@@ -187,19 +198,29 @@ class WorldView(context: Context, quality: Float, private val paint: Int) : Worl
         if (want == null) return false
         val now = System.nanoTime()
         if (scene == null) {
+            if (showOnScreen != null && renderer.showingShowcase) {
+                // The next scene is still building: keep the last one moving rather than go dark.
+                val dt = ((now - lastShowNanos) / 1e9f).coerceIn(0f, 0.1f)
+                lastShowNanos = now
+                renderer.drawShowcase(dt)
+                return true
+            }
             // Still building: a plain frame meanwhile.
             renderer.clearOnly()
             lastShowNanos = now
             return true
         }
         if (showOnScreen != want || !renderer.showingShowcase) {
+            // A change of car, paint or light carries on round the orbit instead of starting over.
+            val was = if (showOnScreen != null && renderer.showingShowcase) renderer.showcaseTime else 0f
             renderer.showcase(scene)
             // Straight onto the orbit when the phone asks for no animations.
-            if (!showIntro) renderer.showcaseTime = SHOWCASE_INTRO
+            if (!showIntro) renderer.showcaseTime = maxOf(SHOWCASE_INTRO, was)
             showOnScreen = want
             builtFor = null
             lastShowNanos = now
         }
+        showcaseDrawn = true
         val dt = ((now - lastShowNanos) / 1e9f).coerceIn(0f, 0.1f)
         lastShowNanos = now
         renderer.drawShowcase(dt)
@@ -211,6 +232,7 @@ class WorldView(context: Context, quality: Float, private val paint: Int) : Worl
             renderer.onSurfaceCreated()
             // A lost context loses the world's buffers with it: build them again.
             builtFor = null
+            showOnScreen = null
         }
 
         override fun onSurfaceChanged(unused: GL10?, width: Int, height: Int) = renderer.onResize(width, height)

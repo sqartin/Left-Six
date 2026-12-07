@@ -58,13 +58,34 @@
         <item name="android:clickable">true</item>
     </style>
 
-    <style name="Button.Primary">
-        <item name="android:background">@drawable/btn_primary</item>
-        <item name="android:textColor">@color/btn_primary_text</item>
+    <!-- One word of a segmented control, or an arrow beside a value. -->
+    <style name="Segment" parent="">
+        <item name="android:fontFamily">@font/barlow_condensed_semibold</item>
+        <item name="android:textSize">18sp</item>
+        <item name="android:textColor">@color/dust</item>
+        <item name="android:gravity">center</item>
+        <item name="android:minWidth">48dp</item>
+        <item name="android:paddingStart">14dp</item>
+        <item name="android:paddingEnd">14dp</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:stateListAnimator">@null</item>
+        <item name="android:focusable">true</item>
+        <item name="android:clickable">true</item>
     </style>
 
-    <style name="Button.Quiet">
-        <item name="android:background">@drawable/btn_quiet</item>
-        <item name="android:textColor">@color/btn_quiet_text</item>
+    <!-- The pause menu's choices: the main menu's large names, a paint stripe on the one in focus. -->
+    <style name="Entry" parent="">
+        <item name="android:fontFamily">@font/barlow_condensed_semibold</item>
+        <item name="android:textSize">28sp</item>
+        <item name="android:textColor">@color/headlamp</item>
+        <item name="android:gravity">center_vertical|start</item>
+        <item name="android:minHeight">52dp</item>
+        <item name="android:paddingStart">18dp</item>
+        <item name="android:paddingEnd">24dp</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:focusable">true</item>
+        <item name="android:clickable">true</item>
     </style>
+
+
 </resources>

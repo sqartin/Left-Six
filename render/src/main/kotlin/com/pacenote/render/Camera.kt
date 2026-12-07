@@ -53,6 +53,10 @@ internal class Camera {
     private var headNod = 0f
     private var glance = 0f
     private var primedHead = false
+    /** The head's bob from crests and dips, metres up; and the vertical g it follows. */
+    private var heave = 0f
+    private var heaveRate = 0f
+    private var lastLift = 0f
     /** Turns the head in a seat by this much on top of the drive's own glance, right positive. */
     var headTurn = 0f
     /** Seconds into the showcase: the intro runs over the first [SHOWCASE_INTRO], then the orbit. */
@@ -62,6 +66,23 @@ internal class Camera {
         primed = false
         primedHead = false
         shake = 0f
+        heave = 0f
+        heaveRate = 0f
+        lastLift = 0f
+    }
+
+    /**
+     * Vertical acceleration the road gives the car at [s] and [speed], m/s², positive pressing
+     * down (the bottom of a dip), negative lifting (over a crest): speed squared times the
+     * curvature of the road's profile, measured over a few metres so the 2 m elevation steps do
+     * not show.
+     */
+    internal fun lift(track: Track, s: Float, speed: Float): Float {
+        val l = PROFILE_SPAN
+        val a = track.elevationAt(s - l)
+        val b = track.elevationAt(s)
+        val c = track.elevationAt(s + l)
+        return speed * speed * (a - 2f * b + c) / (l * l)
     }
 
     fun kick(intensity: Float) {
@@ -129,11 +150,23 @@ internal class Camera {
             headNod += (wantNod - headNod) * k
             glance += (wantGlance - glance) * (1f - exp(-dt * 3.5f))
             val e = if (driving) car.eye else car.passengerEye
-            // Road buzz: a small tremor that grows with speed, plus any impact.
-            val buzz = min(f.speed, 40f) * 0.00022f
+            // Crests and dips: the head sinks into the seat at the bottom of a dip and floats over
+            // a crest, on a soft spring so it overshoots a little; landing hard after a crest jolts.
+            val g = if (terrain != null && !jump) lift(terrain.track, f.carS, f.speed) else 0f
+            val wantHeave = (-g * HEAVE_PER_G).coerceIn(-0.06f, 0.05f)
+            heaveRate += ((wantHeave - heave) * HEAVE_SPRING - heaveRate * HEAVE_DAMP) * dt
+            heave += heaveRate * dt
+            if (g > JOLT_FROM && lastLift <= JOLT_FROM && f.speed > 8f) kick(min(0.55f, 0.18f + (g - JOLT_FROM) * 0.05f))
+            lastLift = g
+            // Road buzz: a tremor that grows with speed and with how rough the ground is
+            // (tarmac hums, gravel chatters, grass and the verge shake), plus any impact.
+            val rough = if (f.offroad) max(f.surface.rough, 0.8f) else f.surface.rough
+            val buzz = min(f.speed, 40f) * 0.00022f * (0.45f + 1.5f * rough)
+            val chatter = buzz * (0.6f * sin(clock * 33f) + 0.4f * sin(clock * 71f + 0.4f))
             val hx = e[0] + headNod + shake * 0.03f * sin(clock * 47f)
-            val hy = e[1] - headSway + shake * 0.035f * sin(clock * 61f + 1f) + buzz * sin(clock * 33f)
-            val hz = e[2] - abs(headNod) * 0.3f + shake * 0.04f * sin(clock * 53f + 2f) + buzz * sin(clock * 41f + 0.7f)
+            val hy = e[1] - headSway + shake * 0.035f * sin(clock * 61f + 1f) + chatter * 0.7f
+            val hz = e[2] - abs(headNod) * 0.3f + heave + shake * 0.04f * sin(clock * 53f + 2f) +
+                buzz * (0.6f * sin(clock * 41f + 0.7f) + 0.4f * sin(clock * 89f + 2.3f))
             eyeX = Mat4.transformX(body, hx, hy, hz)
             eyeY = Mat4.transformY(body, hx, hy, hz)
             eyeZ = Mat4.transformZ(body, hx, hy, hz)
@@ -226,6 +259,14 @@ internal class Camera {
         const val WORLD_NEAR = 0.5f
         const val CABIN_NEAR = 0.04f
         const val CABIN_FAR = 30f
+        /** Metres either side over which the road's profile is measured for crests and dips. */
+        const val PROFILE_SPAN = 6f
+        /** Head travel per m/s² of vertical acceleration. */
+        const val HEAVE_PER_G = 0.007f
+        const val HEAVE_SPRING = 60f
+        const val HEAVE_DAMP = 9f
+        /** A dip pressing harder than this (m/s²) lands with a jolt. */
+        const val JOLT_FROM = 5.5f
 
         fun gradeAngle(grade: Float): Float = atan(grade)
     }

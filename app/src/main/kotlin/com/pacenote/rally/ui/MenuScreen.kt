@@ -1,15 +1,8 @@
 package com.pacenote.rally.ui
 
-import android.app.ActivityManager
 import android.content.Context
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
-import android.graphics.Paint
-import android.graphics.RadialGradient
-import android.graphics.Shader
 import android.graphics.drawable.GradientDrawable
-import android.provider.Settings
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -24,7 +17,6 @@ import com.pacenote.core.game.Readout
 import com.pacenote.core.game.Stages
 import com.pacenote.rally.MainActivity
 import com.pacenote.rally.R
-import com.pacenote.rally.game.WorldLayer
 import com.pacenote.rally.ui.Ui.add
 
 /**
@@ -37,8 +29,7 @@ class MenuScreen(activity: MainActivity, message: String? = null) : Screen(activ
 
     private val root = view as FrameLayout
     private val content = FrameLayout(activity)
-    private val world: WorldLayer? = makeWorld(activity)
-    private val accent = accentFrom(activity.prefs.paintColor)
+    private val accent = Ui.accentFrom(activity.prefs.paintColor)
     private val entries = ArrayList<Entry>()
 
     /** Where the player's stage and car are, for the showcase. */
@@ -48,8 +39,6 @@ class MenuScreen(activity: MainActivity, message: String? = null) : Screen(activ
     init {
         val c = activity
         val match = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-        root.setBackgroundColor(c.getColor(R.color.asphalt))
-        root.addView(world?.view ?: DuskBackdrop(c), match)
         // Shade only where the words are: down the left and along the bottom.
         root.addView(scrim(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0xE0, 0xB0, 0x40, 0x00, 0x00)), match)
         root.addView(scrim(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(0xC8, 0x60, 0x00, 0x00)), match)
@@ -83,7 +72,7 @@ class MenuScreen(activity: MainActivity, message: String? = null) : Screen(activ
         content.addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START))
         content.addView(stageCard(c), FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.END))
 
-        world?.showcase(stageIndex, carIndex, activity.prefs.paintColor, intro = animationsOn(c))
+        activity.backdrop.show(stageIndex, carIndex, activity.prefs.paintColor)
     }
 
     // --- the choices ----------------------------------------------------------------------------
@@ -110,7 +99,8 @@ class MenuScreen(activity: MainActivity, message: String? = null) : Screen(activ
             c.theme.resolveAttribute(android.R.attr.selectableItemBackground, ripple, true)
             setBackgroundResource(ripple.resourceId)
             setPaddingRelative(0, 0, Ui.dp(c, 16f), 0)
-            setOnClickListener { activity.sound?.tap(); open() }
+            setOnClickListener { Ui.tick(it); open() }
+            Ui.feel(this)
             setOnFocusChangeListener { _, focused -> if (focused) select(this@Entry) }
         }
 
@@ -150,7 +140,8 @@ class MenuScreen(activity: MainActivity, message: String? = null) : Screen(activ
             isClickable = true
             isFocusable = true
             contentDescription = c.getString(R.string.menu_stage_card, stage.name)
-            setOnClickListener { activity.sound?.tap(); activity.showSolo() }
+            setOnClickListener { Ui.tick(it); activity.showSolo() }
+            Ui.feel(this)
         }
         card.addView(View(c).apply { setBackgroundColor(accent) }, LinearLayout.LayoutParams(Ui.dp(c, 3f), ViewGroup.LayoutParams.MATCH_PARENT).apply {
             marginEnd = Ui.dp(c, 14f)
@@ -217,21 +208,6 @@ class MenuScreen(activity: MainActivity, message: String? = null) : Screen(activ
         content.setPadding(pad + left, Ui.dp(activity, TOP_PAD) + top, pad + right, Ui.dp(activity, BOTTOM_PAD) + bottom)
     }
 
-    // Paused, the GL thread stops drawing altogether; the scene is kept for coming back.
-    override fun onHostPause() {
-        world?.pause()
-    }
-
-    override fun onHostResume() {
-        world?.resume()
-    }
-
-    override fun onLeave() {
-        world?.stopShowcase()
-        world?.pause()
-        root.removeAllViews()
-    }
-
     // --- pieces -------------------------------------------------------------------------------
 
     private fun scrim(orientation: GradientDrawable.Orientation, alphas: IntArray) = View(activity).apply {
@@ -242,59 +218,10 @@ class MenuScreen(activity: MainActivity, message: String? = null) : Screen(activ
         setShadowLayer(Ui.dp(context, 6f).toFloat(), 0f, Ui.dp(context, 1f).toFloat(), 0x99000000.toInt())
     }
 
-    /** A still golden-hour sky over a dark road, for when there is no 3D. */
-    private class DuskBackdrop(c: Context) : View(c) {
-        private val sky = Paint()
-        private val glow = Paint()
-        private val ground = Paint()
-
-        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-            val horizon = h * 0.56f
-            sky.shader = LinearGradient(0f, 0f, 0f, horizon, intArrayOf(0xFF2B2230.toInt(), 0xFF6B4535.toInt(), 0xFFC07A45.toInt()), floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP)
-            glow.shader = RadialGradient(w * 0.68f, horizon, maxOf(w, h) * 0.45f, intArrayOf(0x88F3B562.toInt(), 0x00F3B562), null, Shader.TileMode.CLAMP)
-            ground.shader = LinearGradient(0f, horizon, 0f, h.toFloat(), intArrayOf(0xFF5A3C2E.toInt(), 0xFF1A1A1F.toInt(), 0xFF12161B.toInt()), null, Shader.TileMode.CLAMP)
-        }
-
-        override fun onDraw(canvas: Canvas) {
-            val horizon = height * 0.56f
-            canvas.drawRect(0f, 0f, width.toFloat(), horizon, sky)
-            canvas.drawRect(0f, horizon, width.toFloat(), height.toFloat(), ground)
-            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), glow)
-        }
-    }
-
     companion object {
         private const val SHADE = 0x080A0D
         private const val TOP_PAD = 14f
         private const val BOTTOM_PAD = 12f
         private const val QUIET = 0xFFC9CED6.toInt()
-
-        /** The 3D showcase, unless graphics are turned down, the phone has no OpenGL ES 3, or it cannot be made. */
-        private fun makeWorld(activity: MainActivity): WorldLayer? {
-            if (activity.prefs.reducedGraphics) return null
-            val factory = MainActivity.worldFactory ?: return null
-            val gl = activity.getSystemService(ActivityManager::class.java)?.deviceConfigurationInfo?.reqGlEsVersion ?: 0
-            if (gl < 0x30000) return null
-            return try {
-                factory(activity)
-            } catch (_: RuntimeException) {
-                null
-            }
-        }
-
-        /** Whether the phone allows animations (Settings, Accessibility, Remove animations). */
-        private fun animationsOn(c: Context): Boolean =
-            Settings.Global.getFloat(c.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
-
-        /** The paint, lifted where it is too dark to read against the night. */
-        fun accentFrom(paint: Int): Int {
-            val r = paint shr 16 and 0xFF
-            val g = paint shr 8 and 0xFF
-            val b = paint and 0xFF
-            val light = (0.2126f * r + 0.7152f * g + 0.0722f * b) / 255f
-            if (light >= 0.4f) return Color.rgb(r, g, b)
-            val t = ((0.4f - light) / 0.4f).coerceIn(0f, 1f) * 0.6f
-            return Color.rgb((r + (255 - r) * t).toInt(), (g + (255 - g) * t).toInt(), (b + (255 - b) * t).toInt())
-        }
     }
 }

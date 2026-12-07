@@ -86,8 +86,10 @@ for most of a second to pull it shut after a crash has thrown it open (the car d
 when an animal is on the road. Holding Wipers or Door lets go of the tablet, so wiping costs the
 map. When the tablet is on the floor, or loose things cover it, tap it to pick it up. Keys:
 J/L/K/I calls, F flare, G grip (held), 1 wipers (held), 2 door (held), 3 horn, 4 tablet, 5 clutter.
-Settings has "Driver's readouts": minimal (the default) leaves speed, gear and stage progress to
-the driver's-seat dials.
+Settings has "Driver's readouts": minimal (the default) shows only a small gear and speed readout
+with shift lights low in the middle; full adds stage progress and the distance to the next checkpoint.
+At each checkpoint the driver sees the gap to the crew's best run on that stage (green up, red down),
+and the finish lands with a banner, the time and the gap before the summary.
 
 **Voice.** Online, the two players can talk through the room's connection: the mic switch is in the
 room, open mic or push-to-talk. In the stage a small light at the top shows who is talking (green

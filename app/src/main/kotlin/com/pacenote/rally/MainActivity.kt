@@ -1,6 +1,7 @@
 package com.pacenote.rally
 
 import android.annotation.SuppressLint
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.os.Build
 import android.os.Bundle
@@ -11,6 +12,7 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.window.OnBackInvokedDispatcher
@@ -28,6 +30,7 @@ import com.pacenote.rally.game.Feedback
 import com.pacenote.rally.gl.WorldView
 import com.pacenote.rally.game.GameSound
 import com.pacenote.rally.game.WorldLayer
+import com.pacenote.rally.ui.Backdrop
 import com.pacenote.rally.ui.GameScreen
 import com.pacenote.rally.ui.GarageScreen
 import com.pacenote.rally.ui.LobbyScreen
@@ -36,6 +39,7 @@ import com.pacenote.rally.ui.OnlineScreen
 import com.pacenote.rally.ui.Screen
 import com.pacenote.rally.ui.SettingsScreen
 import com.pacenote.rally.ui.SoloScreen
+import com.pacenote.rally.ui.StageProfile
 import com.pacenote.rally.voice.VoiceChat
 
 /**
@@ -63,6 +67,9 @@ class MainActivity : Activity(), Choreographer.FrameCallback {
         private set
     var screen: Screen? = null
         private set
+
+    /** The 3D stage behind every screen but the game, kept across them (see ui/Backdrop.kt). */
+    val backdrop: Backdrop by lazy { Backdrop(this) }
 
     val idleInput = DriverInput()
 
@@ -96,6 +103,7 @@ class MainActivity : Activity(), Choreographer.FrameCallback {
         feedback = Feedback(this)
         sound = soundFactory?.invoke(this)
         applySound()
+        StageProfile.warm()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { goBack() }
         }
@@ -234,10 +242,21 @@ class MainActivity : Activity(), Choreographer.FrameCallback {
     private fun show(next: Screen) {
         screen?.onLeave()
         currentFocus?.let { getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(it.windowToken, 0) }
-        root.removeAllViews()
+        for (i in root.childCount - 1 downTo 0) if (root.getChildAt(i) !== backdrop.view) root.removeViewAt(i)
         screen = next
+        if (next.usesBackdrop) backdrop.attach(root) else backdrop.detach()
         root.addView(next.view)
         next.setInsets(insets[0], insets[1], insets[2], insets[3])
+        enter(next.view)
+    }
+
+    /** The new screen comes in: a short fade with a slight slide, unless animations are off. */
+    private fun enter(view: View) {
+        if (!transitions || !ValueAnimator.areAnimatorsEnabled()) return
+        view.alpha = 0f
+        view.translationX = resources.displayMetrics.density * ENTER_SLIDE_DP
+        view.animate().alpha(1f).translationX(0f).setDuration(ENTER_MS)
+            .setInterpolator(DecelerateInterpolator(1.6f)).start()
     }
 
     private fun endSession() {
@@ -277,6 +296,7 @@ class MainActivity : Activity(), Choreographer.FrameCallback {
     /** One frame of whatever screen is showing. The loop calls this; so can a test. */
     fun step(dt: Float) {
         screen?.frame(dt)
+        if (screen?.usesBackdrop == true) backdrop.frame()
         if (screen !is GameScreen) sound?.frame(null, false, false)
     }
 
@@ -288,6 +308,7 @@ class MainActivity : Activity(), Choreographer.FrameCallback {
         Choreographer.getInstance().postFrameCallback(this)
         sound?.resume()
         voice.resumeFromBackground() // [voice]
+        backdrop.resume()
         screen?.onHostResume()
     }
 
@@ -296,6 +317,7 @@ class MainActivity : Activity(), Choreographer.FrameCallback {
         looping = false
         Choreographer.getInstance().removeFrameCallback(this)
         screen?.onHostPause()
+        backdrop.pause()
         sound?.pause()
         voice.pauseForBackground() // [voice] the mic and the speaker are let go while in the background
         val current = session
@@ -312,6 +334,7 @@ class MainActivity : Activity(), Choreographer.FrameCallback {
     override fun onDestroy() {
         background.removeCallbacks(keepAlive)
         screen?.onLeave()
+        backdrop.detach()
         endSession()
         sound?.release()
         sound = null
@@ -364,6 +387,11 @@ class MainActivity : Activity(), Choreographer.FrameCallback {
 
     companion object {
         private const val MAX_FRAME_SECONDS = 0.1f
+        private const val ENTER_MS = 200L
+        private const val ENTER_SLIDE_DP = 18f
+
+        /** Screens fade in when they open. Tests turn it off: their frame clock is held. */
+        var transitions = true
         private const val KEEP_ALIVE_SECONDS = 0.1f
 
         /** How the 3D view and the sound are made. Tests clear these to run without either. */

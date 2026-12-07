@@ -44,6 +44,7 @@ class Windscreen {
             fill.color = Ink.alpha(MUD, run.mud * 0.55f)
             canvas.drawRect(glass, fill)
         }
+        drawCracks(canvas, glass, run.damage, u)
         if (run.wipers) {
             val swing = (sin(wiperPhase * Math.PI.toFloat()) * 0.5f + 0.5f)
             line.color = Ink.alpha(Ink.ASPHALT, 0.92f)
@@ -58,6 +59,36 @@ class Windscreen {
         }
     }
 
+    /**
+     * The damage, where the driver sees it: a star in the glass for every [CRACK_EVERY] percent,
+     * each in a fixed place so the screen breaks up as the car does rather than flickering.
+     */
+    private fun drawCracks(canvas: Canvas, glass: RectF, damage: Float, u: Float) {
+        val stars = (damage / CRACK_EVERY).toInt().coerceIn(0, MAX_CRACKS)
+        if (stars == 0) return
+        line.strokeWidth = kotlin.math.max(1f, u * 0.11f)
+        for (k in 0 until stars) {
+            val cx = glass.left + glass.width() * (0.18f + 0.64f * hash(k * 31 + 7))
+            val cy = glass.top + glass.height() * (0.12f + 0.38f * hash(k * 43 + 19))
+            val reach = u * (4f + 3f * hash(k * 11 + 3))
+            line.color = Ink.alpha(0xFFFFFFFF.toInt(), 0.5f)
+            for (r in 0 until RAYS) {
+                val a = (r + 0.6f * hash(k * 97 + r * 13)) * (2f * Math.PI.toFloat() / RAYS)
+                val len = reach * (0.45f + 0.55f * hash(k * 59 + r * 7 + 1))
+                // Each ray kinks once on its way out.
+                val mx = cx + cos(a) * len * 0.5f
+                val my = cy + sin(a) * len * 0.5f
+                val b = a + (hash(k * 71 + r * 5) - 0.5f) * 0.6f
+                canvas.drawLine(cx, cy, mx, my, line)
+                canvas.drawLine(mx, my, mx + cos(b) * len * 0.5f, my + sin(b) * len * 0.5f, line)
+            }
+            line.color = Ink.alpha(0xFFFFFFFF.toInt(), 0.3f)
+            canvas.drawCircle(cx, cy, reach * 0.22f, line)
+            fill.color = Ink.alpha(0xFFFFFFFF.toInt(), 0.55f)
+            canvas.drawCircle(cx, cy, u * 0.25f, fill)
+        }
+    }
+
     private fun hash(n: Int): Float {
         var x = n * 374761393 + 668265263
         x = (x xor (x ushr 13)) * 1274126177
@@ -66,6 +97,9 @@ class Windscreen {
 
     private companion object {
         const val MUD_BLOBS = 26f
+        const val CRACK_EVERY = 25f
+        const val MAX_CRACKS = 3
+        const val RAYS = 7
         const val MUD = 0xFF4A3B2A.toInt()
     }
 }

@@ -54,8 +54,15 @@ class NavigatorVoice(context: Context, language: Locale = Locale.US) {
     private var configured = false
     private var wantedLanguage: Locale = language
 
+    /** True while a note is being spoken: the car's sound ducks under it so the call is heard. */
+    @Volatile
+    var speaking: Boolean = false
+        private set
+
     private val progress = object : UtteranceProgressListener() {
-        override fun onStart(utteranceId: String?) {}
+        override fun onStart(utteranceId: String?) {
+            speaking = true
+        }
 
         override fun onDone(utteranceId: String?) = ended(utteranceId)
 
@@ -190,6 +197,7 @@ class NavigatorVoice(context: Context, language: Locale = Locale.US) {
     }
 
     private fun ended(utteranceId: String?) {
+        speaking = false
         if (utteranceId == null) return
         val next = queue.finished(utteranceId, SystemClock.elapsedRealtime()) ?: return
         utter(next)

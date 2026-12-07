@@ -29,6 +29,8 @@ class Stage(
     /** Seconds lost for driving into the blocked branch of a fork. */
     val wrongWayPenalty: Float = 5f,
     val tuning: VehicleTuning = VehicleTuning(),
+    /** False for a stage whose road is new every run: its splits mean nothing from one run to the next. */
+    val sameRoadEveryRun: Boolean = true,
     private val layout: (seed: Long) -> TrackBuilder,
 ) {
     /** The same seed always builds the same road, on every device. */

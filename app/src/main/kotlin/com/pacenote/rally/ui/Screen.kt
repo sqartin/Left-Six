@@ -15,6 +15,9 @@ abstract class Screen(protected val activity: MainActivity, val view: View) {
     private val padRight = view.paddingRight
     private val padBottom = view.paddingBottom
 
+    /** Whether the shared 3D stage (the [Backdrop]) stands behind this screen. */
+    open val usesBackdrop: Boolean get() = true
+
     /** Called once per display frame while this screen is showing. */
     open fun frame(dt: Float) = Unit
 

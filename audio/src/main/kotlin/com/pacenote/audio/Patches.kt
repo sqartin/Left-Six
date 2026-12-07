@@ -168,6 +168,19 @@ internal class Patches(private val sampleRate: Int) {
                 Shot.UI_BACK -> {
                     layer(sine, 0f, 0.08f, 760f, 480f, amp = 0.40f, decay = 3f, attack = 0.001f)
                 }
+                Shot.BACKFIRE -> {
+                    // A dull crack: a thump in the pipe, a burst of low noise, a short rattle after it.
+                    layer(sine, 0f, 0.10f, 95f, 45f, amp = 0.9f, decay = 5f, attack = 0.001f)
+                    layer(low, 0f, 0.09f, 1500f, 380f, amp = 1.5f, decay = 5f, attack = 0.001f)
+                    layer(band, 0.004f, 0.07f, 2600f, 1400f, amp = 0.45f, decay = 6f, q = 1.4f)
+                    layer(low, 0.07f, 0.06f, 900f, 300f, amp = 0.7f, decay = 5f, attack = 0.001f)
+                }
+                Shot.SHIFT -> {
+                    // Metal on metal under the floor: a knock and a short ring.
+                    layer(sine, 0f, 0.06f, 150f, 90f, amp = 0.6f, decay = 4f, attack = 0.001f)
+                    layer(band, 0f, 0.05f, 1900f, 1600f, amp = 1.0f, decay = 5f, q = 5f)
+                    layer(low, 0f, 0.04f, 800f, 400f, amp = 0.8f, decay = 4f, attack = 0.001f)
+                }
                 Shot.ANIMAL -> {
                     // A startled sheep, more or less.
                     layer(square, 0f, 0.50f, 390f, 330f, amp = 0.18f, decay = 1f, attack = 0.03f,

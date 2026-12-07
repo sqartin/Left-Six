@@ -13,10 +13,14 @@ import com.pacenote.core.game.CabinAction
 import com.pacenote.core.game.Callout
 import com.pacenote.core.game.DriverInput
 import com.pacenote.core.game.Hold
+import com.pacenote.core.game.Outcome
 import com.pacenote.core.game.Phase
+import com.pacenote.core.game.RunView
+import com.pacenote.core.game.SplitBoard
 import com.pacenote.core.input.DriverPad.Zone
 import com.pacenote.core.input.NavigatorPad.Action
 import com.pacenote.core.session.Session
+import com.pacenote.core.sim.EventType
 import com.pacenote.core.sim.GameEvent
 
 /**
@@ -86,6 +90,15 @@ class GameView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
     private val fingers = SparseArray<Hold>()
     private val keysHeld = BooleanArray(Hold.entries.size)
 
+    /**
+     * What this device remembers between stages for the race itself: each stage's best run split
+     * by split (for the gaps at checkpoints and the line), and whether the first-run hints have
+     * been shown.
+     */
+    private val memory = context.getSharedPreferences("race_memory", Context.MODE_PRIVATE)
+    private var lastRun: RunView? = null
+    private var board = SplitBoard.EMPTY
+
     private val showsDriver: Boolean get() = session?.drives == true
     private val showsNavigator: Boolean get() = session?.navigates == true
 
@@ -123,17 +136,55 @@ class GameView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
         hud.loading = hold
         navigator.loading = hold
         s.update(dt, if (steering) hud.pad.input else idle, hold)
+        val run = s.run
+        if (run !== lastRun) {
+            lastRun = run
+            hud.newRun()
+            board = if (run != null && run.stage.sameRoadEveryRun) SplitBoard.decode(memory.getString(boardKey(run), null)) else SplitBoard.EMPTY
+            hud.firstRun = run != null && !memory.getBoolean(HINTS_SEEN, false)
+        }
         hud.waitingForPeer = s.waitingForPeerWorld
         if (s.peerWorldLate && !toldLate) hud.say(words.navigatorLate, Ink.AMBER)
         toldLate = s.peerWorldLate
         for (i in s.events.indices) {
             val event = s.events[i]
             hud.onEvent(event)
+            if (run != null) moment(event, run)
             onGameEvent?.invoke(event)
         }
+        if (run != null && s.drives) feedback?.frame(run, dt)
         pendingDt += dt
         invalidate()
     }
+
+    /** The buzz in the hand lives on the activity, which owns the vibrator and the setting. */
+    private val feedback: Feedback? get() = (context as? com.pacenote.rally.MainActivity)?.feedback
+
+    /** Checkpoint splits and the finish, against the crew's best run on this stage. */
+    private fun moment(event: GameEvent, run: RunView) {
+        when (event.type) {
+            EventType.CHECKPOINT -> {
+                val split = run.elapsed + run.penalty
+                hud.showSplit(event.arg, split, board.delta(event.arg, split))
+            }
+            EventType.GO -> if (hud.firstRun) memory.edit().putBoolean(HINTS_SEEN, true).apply()
+            EventType.STAGE_END -> {
+                val result = run.result ?: return
+                val outcome = Outcome.entries[event.arg]
+                hud.showFinish(outcome, result.totalTime, result.medal, board.finishDelta(result.totalTime))
+                if (run.stage.sameRoadEveryRun) {
+                    val better = board.record(result)
+                    if (better !== board) {
+                        board = better
+                        memory.edit().putString(boardKey(run), better.encode()).apply()
+                    }
+                }
+            }
+            else -> Unit
+        }
+    }
+
+    private fun boardKey(run: RunView) = "splits_${run.stage.index}_${run.car.name}"
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         arrange(w, h)
@@ -383,5 +434,6 @@ class GameView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
         const val SPLIT_SHARE = 0.58f
         /** Pointer ids used for keys, far above anything a touchscreen reports. */
         const val KEY_POINTER = 1000
+        const val HINTS_SEEN = "hints_seen"
     }
 }

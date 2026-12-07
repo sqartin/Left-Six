@@ -236,6 +236,7 @@ object Stages {
         goldTime = 170f,
         silverTime = 200f,
         bronzeTime = 232f,
+        sameRoadEveryRun = false,
     ) { seed -> RoadGenerator.layout(seed) }
 
     val all: List<Stage> = listOf(ridgeRoad, switchbackPass, drownedWood, wildCard)

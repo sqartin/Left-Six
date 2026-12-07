@@ -1,6 +1,7 @@
 package com.pacenote.core.sim
 
 import com.pacenote.core.track.Surface
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan
 import kotlin.math.atan2
@@ -11,6 +12,7 @@ import kotlin.math.min
 import kotlin.math.sign
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlin.math.tan
 
 /**
  * Every number that shapes how a car drives. Units are SI. To make a car feel different, start
@@ -38,9 +40,22 @@ data class CarSpec(
     val brakeFront: Float = 0.62f,
     val reverseSpeed: Float = 7f,
 
-    /** Front wheel lock in radians when crawling, and flat out. */
-    val lockSlow: Float = 0.56f,
-    val lockFast: Float = 0.11f,
+    /** Front wheel lock in radians when crawling: the most the road wheels ever turn. */
+    val lockSlow: Float = 0.62f,
+    /** The least full lock leaves at any speed, in radians. */
+    val lockFast: Float = 0.14f,
+    /**
+     * Full lock at speed, as a share of the front tyres' peak slip angle on the surface (see
+     * [lockAt]): 1 turns the wheels to about where the tyres grip hardest.
+     */
+    val lockGrip: Float = 1.15f,
+    /**
+     * Share of the engine's drive held back at full lock (with the square of the lock in between),
+     * so a thumb held on the gas through a hairpin does not spend the front tyres' grip on pulling
+     * and push the car straight on. 0 is none.
+     */
+    val turnDriveCut: Float = 0.5f,
+    /** Speed at which the wheel winds on at [steerRateFast]. */
     val lockFadeSpeed: Float = 38f,
     /** How fast the wheel winds on when crawling, and flat out (full lock per second). */
     val steerRate: Float = 5.5f,
@@ -78,7 +93,42 @@ data class CarSpec(
     val halfLength: Float = 2f,
 ) {
     val wheelbase: Float get() = frontAxle + rearAxle
+
+    /** Tyre stiffness on [surface]: tarmac's on anything that grips like tarmac, loose ground's otherwise. */
+    fun tyreStiff(surface: Surface): Float = if (surface.grip > 0.9f) tyreStiffTarmac else tyreStiffLoose
+
+    /** Slip angle, in radians, at which the front tyres grip hardest on [surface]. */
+    fun peakSlip(surface: Surface): Float = tan(HALF_PI / tyreShape) / tyreStiff(surface)
+
+    /**
+     * Full lock in radians at [speed] (m/s, either way) on [surface]. At a crawl it is [lockSlow].
+     * As speed builds it comes down to what the tyres can use, not by a fixed fade: the angle a
+     * grip-limited circle needs at that speed (wheelbase over its radius) plus the front tyres'
+     * peak slip angle ([lockGrip] of it, less on slippery ground). Past that the tyres only scrub
+     * and the car slides more without turning more. Never below [lockFast].
+     */
+    fun lockAt(speed: Float, surface: Surface): Float = lockFor(speed, surface.grip, peakSlip(surface))
+
+    /** [lockAt] for a surface of [grip] whose tyres peak at [peakSlip] radians. */
+    internal fun lockFor(speed: Float, grip: Float, peakSlip: Float): Float {
+        val mu = min(1f, grip)
+        val circle = wheelbase * mu * CarPhysics.G / max(speed * speed, 1f)
+        // On slippery ground the body is already drifting into the turn, so the front tyres reach
+        // their peak with less lock (measured: about 0.65 of it on snow, 0.9 on gravel).
+        return (circle + lockGrip * peakSlip * sqrt(mu)).coerceIn(lockFast, lockSlow)
+    }
+
+    /**
+     * Road-wheel angle in radians (right positive) for a steering input of [steer] (-1..1) at
+     * [speed] on [surface], before the wheels catch a slide on their own. For drawing the wheels
+     * and the steering wheel of a car whose physics runs elsewhere; [CarPhysics.steerAngle] is
+     * the exact angle on the device that drives.
+     */
+    fun roadWheelAngle(steer: Float, speed: Float, surface: Surface): Float =
+        steer.coerceIn(-1f, 1f) * lockAt(speed, surface)
 }
+
+private const val HALF_PI = (PI / 2).toFloat()
 
 /**
  * The car as a rigid body on the ground plane: position, heading, velocity and spin, pushed
@@ -99,8 +149,13 @@ class CarPhysics(val spec: CarSpec) {
 
     /** Smoothed steering input, -1..1. */
     var steer = 0f; private set
-    /** Front wheel angle in radians, right positive. */
+    /** Front wheel angle in radians, right positive: [steer] times [lock], plus any catch of a slide. */
     var steerAngle = 0f; private set
+    /** Full lock right now, in radians: [CarSpec.lockAt] for this speed and surface. */
+    var lock = spec.lockSlow; private set
+    /** The surface full lock is worked out for, eased across a change of surface. */
+    private var lockPeak = Float.NaN
+    private var lockGrip = 1f
 
     val speed: Float get() = hypot(vx, vy)
     val forwardSpeed: Float get() = vx * cos(heading) + vy * sin(heading)
@@ -195,13 +250,21 @@ class CarPhysics(val spec: CarSpec) {
 
         assist = if (handbrake) 0f else min(1f, assist + dt / ASSIST_RETURN)
 
-        // Steering: the wheel winds on at a fixed rate and the lock shrinks as speed builds.
+        // Steering: the wheel winds on at a fixed rate, and full lock comes down as speed builds
+        // to what the front tyres can use (see CarSpec.lockAt). Eased across a change of surface.
         val target = steerInput.coerceIn(-1f, 1f)
         val unwinding = abs(target) < abs(steer) || target * steer < 0f
         val pace = min(1f, abs(vF) / p.lockFadeSpeed)
         val windRate = p.steerRate + (p.steerRateFast - p.steerRate) * pace
         steer = approach(steer, target, (if (unwinding) p.steerReturnRate else windRate) * dt)
-        val lock = p.lockSlow + (p.lockFast - p.lockSlow) * pace
+        if (lockPeak.isNaN()) {
+            lockPeak = p.peakSlip(surface)
+            lockGrip = surface.grip
+        } else {
+            lockPeak = approach(lockPeak, p.peakSlip(surface), LOCK_EASE * dt)
+            lockGrip = approach(lockGrip, surface.grip, LOCK_EASE * 4f * dt)
+        }
+        lock = p.lockFor(vF, lockGrip, lockPeak)
         val body = if (v > 3f) atan2(vR, abs(vF)) else 0f
         // The wheels catch a slide on their own, except one the driver started with the handbrake.
         // Only so much, and less at a crawl, where a slide is usually a hairpin being turned on purpose.
@@ -229,6 +292,8 @@ class CarPhysics(val spec: CarSpec) {
             if (vF > -p.reverseSpeed) driveForce = -p.maxDrive * 0.45f * brake
         } else {
             driveForce = throttle.coerceIn(0f, 1f) * min(p.maxDrive, p.power / max(abs(vF), 4f)) * power
+            // Steering traction control: the more lock is on, the less the engine may push.
+            driveForce *= 1f - p.turnDriveCut * steer * steer
             if (vF < -0.3f && throttle > 0f) driveForce = p.maxDrive * 0.6f
             brakeForce = brake.coerceIn(0f, 1f) * p.brakeG * weight
         }
@@ -397,6 +462,8 @@ class CarPhysics(val spec: CarSpec) {
         private const val HANDBRAKE_SIDE = 0.4f
         private const val STRAIGHT_LIMIT = 0.97f
         private const val CATCH_FULL_SPEED = 16f
+        /** How fast full lock follows a change of surface (radians of peak slip a second). */
+        private const val LOCK_EASE = 0.5f
         private const val CATCH_MAX_SLIDE = 0.5f
         private const val ASSIST_FROM = 5f
         private const val ASSIST_RAMP = 7f

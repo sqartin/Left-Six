@@ -9,7 +9,7 @@ object Garage {
         // Lighter and rear-driven: quicker to turn, quicker to bite.
         CarSpec(
             name = "Stoat", mass = 1050f, yawInertia = 1350f, power = 150_000f, maxDrive = 8_200f,
-            driveRear = 1f, catchAssist = 0.25f, lockSlow = 0.6f,
+            driveRear = 1f, catchAssist = 0.25f, lockSlow = 0.66f,
         ),
         // Heavy four-wheel drive: slower to change direction, hard to upset.
         CarSpec(

@@ -9,6 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.hypot
 
 class CarPhysicsTest {
@@ -226,5 +227,104 @@ class CarPhysicsTest {
         val slow = car(3f).apply { step(dt * 6, 1f, 0f, 0f, false, Surface.ASPHALT, 0f) }
         val fast = car(38f).apply { step(dt * 6, 1f, 0f, 0f, false, Surface.ASPHALT, 0f) }
         assertTrue("slow ${slow.steer}, fast ${fast.steer}", fast.steer < slow.steer * 0.6f)
+    }
+
+    // --- how far the wheels turn ----------------------------------------------------------------
+
+    /** Radius of the path driven at full lock, holding [speed] with the pedals: arc length over the course turned in the last two seconds. */
+    private fun fullLockRadius(spec: CarSpec, speed: Float, surface: Surface): Float {
+        val c = CarPhysics(spec).apply { place(0f, 0f, north, speed) }
+        var arc = 0f
+        var turned = 0f
+        var course = atan2(c.velocityY, c.velocityX)
+        repeat((6f / dt).toInt()) { i ->
+            val err = speed - c.forwardSpeed
+            c.step(dt, 1f, (err * 0.8f).coerceIn(0f, 1f), (-err * 0.8f).coerceIn(0f, 1f), false, surface, 0f)
+            val now = atan2(c.velocityY, c.velocityX)
+            var d = now - course
+            if (d > PI) d -= (2 * PI).toFloat()
+            if (d < -PI) d += (2 * PI).toFloat()
+            course = now
+            if (i * dt >= 4f) { arc += c.speed * dt; turned += d }
+        }
+        return arc / abs(turned)
+    }
+
+    @Test fun `full lock is a rally car's 35 degrees and turns it on a tight circle`() {
+        val spec = CarSpec()
+        assertTrue("lock ${Math.toDegrees(spec.lockSlow.toDouble())} degrees", spec.lockSlow in 0.6f..0.64f)
+        assertEquals(spec.lockSlow, spec.lockAt(0f, Surface.ASPHALT), 0f)
+        assertEquals(spec.lockSlow, spec.lockAt(5f, Surface.GRAVEL), 0f)
+        // Crawling, the circle is the geometry's: wheelbase over the tangent of the lock.
+        val crawl = fullLockRadius(spec, 3f, Surface.ASPHALT)
+        assertTrue("crawling at full lock: $crawl m", crawl < 4.4f)
+        // At 30 km/h grip has a say. Was 6.6 m on tarmac and 8.1 m on gravel with 32 degrees of lock.
+        val tarmac = fullLockRadius(spec, 8f, Surface.ASPHALT)
+        val gravel = fullLockRadius(spec, 8f, Surface.GRAVEL)
+        assertTrue("8 m/s tarmac: $tarmac m", tarmac < 6.4f)
+        assertTrue("8 m/s gravel: $gravel m", gravel < 7.7f)
+        // A hairpin of 13 m is taken at over 40 km/h on tarmac and over 36 km/h on gravel.
+        assertTrue(fullLockRadius(spec, 11.5f, Surface.ASPHALT) < 13f)
+        assertTrue(fullLockRadius(spec, 10f, Surface.GRAVEL) < 13f)
+    }
+
+    @Test fun `at speed full lock comes down to what the front tyres can use, not to almost nothing`() {
+        val spec = CarSpec()
+        for (surface in roadSurfaces) {
+            var last = spec.lockSlow
+            for (v in 0..45 step 5) {
+                val lock = spec.lockAt(v.toFloat(), surface)
+                assertTrue("$surface at $v m/s: $lock after $last", lock <= last)
+                last = lock
+                // Never far past the tyres' peak slip angle plus what the tightest circle at that speed needs.
+                val circle = spec.wheelbase * minOf(1f, surface.grip) * CarPhysics.G / maxOf(1f, v * v.toFloat())
+                assertTrue("$surface at $v m/s: $lock", lock <= circle + spec.peakSlip(surface) * 1.2f + 1e-4f)
+            }
+        }
+        // The old fade left 18.5 degrees at 20 m/s, 11.7 at 30 and 6.3 at 40, whatever the ground.
+        assertTrue(spec.lockAt(20f, Surface.ASPHALT) > 0.325f)
+        assertTrue(spec.lockAt(30f, Surface.ASPHALT) > 0.25f)
+        assertTrue(spec.lockAt(40f, Surface.ASPHALT) > 0.25f)
+        assertTrue(spec.lockAt(20f, Surface.GRAVEL) > 0.37f)
+        assertTrue(spec.lockAt(30f, Surface.GRAVEL) > 0.33f)
+        // The wheels the physics turns are the ones roadWheelAngle reports.
+        val c = car(25f)
+        c.run(2f, steer = 0.4f, surface = Surface.GRAVEL)
+        assertEquals(spec.lockAt(c.forwardSpeed, Surface.GRAVEL), c.lock, 0.005f)
+        assertEquals(spec.roadWheelAngle(0.4f, c.forwardSpeed, Surface.GRAVEL), c.steer * c.lock, 0.005f)
+        assertEquals(-spec.lockAt(12f, Surface.MUD), spec.roadWheelAngle(-3f, 12f, Surface.MUD), 0f)
+    }
+
+    @Test fun `full lock with the gas held still turns the car`() {
+        // The course the car's path turns through in 1.5 s from a straight, full lock, foot flat.
+        fun turned(speed: Float, surface: Surface): Float {
+            val c = car(speed)
+            c.run(1.5f, steer = 1f, throttle = 1f, surface = surface)
+            return Math.toDegrees((north - atan2(c.velocityY, c.velocityX)).toDouble()).toFloat()
+        }
+        // Before: 38, 26 and 21 degrees on tarmac, 25, 19 and 15 on gravel: pushing straight on.
+        val want = mapOf(
+            Surface.ASPHALT to floatArrayOf(52f, 30f, 23f),
+            Surface.GRAVEL to floatArrayOf(40f, 23f, 17.5f),
+        )
+        for ((surface, least) in want) for ((i, v) in listOf(10f, 20f, 30f).withIndex()) {
+            val t = turned(v, surface)
+            assertTrue("$surface at $v m/s turned $t degrees", t > least[i])
+        }
+    }
+
+    @Test fun `full lock eases across a change of surface instead of jumping`() {
+        val c = car(25f)
+        c.run(1f, steer = 1f, throttle = 1f, surface = Surface.ASPHALT)
+        var last = c.lock
+        var biggest = 0f
+        repeat(60) {
+            c.step(dt, 1f, 1f, 0f, false, Surface.GRAVEL, 0f)
+            biggest = maxOf(biggest, abs(c.lock - last))
+            last = c.lock
+        }
+        assertTrue("lock moved ${biggest} rad in one step", biggest < 0.01f)
+        c.run(2f, steer = 1f, throttle = 1f, surface = Surface.GRAVEL)
+        assertEquals(c.spec.lockAt(c.forwardSpeed, Surface.GRAVEL), c.lock, 0.005f)
     }
 }

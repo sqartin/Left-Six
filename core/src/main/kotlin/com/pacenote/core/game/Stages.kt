@@ -15,8 +15,8 @@ import com.pacenote.core.track.TrackBuilder
  * (`startTime` plus the checkpoint bonuses), or the road itself. `StagesTest` drives every stage
  * with a bot crew and fails if a change makes one unfinishable or lets it be driven on sight.
  *
- * The clocks were set from that bot's times (141 s, 138 s and 186 s, and 134 to 174 s on the Wild
- * Card, 155 s on average): gold is 1.12x the bot, silver 1.3x, bronze 1.5x, and the clock allows
+ * The clocks were set from that bot's times (141 s, 137 s and 185 s, and 133 to 173 s on the Wild
+ * Card, 154 s on average): gold is 1.12x the bot, silver 1.3x, bronze 1.5x, and the clock allows
  * 1.75x between any two checkpoints. The Wild Card's gold is a little under 1.12x its average so a
  * good crew on an easy draw still has to work for it.
  */

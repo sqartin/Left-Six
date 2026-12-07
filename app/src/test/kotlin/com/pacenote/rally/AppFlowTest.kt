@@ -384,12 +384,54 @@ class AppFlowTest {
             val value = find(words) ?: throw AssertionError("$words is not on the stage screen")
             assertTrue("$words is not laid out inside the screen", onScreen(value))
         }
-        for (stage in com.pacenote.core.game.Stages.all.take(3)) {
+        for (stage in com.pacenote.core.game.Stages.shown.take(3)) {
             assertTrue("${stage.name}'s card is off screen", onScreen(find(stage.name)!!))
         }
         val selected = all(activity.root).filterIsInstance<TextView>().filter { it.isSelected }.map { it.text.toString() }
         assertTrue("the light is not shown as chosen: $selected", activity.resources.getStringArray(R.array.times)[activity.session!!.setup.time.ordinal] in selected)
         assertTrue(onScreen(find(activity.getString(R.string.lobby_start))!!))
+    }
+
+    /** Picks stages from both ends of the row of cards; each chosen card must come into sight whole. */
+    private fun cardsFollowTheChoice(shot: String) {
+        val stages = com.pacenote.core.game.Stages
+        tap(activity.getString(R.string.menu_solo))
+        val names = stages.shown.map { it.name }
+        fun card(name: String) = all(activity.root).first { it.contentDescription?.toString() == name && it.hasOnClickListeners() }
+        val order = all(activity.root).filter { it.hasOnClickListeners() }.map { it.contentDescription?.toString() }.filter { it in names }
+        assertEquals("the cards are not in their order", names, order)
+        assertEquals("the Wild Card is not last", stages.all[3].name, order.last())
+        val levels = activity.resources.getStringArray(R.array.difficulties)
+        for (stage in stages.shown) {
+            assertTrue("${stage.name} does not say how hard it is", says(levels[stage.difficulty.ordinal]))
+        }
+        val canvas = android.graphics.Canvas(android.graphics.Bitmap.createBitmap(screenPx.first, screenPx.second, android.graphics.Bitmap.Config.ARGB_8888))
+        for (index in listOf(8, 3, 0, 6, 5)) {
+            val stage = stages.all[index]
+            card(stage.name).performClick()
+            frames(0.1f)
+            // A smooth scroll moves as the row draws, over time: let it run.
+            repeat(10) {
+                shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))
+                settle()
+                activity.root.draw(canvas)
+            }
+            assertEquals(index, activity.session!!.setup.stage)
+            val card = card(stage.name)
+            assertTrue("${stage.name}'s card is not in sight once chosen", onScreen(card))
+            if (index == 5) snap(shot)
+        }
+    }
+
+    @Test
+    fun `the stage cards say how hard each stage is and keep the chosen one in sight`() = cardsFollowTheChoice("stage-select-scrolled")
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land-xxhdpi")
+    fun `on a small phone the chosen stage card comes into sight`() {
+        screenPx = 1920 to 1080
+        settle()
+        cardsFollowTheChoice("small-stage-select-scrolled")
     }
 
     @Test
@@ -464,7 +506,8 @@ class AppFlowTest {
 
         activity.findViewById<View>(R.id.summary_next).performClick()
         frames(0.1f)
-        assertEquals(1, activity.session!!.run!!.stage.index)
+        // Next is the next card along: from the farm, out onto the moor.
+        assertEquals(com.pacenote.core.game.Stages.after(0).index, activity.session!!.run!!.stage.index)
         assertEquals(Phase.COUNTDOWN, activity.session!!.run!!.phase)
     }
 

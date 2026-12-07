@@ -194,7 +194,7 @@ class WorldGeometryTest {
                         }
                         Edge.CLIFF -> {
                             assertTrue("lip before the drop", abs(h(Terrain.CLIFF_OFFSET - 0.1f)) < 0.1f)
-                            assertTrue("ground falls away", h(5f) < -5f && h(8f) < -9f)
+                            assertTrue("${track.name} at s=$s: ground falls away (${h(5f)} m at 5 m, ${h(8f)} m at 8 m)", h(5f) < -5f && h(8f) < -9f)
                             cliffs++
                         }
                     }

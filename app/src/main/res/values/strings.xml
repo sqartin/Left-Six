@@ -167,6 +167,13 @@
         <item>Water</item>
         <item>Ice</item>
     </string-array>
+    <!-- One per Difficulty, in order. -->
+    <string-array name="difficulties">
+        <item>Easy</item>
+        <item>Medium</item>
+        <item>Hard</item>
+        <item>Very hard</item>
+    </string-array>
     <string-array name="clutter">
         <item>Flask</item>
         <item>Map</item>

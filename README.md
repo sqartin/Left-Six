@@ -97,9 +97,17 @@ you, amber the other player); in push-to-talk, hold that light to speak. The voi
 to about 88 kbit/s while talking and is the first thing dropped when the connection is struggling,
 so the car's data always gets through.
 
-**Stages.** Hollow Farm (countryside, gravel, sheep), Switchback Pass (mountain at dusk, walls
-and drops), Drowned Wood (forest in fog turning to rain, mud and fords) and Wild Card (a new
-road every time). Time of day (day, dusk, night) and weather (clear, rain, fog, snow) can be
+**Stages.** Nine, shown easiest first with the Wild Card last; each card says how hard it is.
+Hollow Farm (easy: countryside, gravel, sheep). Skylark Moor (medium: fast moorland gravel, blind
+crests and jumps, where the car flies and cannot steer). Switchback Pass (medium: mountain at
+dusk, walls and drops). Drowned Wood (hard: forest in fog turning to rain, mud and fords).
+Gullscar Point (hard: harbour tarmac, clifftop gravel over the sea, a quarry of mud, three fords
+across the beach; the surface often changes in mid-corner and the notes say so, "onto gravel").
+Frostmere (hard: pines in falling snow, with sheet ice on the lake shore and on corner apexes;
+ice keeps almost no grip in any weather). Rustwall Gorge (very hard: a narrow ledge in a red
+gorge, wall on one side and drop on the other, bends that close into hairpins over blind brows).
+The Long Haul (very hard: 5.5 km through moor, woods, village and rock, four checkpoints, rain
+from 60 %). Wild Card (a new road every time). Time of day (day, dusk, night) and weather (clear, rain, fog, snow) can be
 chosen for any stage and change how far the driver can see and how much grip there is.
 
 **Chaos, all of it affecting the car.** Mud and splashes cover the windscreen until the wipers
@@ -212,13 +220,14 @@ write listenable WAVs to `audio/build/demo/`.
 
 ## What has and has not been checked
 
-Checked here, on the build machine: 823 automated tests pass (core 502, online 142, audio 60,
-render 58, app 61) and the old relay's own 54; Android lint reports no errors; the release APK builds.
+Checked here, on the build machine: 857 automated tests pass (core 531, online 142, audio 60,
+render 59, app 65) and the old relay's own 54; Android lint reports no errors; the release APK builds.
 On the Android 9 emulator (software GL) the new main menu shows the live 3D car at dusk
 (`docs/screens/emulator-menu.png`) and **Drive now** starts the stage with the new lighting
 (`docs/screens/emulator-cockpit.png`); the garage and stage select show the same live 3D car
 (`docs/screens/emulator-garage.png`, `emulator-stage-select.png`). A self-review of the game, with
-what was fixed and what was not, is in `docs/review.md`.
+what was fixed and what was not, is in `docs/review.md`. The five newer stages, from the cockpit and
+from behind, are in `docs/screens/new-stages.png` (rendered off-screen, not on a phone).
 
 - **Graphics on real phones are not measured.** Tone mapping, bloom, sun shadows and the new sky
   have only run on Mesa (llvmpipe) and the emulator's SwiftShader. Frame time on a phone GPU and
@@ -280,7 +289,10 @@ it installs from a download.
 Known gaps: after a dropped connection comes back, the stage stays paused until someone taps
 Resume. On Switchback Pass a driver alone is about as fast as a crew, so the navigator matters
 less there than on the other stages. Stage clocks and medal times were set from a scripted
-crew's runs, not from people.
+crew's runs, not from people: for the five newer stages the perfect-notes test crew drives every
+car, gold is a few per cent over the fastest car (3 % on Rustwall Gorge, 10 % on Skylark Moor),
+silver and bronze further out, and every car must finish inside bronze (`NewStagesTest`; the
+table is in `Stages.kt`).
 
 ## Credits
 

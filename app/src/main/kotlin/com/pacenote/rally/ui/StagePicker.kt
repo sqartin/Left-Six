@@ -12,6 +12,7 @@ import android.view.ViewGroup
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.pacenote.core.game.Difficulty
 import com.pacenote.core.game.Medal
 import com.pacenote.core.game.Readout
 import com.pacenote.core.game.Stage
@@ -38,7 +39,9 @@ class StagePicker(private val activity: MainActivity, private val session: () ->
         clipToPadding = false
     }
     private val strip = Ui.row(c).apply { gravity = Gravity.TOP }
-    private val tiles = Stages.all.map { Tile(it) }
+    // In the order the cards are meant to be read, easy to hard, the Wild Card last. Best times
+    // are kept by stage index, so the tiles are looked up by index, never by position.
+    private val tiles = Stages.shown.map { Tile(it) }
 
     val time = Ui.Segmented(c, c.resources.getStringArray(R.array.times).toList(), c.getString(R.string.setup_time)) { i ->
         session()?.selectTime(TimeOfDay.entries[i])
@@ -55,6 +58,8 @@ class StagePicker(private val activity: MainActivity, private val session: () ->
             })
         }
         cards.addView(strip, ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        // A turn of the phone or a new screen width must not leave the chosen card out of sight.
+        cards.addOnLayoutChangeListener { _, l, _, r, _, ol, _, or, _ -> if (r - l != or - ol) bringIntoView(smooth = false) }
     }
 
     /** Brings the screen up to date with the session; cheap enough for every frame. */
@@ -66,9 +71,23 @@ class StagePicker(private val activity: MainActivity, private val session: () ->
         weather.show(s.setup.weather.ordinal, accent, mine)
         if (shown != s.stageIndex) {
             shown = s.stageIndex
-            val tile = tiles[s.stageIndex.coerceIn(0, tiles.lastIndex)].view
-            cards.post { cards.smoothScrollTo((tile.left - Ui.dp(c, 24f)).coerceAtLeast(0), 0) }
+            cards.post { bringIntoView(smooth = true) }
         }
+    }
+
+    /** Scrolls the row only as far as it takes to show the chosen card whole, with a little of its neighbours. */
+    private fun bringIntoView(smooth: Boolean) {
+        val tile = (tiles.firstOrNull { it.stage.index == shown } ?: return).view
+        val width = cards.width - cards.paddingLeft - cards.paddingRight
+        if (width <= 0 || tile.width <= 0) return
+        val margin = Ui.dp(c, 24f).coerceAtMost(((width - tile.width) / 2).coerceAtLeast(0))
+        val x = cards.scrollX
+        val target = when {
+            tile.left - margin < x -> tile.left - margin
+            tile.right + margin > x + width -> tile.right + margin - width
+            else -> return
+        }.coerceIn(0, (strip.width - width).coerceAtLeast(0))
+        if (smooth) cards.smoothScrollTo(target, 0) else cards.scrollTo(target, 0)
     }
 
     /** One stage as a card: name, length and what it is mostly, its road strip, the best time. */
@@ -86,6 +105,12 @@ class StagePicker(private val activity: MainActivity, private val session: () ->
         private val road = RoadStrip(c).apply { profile = StageProfile.of(stage) }
         private val medal = View(c)
         private val best = Ui.text(c, R.style.Text_Value).apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f) }
+        private val level = Ui.text(c, R.style.Text_Body, difficulty(stage)).apply {
+            maxLines = 1
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            // "Very hard" beside a long best time: smaller, never cut.
+            setAutoSizeTextTypeUniformWithConfiguration(8, 12, 1, TypedValue.COMPLEX_UNIT_SP)
+        }
         private var on: Boolean? = null
         private var accent = 0
         private var mine: Boolean? = null
@@ -97,6 +122,7 @@ class StagePicker(private val activity: MainActivity, private val session: () ->
             val line = Ui.row(c)
             line.addView(medal, LinearLayout.LayoutParams(Ui.dp(c, 10f), Ui.dp(c, 10f)).apply { marginEnd = Ui.dp(c, 7f) })
             line.add(best)
+            line.addView(level, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { marginStart = Ui.dp(c, 6f) })
             view.add(line, top = 5f)
         }
 
@@ -127,6 +153,7 @@ class StagePicker(private val activity: MainActivity, private val session: () ->
             name.setTextColor(c.getColor(if (on) R.color.headlamp else R.color.dust).let { if (on) it else Ui.mix(it, 0xFFF3EBDD.toInt(), 0.45f) })
             view.alpha = if (on || mine) 1f else 0.55f
             road.tick = if (on) accent else 0xCCF3EBDD.toInt()
+            level.setTextColor(levelColor(stage.difficulty))
         }
 
         private fun card(on: Boolean, accent: Int): StateListDrawable {
@@ -157,8 +184,22 @@ class StagePicker(private val activity: MainActivity, private val session: () ->
         return c.getString(R.string.stage_facts, String.format(Locale.getDefault(), "%.1f", p.length / 1000f), p.mostly.label)
     }
 
+    /** How hard the stage is, as pips and a word: "●●●○ Hard". */
+    private fun difficulty(stage: Stage): String {
+        val n = stage.difficulty.ordinal + 1
+        val word = c.resources.getStringArray(R.array.difficulties)[stage.difficulty.ordinal]
+        return "\u25CF".repeat(n) + "\u25CB".repeat(Difficulty.entries.size - n) + " " + word
+    }
+
+    private fun levelColor(d: Difficulty): Int = when (d) {
+        Difficulty.EASY -> 0xFF9FC27A.toInt()
+        Difficulty.MEDIUM -> 0xFFE8C45A.toInt()
+        Difficulty.HARD -> 0xFFE8904A.toInt()
+        Difficulty.VERY_HARD -> 0xFFE0584A.toInt()
+    }
+
     companion object {
-        const val CARD_DP = 172f
+        const val CARD_DP = 184f
     }
 }
 

@@ -268,6 +268,7 @@ class NewStagesTest {
             val times = botTimes(stage)
             val fastest = times.min()
             val slowest = times.max()
+            println("MEDALS ${stage.name}: bot ${times.joinToString { "%.1f".format(it) }} s; gold ${stage.goldTime} (${"%.2f".format(stage.goldTime / fastest)}x)")
             assertTrue("${stage.name}: slowest car ${slowest} s, bronze ${stage.bronzeTime}", slowest < stage.bronzeTime)
             assertTrue("${stage.name}: gold ${stage.goldTime} is out of the bot's reach ($fastest s)", fastest <= stage.goldTime)
             val share = stage.goldTime / fastest

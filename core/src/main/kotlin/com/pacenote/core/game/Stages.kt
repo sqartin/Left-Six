@@ -21,15 +21,15 @@ import com.pacenote.core.track.TrackBuilder
  * good crew on an easy draw still has to work for it.
  *
  * The five later stages (index 4 to 8) were timed the same way, with the bot in every car
- * (`StageClocksTest` re-checks it), and the margins shrink with the [Difficulty]:
+ * (`NewStagesTest` re-checks it), and the margins shrink with the [Difficulty]:
  *
  * | stage          | bot, fastest car | slowest car (Stoat) | gold          | silver | bronze |
  * | -------------- | ---------------- | ------------------- | ------------- | ------ | ------ |
  * | Skylark Moor   | 137.4 s          | 153.0 s             | 152 (1.10x)   | 176    | 204    |
  * | Rustwall Gorge | 149.0 s          | 158.9 s             | 154 (1.03x)   | 173    | 197    |
  * | Frostmere      | 224.1 s          | 253.9 s             | 238 (1.06x)   | 274    | 314    |
- * | Gullscar Point | 146.1 s          | 163.7 s             | 155 (1.06x)   | 179    | 205    |
- * | The Long Haul  | 312.8 s          | 375.2 s             | 323 (1.03x)   | 363    | 413    |
+ * | Gullscar Point | 146.7 s          | 165.2 s             | 155 (1.06x)   | 179    | 205    |
+ * | The Long Haul  | 314.2 s          | 375.5 s             | 323 (1.03x)   | 363    | 413    |
  *
  * Medium is 1.10x / 1.28x / 1.48x the fastest car's bot time, hard 1.06x / 1.22x / 1.40x, very
  * hard 1.03x / 1.16x / 1.32x: on a hard stage gold takes a run within a few percent of a crew
@@ -399,7 +399,7 @@ object Stages {
             .surface(Surface.GRAVEL)
             .tightening(Side.RIGHT, 40f, 30f, 17f, 70f)
             .straight(120f)
-            .crest(ahead = -30f, length = 45f, height = 2f)
+            .crest(ahead = -40f, length = 60f, height = 1.8f)
             .left(13f, 100f)
             .straight(170f)
             .finish()
@@ -512,9 +512,11 @@ object Stages {
             .straight(80f)
             .left(13f, 88f)
             // Up onto the clifftop: gravel, the sea a long way down on the right.
-            .scenery(Scenery.FIELDS).width(4.6f).surface(Surface.GRAVEL).edges(left = Edge.BANK, right = Edge.CLIFF)
+            .scenery(Scenery.FIELDS).width(4.6f).surface(Surface.GRAVEL).edges(left = Edge.BANK, right = Edge.BANK)
             .slope(4f)
             .straight(200f)
+            // Now high enough for the drop to the sea to be a real one.
+            .edges(left = Edge.BANK, right = Edge.CLIFF)
             .right(70f, 35f)
             .straight(150f)
             .crest(ahead = 50f, length = 50f, height = 2.2f)

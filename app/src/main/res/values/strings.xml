@@ -165,6 +165,7 @@
         <item>Snow</item>
         <item>Grass</item>
         <item>Water</item>
+        <item>Ice</item>
     </string-array>
     <string-array name="clutter">
         <item>Flask</item>

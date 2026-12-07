@@ -136,12 +136,25 @@ internal class Atmosphere {
             sunDisc = 0f
         }
 
+        // Red dust hangs in the gorge: the haze takes the colour of the rock.
+        if (env == Environment.GORGE && weather == Weather.CLEAR && time == TimeOfDay.DAY) {
+            set(1, 0.86f, 0.70f, 0.58f)
+        }
+
         // Far land: the environment's colour, lit for the hour, hazed towards the horizon colour.
         val lr: Float; val lg: Float; val lb: Float
         when (env) {
             Environment.COUNTRYSIDE -> { lr = 0.30f; lg = 0.43f; lb = 0.29f; target[8][0] = 0.03f; target[8][1] = 0.045f; target[8][2] = 0.1f; target[8][3] = 0f }
             Environment.MOUNTAIN -> { lr = 0.37f; lg = 0.38f; lb = 0.44f; target[8][0] = 0.06f; target[8][1] = 0.2f; target[8][2] = 0.92f; target[8][3] = 1f }
             Environment.FOREST -> { lr = 0.15f; lg = 0.25f; lb = 0.17f; target[8][0] = 0.045f; target[8][1] = 0.04f; target[8][2] = 0.55f; target[8][3] = 0f }
+            // Low brown fells all round.
+            Environment.MOOR -> { lr = 0.36f; lg = 0.34f; lb = 0.27f; target[8][0] = 0.035f; target[8][1] = 0.06f; target[8][2] = 0.15f; target[8][3] = 0f }
+            // Jagged red mesas.
+            Environment.GORGE -> { lr = 0.56f; lg = 0.33f; lb = 0.24f; target[8][0] = 0.05f; target[8][1] = 0.17f; target[8][2] = 0.95f; target[8][3] = 0f }
+            // White peaks behind the trees.
+            Environment.SNOWFIELD -> { lr = 0.62f; lg = 0.68f; lb = 0.76f; target[8][0] = 0.05f; target[8][1] = 0.16f; target[8][2] = 0.75f; target[8][3] = 1f }
+            // The sea: a flat horizon, a headland or two.
+            Environment.COAST -> { lr = 0.22f; lg = 0.36f; lb = 0.46f; target[8][0] = 0.0f; target[8][1] = 0.025f; target[8][2] = 0.1f; target[8][3] = 0f }
         }
         val lit = when (time) { TimeOfDay.DAY -> 1f; TimeOfDay.DUSK -> 0.42f; TimeOfDay.NIGHT -> 0.05f }
         target[7][0] = lr * lit * (1f - haze) + target[1][0] * haze

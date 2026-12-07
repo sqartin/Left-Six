@@ -298,4 +298,15 @@ class CodecTest {
         assertEquals("what was already delivered can still be read", Message.Ping, b.poll())
         assertNull(b.poll())
     }
+
+    @Test
+    fun `every stage, the new ones too, travels in the room setup and both phones build the same road from it`() {
+        assertEquals("nine stages need a protocol newer than the four-stage one", 5, Codec.PROTOCOL_VERSION)
+        for (stage in Stages.all) {
+            val start = Message.Start(Setup(stage = stage.index, hostRole = Role.DRIVER, time = TimeOfDay.DAY, weather = Weather.CLEAR, car = 0), seed = 42L)
+            val back = Codec.decode(Codec.encode(start)) as Message.Start
+            assertEquals(stage.index, back.setup.stage)
+            assertEquals(Stages.all[back.setup.stage].buildTrack(back.seed).notes, stage.buildTrack(42L).notes)
+        }
+    }
 }

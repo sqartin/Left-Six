@@ -6,7 +6,7 @@ If the navigator stops talking, the driver goes off the road.
 
 The driver's phone is the only place the car exists. It runs the physics and sends what happened
 to the navigator's phone twenty times a second; the navigator's phone shows that car a tenth of a
-second late, smoothly, and sends back calls and cabin chores. There are never two cars.
+second late (up to three tenths on a jittery connection), timed by the driving phone's own clock so it moves smoothly, and sends back calls and cabin chores. There are never two cars.
 
 | Navigator's phone | Driver's phone |
 | --- | --- |
@@ -206,7 +206,8 @@ write listenable WAVs to `audio/build/demo/`.
 | How far the driver sees by time and weather | `core/.../game/Conditions.kt` |
 | Mud, wipers, door, tablet (slide, grip, knocks), animals | constants in `core/.../game/StageRun.kt` |
 | When and how the computer navigator speaks | `core/.../nav/AiNavigator.kt`, `nav/PaceNotes.kt` |
-| Snapshot rate and interpolation delay | `Session.SNAPSHOT_INTERVAL`, `RemoteRun.DELAY` |
+| Snapshot rate and interpolation delay | `Session.SNAPSHOT_INTERVAL`, `RemoteRun.DELAY` and `MAX_DELAY` |
+| How the navigator's phone draws its 3D view (no post pass, smaller buffer) | `WorldView.seatLook`, `NAVIGATOR_BUFFER_SCALE` |
 | Colours and type | `app/.../game/Ink.kt`, `res/values/colors.xml` |
 
 ## What has and has not been checked

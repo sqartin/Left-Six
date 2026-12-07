@@ -1486,4 +1486,47 @@ class StageRunTest {
         val down = speedOn(-9f)
         assertTrue("up $up flat $flat down $down", up < flat - 1f && flat < down - 1f)
     }
+
+    // --- jumps and ice ------------------------------------------------------------------------
+
+    /** Heading change from steering hard left for [seconds] once the car reaches [from], at [speed]. */
+    private fun turnAt(from: Float, speed: Float, seconds: Float, layout: TrackBuilder.() -> Unit): Pair<Float, Boolean> {
+        val run = road(layout = layout)
+        run.placeAt(from, 0f, speed)
+        val before = run.heading
+        var flew = false
+        repeat(Math.round(seconds / StageRun.TICK)) {
+            run.step(DriverInput(steer = -1f, throttle = true))
+            flew = flew || run.airborne
+            run.events.clear()
+        }
+        return abs(run.heading - before) to flew
+    }
+
+    @Test
+    fun `flat out over a jump the car flies and cannot be steered until it lands`() {
+        val (inAir, flew) = turnAt(205f, 30f, 0.35f) { straight(200f); jump(length = 36f, height = 2.6f); straight(200f) }
+        val (onGround, rolled) = turnAt(205f, 30f, 0.35f) { straight(200f); crest(length = 36f, height = 2.6f); straight(200f) }
+
+        assertTrue("took off", flew)
+        assertFalse("a plain crest keeps it on the road", rolled)
+        assertTrue("turned $inAir in the air against $onGround on the ground", inAir < onGround * 0.6f)
+    }
+
+    @Test
+    fun `taken slowly a jump is just a bump`() {
+        val (_, flew) = turnAt(200f, 9f, 1.5f) { straight(200f); jump(length = 36f, height = 2.6f); straight(200f) }
+
+        assertFalse(flew)
+    }
+
+    @Test
+    fun `ice stays ice in the snow and in the rain`() {
+        for (weather in listOf(Weather.CLEAR, Weather.SNOW, Weather.RAIN)) {
+            val conditions = Conditions(TimeOfDay.DAY, weather)
+            val run = road(conditions = conditions) { surface(Surface.ICE) }
+            run.run(0.5f)
+            assertEquals(weather.name, Surface.ICE, run.surface)
+        }
+    }
 }

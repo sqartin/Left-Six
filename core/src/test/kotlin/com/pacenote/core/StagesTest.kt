@@ -1,5 +1,6 @@
 package com.pacenote.core
 
+import com.pacenote.core.game.Difficulty
 import com.pacenote.core.game.DriverInput
 import com.pacenote.core.game.Environment
 import com.pacenote.core.game.Medal
@@ -61,12 +62,37 @@ class StagesTest {
     // --- what is on the list ------------------------------------------------------------------
 
     @Test
-    fun `there are four stages, numbered in order, one in each kind of place and a wild card`() {
-        assertEquals(listOf(0, 1, 2, 3), Stages.all.map { it.index })
+    fun `there are nine stages, numbered in order, every kind of place and a wild card`() {
+        assertEquals((0..8).toList(), Stages.all.map { it.index })
         assertEquals(Stages.all.size, Stages.all.map { it.name }.toSet().size)
         assertEquals(Environment.entries.toSet(), Stages.all.map { it.environment }.toSet())
         assertEquals("Wild Card", wildCard.name)
         assertTrue(Stages.all.all { it.summary.isNotBlank() })
+    }
+
+    @Test
+    fun `the first four keep their numbers, so saved best times and splits still belong to them`() {
+        assertEquals(listOf("Hollow Farm", "Switchback Pass", "Drowned Wood", "Wild Card"), Stages.all.take(4).map { it.name })
+    }
+
+    @Test
+    fun `the cards show every stage once, easiest first and the Wild Card last`() {
+        assertEquals(Stages.all.toSet(), Stages.shown.toSet())
+        assertEquals(Stages.all.size, Stages.shown.size)
+        assertEquals(wildCard, Stages.shown.last())
+        assertEquals(farm, Stages.shown.first())
+        val ranked = Stages.shown.dropLast(1).map { it.difficulty }
+        assertEquals("easiest first", ranked.sorted(), ranked)
+        // Next stage follows the cards round.
+        assertEquals(Stages.shown[1], Stages.after(farm.index))
+        assertEquals(farm, Stages.after(wildCard.index))
+    }
+
+    @Test
+    fun `every stage says how hard it is, and there is something at every level`() {
+        assertEquals(Difficulty.EASY, farm.difficulty)
+        assertEquals(Difficulty.entries.toSet(), Stages.all.map { it.difficulty }.toSet())
+        assertTrue("some are hard", Stages.all.count { it.difficulty >= Difficulty.HARD } >= 4)
     }
 
     @Test
@@ -99,7 +125,8 @@ class StagesTest {
             assertTrue(track.checkpoints.all { it.s > track.startS + 200f && it.s < track.finishS - 100f && it.bonus > 0f })
             assertEquals(track.checkpoints.size, track.notes.count { it.kind == NoteKind.CHECKPOINT })
             assertEquals(1, track.notes.count { it.kind == NoteKind.FINISH })
-            assertTrue("${stage.name} is ${track.finishS} m", track.finishS in 2000f..3500f)
+            val longest = if (stage.name == "The Long Haul") 6000f else 3500f
+            assertTrue("${stage.name} is ${track.finishS} m", track.finishS in 2000f..longest)
         }
     }
 
@@ -130,7 +157,7 @@ class StagesTest {
                 next != null && next.side != track.notes[i].side
             })
             assertTrue("$label: a corner that tightens", corners.any { track.notes[it].tightens })
-            assertTrue("$label: a crest", corners.any { track.notes[it].crest })
+            assertTrue("$label: a crest", corners.any { track.notes[it].crest } || track.notes.indices.any { PaceNotes.isBrow(track.notes[it]) && PaceNotes.linked(track, it) != null })
             if (stage !== farm) assertTrue("$label: a hairpin", corners.any { track.notes[it].kind == NoteKind.HAIRPIN })
         }
     }

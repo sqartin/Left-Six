@@ -195,6 +195,69 @@ class RenderShotsTest {
         shoot(s, "11_passenger_look_left", CameraMode.PASSENGER, headTurn = -0.6f)
     }
 
+    /**
+     * The five later stages, each at its own default light and weather, at the places that make
+     * it what it is: from the driver's seat and from behind.
+     */
+    @Test
+    fun newStages() {
+        fun firstNote(track: Track, kind: com.pacenote.core.track.NoteKind, after: Float = 0f) = track.notes.first { it.kind == kind && it.s > after }.s
+        fun firstSurface(track: Track, surface: com.pacenote.core.track.Surface): Float {
+            var s = 0f
+            while (s < track.length) { if (track.surfaceAt(s) == surface) return s; s += Track.STEP }
+            return -1f
+        }
+        val plans: List<Pair<String, (Track) -> List<Triple<String, Float, CameraMode>>>> = listOf(
+            "moor" to { t ->
+                val jump = firstNote(t, com.pacenote.core.track.NoteKind.JUMP)
+                val ladder = firstNote(t, com.pacenote.core.track.NoteKind.JUMP, 1300f)
+                listOf(
+                    Triple("01_open", 250f, CameraMode.COCKPIT), Triple("02_jump", jump - 22f, CameraMode.CHASE),
+                    Triple("03_ladder", ladder + 60f, CameraMode.COCKPIT), Triple("04_farm", firstScenery(t, Scenery.FARM) + 60f, CameraMode.CHASE),
+                )
+            },
+            "gorge" to { t ->
+                val pin = t.notes.first { it.kind == com.pacenote.core.track.NoteKind.HAIRPIN }.s
+                listOf(
+                    Triple("01_ledge", 150f, CameraMode.COCKPIT), Triple("02_steps", pin - 30f, CameraMode.CHASE),
+                    Triple("03_narrow", 720f, CameraMode.COCKPIT), Triple("04_floor", 1830f, CameraMode.CHASE),
+                )
+            },
+            "frost" to { t ->
+                val lake = firstSurface(t, com.pacenote.core.track.Surface.ICE)
+                listOf(
+                    Triple("01_pines", 300f, CameraMode.COCKPIT), Triple("02_glass_bend", lake + 10f, CameraMode.CHASE),
+                    Triple("03_lake", 1220f, CameraMode.COCKPIT), Triple("04_lake_chase", 1260f, CameraMode.CHASE),
+                )
+            },
+            "coast" to { t ->
+                val creek = firstNote(t, com.pacenote.core.track.NoteKind.WATER)
+                listOf(
+                    Triple("01_harbour", 120f, CameraMode.COCKPIT), Triple("02_clifftop", 700f, CameraMode.CHASE),
+                    Triple("03_quarry", 1420f, CameraMode.COCKPIT), Triple("04_creek", creek - 24f, CameraMode.CHASE),
+                )
+            },
+            "haul" to { t ->
+                listOf(
+                    Triple("01_moor_dusk", 420f, CameraMode.COCKPIT), Triple("02_woods", 1700f, CameraMode.CHASE),
+                    Triple("03_village", 2700f, CameraMode.COCKPIT), Triple("04_rocks", 3480f, CameraMode.CHASE),
+                    Triple("05_rain", 4700f, CameraMode.COCKPIT),
+                )
+            },
+        )
+        for ((i, plan) in plans.withIndex()) {
+            val (tag, where) = plan
+            val name = "new${i + 4}_$tag"
+            if (!wanted(name) && !wanted("newstages")) continue
+            val s = open(i + 4, name = name, car = i % Garage.cars.size)
+            for ((label, at, mode) in where(s.run.track)) {
+                driveTo(s, at)
+                if (s.run.weather != s.run.stage.conditions.weather) settle(s)
+                shoot(s, label, mode)
+            }
+        }
+    }
+
     /** The three views on every stage, and the cab in every light and weather. */
     @Test
     fun views() {

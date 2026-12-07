@@ -74,7 +74,12 @@ class GameAudio(context: Context) : GameSound {
         s.speed = run.speed
         s.slip = run.slip
         s.wheelspin = if (throttle && run.speed < 6f) run.slip else 0f
-        s.surface = if (run.inWater) Ground.WATER else Ground.entries[run.surface.ordinal.coerceAtMost(Ground.entries.lastIndex)]
+        s.surface = when {
+            run.inWater -> Ground.WATER
+            // Ice is near silent under the tyres: closest to wet tarmac.
+            run.surface == com.pacenote.core.track.Surface.ICE -> Ground.WET
+            else -> Ground.entries[run.surface.ordinal.coerceAtMost(Ground.entries.lastIndex)]
+        }
         s.handbrake = run.handbrake
         s.doorOpen = run.doorOpen
         s.rain = run.rain

@@ -57,6 +57,8 @@ enum class Surface(val grip: Float, val drag: Float, val rough: Float, val label
     GRASS(0.5f, 0.22f, 0.9f, "grass"),
     /** Standing water over whatever is underneath. */
     FORD(0.5f, 0.45f, 0.3f, "water"),
+    /** Sheet ice: a road surface a stage can be laid in, and the slipperiest thing there is. */
+    ICE(0.3f, 0.004f, 0.04f, "ice"),
 }
 
 /** What is beyond the shoulder on one side of the road. */
@@ -89,6 +91,8 @@ class Track internal constructor(
     private val leftEdges: ByteArray,
     private val rightEdges: ByteArray,
     private val sceneries: ByteArray,
+    /** Downward curvature of the road over each jump, per metre; zero everywhere else. */
+    private val jumpBends: FloatArray,
     val animals: List<AnimalSpec>,
     /** Sorted by [Hazard.startS]; a hazard's id is its index here. */
     val hazards: List<Hazard>,
@@ -115,6 +119,17 @@ class Track internal constructor(
     fun surfaceAt(s: Float): Surface = SURFACES[surfaces[index(s)].toInt()]
     fun edgeAt(s: Float, side: Side): Edge = EDGES[(if (side == Side.LEFT) leftEdges else rightEdges)[index(s)].toInt()]
     fun sceneryAt(s: Float): Scenery = SCENERIES[sceneries[index(s)].toInt()]
+
+    /**
+     * Share of the car's weight still on its tyres at [s] going [speed] m/s: 1 on the ground,
+     * down to [AIRBORNE_LOAD] where a jump's brow throws it into the air. Only jumps do this;
+     * an ordinary crest never lifts the car.
+     */
+    fun loadAt(s: Float, speed: Float): Float {
+        val bend = lerp(jumpBends, s)
+        if (bend <= 0f) return 1f
+        return (1f - speed * speed * bend / GRAVITY).coerceIn(AIRBORNE_LOAD, 1f)
+    }
 
     private fun index(s: Float): Int = (s / STEP + 0.5f).toInt().coerceIn(0, xs.size - 1)
 
@@ -173,6 +188,10 @@ class Track internal constructor(
 
         /** Drivable rough ground either side of the road before the bank. */
         const val SHOULDER = 3f
+
+        /** What is left on the tyres in the air: enough to keep the sums sane, not enough to steer. */
+        const val AIRBORNE_LOAD = 0.12f
+        private const val GRAVITY = 9.81f
 
         private val SURFACES = Surface.entries
         private val EDGES = Edge.entries

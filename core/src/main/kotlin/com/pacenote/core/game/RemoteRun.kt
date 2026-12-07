@@ -14,10 +14,17 @@ import kotlin.math.max
 
 /**
  * The run as seen from the device that is not driving. It builds the same road from the same
- * seed and never simulates a car of its own: it shows the real one a moment in the past
- * ([DELAY]), blending between the two snapshots either side of that moment, so the car moves
- * smoothly however unevenly the snapshots arrive. If they stop arriving it coasts briefly on the
- * last known velocity and then holds still.
+ * seed and never simulates a car of its own: it shows the real one a moment in the past,
+ * blending between the two snapshots either side of that moment, so the car moves smoothly
+ * however unevenly the snapshots arrive. If they stop arriving it coasts briefly on the last
+ * known velocity and then holds still.
+ *
+ * The moment shown is in the driving device's own time (its simulation ticks), not in when
+ * snapshots happened to arrive: over a public broker on mobile data they come in bunches and
+ * gaps, and blending by arrival made the car surge, stall and even step back. A playhead runs
+ * at real speed a little behind the newest snapshot; how far behind ([DELAY] at least) follows
+ * how late the slowest recent snapshots were, and the playhead eases towards that rather than
+ * jumping, so a change of delay shows as a few percent of speed, never as a jerk.
  */
 class RemoteRun(
     override val stage: Stage,
@@ -105,12 +112,23 @@ class RemoteRun(
     var rejected = 0
         private set
 
-    // Ring of recent snapshots with the local time each arrived.
+    // Ring of recent snapshots with the driving device's time of each (its ticks, in seconds).
     private val buffer = arrayOfNulls<Snapshot>(BUFFER)
-    private val arrived = FloatArray(BUFFER)
+    private val sentAt = FloatArray(BUFFER)
     private var count = 0
     private var head = 0
     private var clock = 0f
+
+    // The local clock less the driving device's: the quickest recent snapshot's trip, and how
+    // much later than that the slow ones have been coming (decaying back while they are not).
+    private var offset = 0f
+    private var lateness = 0f
+    private var synced = false
+    /** The driving device's time being shown. */
+    private var playhead = 0f
+
+    /** How far behind the newest snapshot the car is shown now, in seconds: [DELAY] or more on a jittery connection. */
+    val delay: Float get() = (BASE_DELAY + lateness).coerceIn(DELAY, MAX_DELAY)
 
     override fun isHazardHit(id: Int) = hit[id]
 
@@ -126,10 +144,27 @@ class RemoteRun(
         // A jump (the car was put back on the road) should not be blended through.
         if (last != null && hypot(s.x - last.x, s.y - last.y) > TELEPORT) count = 0
         latest = s
+        val sent = s.tick * StageRun.TICK
         head = (head + 1) % BUFFER
         buffer[head] = s
-        arrived[head] = clock
+        sentAt[head] = sent
         if (count < BUFFER) count++
+        // A paused run's clock stands still while this one's runs on: start the timing afresh after it.
+        if (s.paused) synced = false
+        val trip = clock - sent
+        if (!synced || trip - offset > RESYNC) {
+            offset = trip
+            lateness = 0f
+            // Off a pause the car stands where it stopped: carry on from there, easing back to the delay.
+            playhead = if (last?.paused == true) sent else sent - delay
+            synced = !s.paused
+        } else if (trip < offset) {
+            offset = trip
+        } else {
+            // Let the quickest trip creep up if the connection as a whole has slowed.
+            offset += (trip - offset) * OFFSET_DRIFT
+            lateness = max(lateness, trip - offset)
+        }
         countdown = s.countdown
         timeLeft = s.timeLeft
         elapsed = s.elapsed
@@ -162,17 +197,17 @@ class RemoteRun(
         this.result = result
     }
 
-    /** Moves the shown car to where the real one was [DELAY] seconds ago. */
+    /** Moves the shown car to where the real one was [delay] seconds before the newest snapshot. */
     fun advance(dt: Float) {
         clock += dt
         if (count == 0) return
-        val at = clock - DELAY
+        movePlayhead(dt)
         // Find the pair of snapshots that straddle the moment being shown.
         var newer = head
         var older = -1
         for (i in 0 until count) {
             val idx = (head - i + BUFFER) % BUFFER
-            if (arrived[idx] <= at) {
+            if (sentAt[idx] <= playhead) {
                 older = idx
                 break
             }
@@ -185,12 +220,12 @@ class RemoteRun(
             // Nothing newer has arrived: coast on what the car was doing, but not for long.
             val a = buffer[older]!!
             // A paused car is known to be standing where it was; there is nothing to coast on.
-            val t = if (a.paused) 0f else (at - arrived[older]).coerceAtMost(MAX_COAST)
+            val t = if (a.paused) 0f else (playhead - sentAt[older]).coerceAtMost(MAX_COAST)
             show(a.x + a.vx * t, a.y + a.vy * t, a.heading + a.yawRate * t, a)
         } else {
             val a = buffer[older]!!
-            val span = arrived[newer] - arrived[older]
-            val t = if (span > 1e-4f) ((at - arrived[older]) / span).coerceIn(0f, 1f) else 1f
+            val span = sentAt[newer] - sentAt[older]
+            val t = if (span > 1e-4f) ((playhead - sentAt[older]) / span).coerceIn(0f, 1f) else 1f
             show(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.heading + turn(a.heading, b.heading) * t, b)
             speed = hypot(a.vx + (b.vx - a.vx) * t, a.vy + (b.vy - a.vy) * t)
         }
@@ -205,6 +240,27 @@ class RemoteRun(
         }
         flareLeft = max(0f, flareLeft - dt)
         flareCooldown = max(0f, flareCooldown - dt)
+    }
+
+    /**
+     * Runs the playhead on at real speed and eases it towards [delay] behind the driving
+     * device's present, by at most [MAX_BEND] of real speed; far off (a stall, a pause) it jumps.
+     */
+    private fun movePlayhead(dt: Float) {
+        lateness = max(0f, lateness - dt * LATENESS_DECAY)
+        if (latest?.paused == true) {
+            playhead = sentAt[head]
+            return
+        }
+        val target = clock - offset - delay
+        playhead += dt
+        val error = target - playhead
+        if (abs(error) > SNAP) {
+            playhead = target
+        } else {
+            val bend = MAX_BEND * dt
+            playhead += (error * CATCH_UP * dt).coerceIn(-bend, bend)
+        }
     }
 
     private var lastSpeed = 0f
@@ -238,8 +294,24 @@ class RemoteRun(
     }
 
     companion object {
-        /** How far in the past the car is shown. Has to cover a couple of snapshot gaps. */
+        /** The least the car is shown behind the newest snapshot, in the driving device's time. Covers a snapshot gap or two. */
         const val DELAY = 0.12f
+        /** Most it is ever shown behind: past this a late snapshot is coasted over instead of waited for. */
+        const val MAX_DELAY = 0.3f
+        /** The delay is this plus how late the slow snapshots have been coming lately. */
+        private const val BASE_DELAY = 0.08f
+        /** Seconds of lateness forgotten per second while snapshots come on time. */
+        private const val LATENESS_DECAY = 0.04f
+        /** Share of the gap between the quickest trip and a slower one that the quickest moves up by. */
+        private const val OFFSET_DRIFT = 0.01f
+        /** A snapshot this much later than the quickest ones starts the timing afresh (a stall). */
+        private const val RESYNC = 1f
+        /** The playhead is pulled towards where it should be at this rate per second of error... */
+        private const val CATCH_UP = 1.5f
+        /** ...changing the shown car's pace by no more than this share... */
+        private const val MAX_BEND = 0.12f
+        /** ...unless it is this far off, when it jumps. */
+        private const val SNAP = 0.5f
         private const val MAX_COAST = 0.3f
         private const val BUFFER = 16
         private const val TELEPORT = 6f

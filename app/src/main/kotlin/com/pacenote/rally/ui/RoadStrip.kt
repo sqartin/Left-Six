@@ -60,6 +60,7 @@ class StageProfile(
             Surface.SNOW -> 0xFFE3EAEE.toInt()
             Surface.GRASS -> 0xFF5E8A4E.toInt()
             Surface.FORD -> 0xFF3F86B0.toInt()
+            Surface.ICE -> 0xFF9CC4DC.toInt()
         }
     }
 }

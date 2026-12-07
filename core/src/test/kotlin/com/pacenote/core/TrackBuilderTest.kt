@@ -1,5 +1,6 @@
 package com.pacenote.core
 
+import com.pacenote.core.nav.PaceNotes
 import com.pacenote.core.track.AnimalKind
 import com.pacenote.core.track.HazardType
 import com.pacenote.core.track.NoteKind
@@ -495,5 +496,79 @@ class TrackBuilderTest {
 
         assertEquals("Hairpin left over crest", note.text)
         assertEquals(1, note.grade)
+    }
+
+    // --- crests, jumps and ice ----------------------------------------------------------------
+
+    @Test
+    fun `a crest on a straight gets its own note and a jump is called as a jump`() {
+        val track = builder().straight(400f).crest(ahead = -300f, length = 60f, height = 2f)
+            .jump(ahead = -150f, length = 36f, height = 2.6f).straight(200f).finish().build(1)
+        val brows = track.notes.filter { it.kind == NoteKind.CREST || it.kind == NoteKind.JUMP }
+
+        assertEquals(listOf("Crest", "Jump"), brows.map { it.text })
+        assertEquals(listOf(100f, 250f), brows.map { it.s })
+        assertEquals(listOf(60f, 36f), brows.map { it.length })
+        assertFalse("a crest is information", brows[0].demandsAction)
+        assertTrue("a jump has to be set up for", brows[1].demandsAction)
+        assertEquals(2.6f, track.elevationAt(268f), 0.05f)
+    }
+
+    @Test
+    fun `a crest with a corner on it is not called twice`() {
+        val track = builder().straight(200f).crest(ahead = -40f, length = 50f).right(30f, 60f).straight(200f).finish().build(1)
+
+        assertTrue(track.notes.none { it.kind == NoteKind.CREST })
+        assertEquals("Right 3 over crest", track.notes.single { it.kind == NoteKind.TURN }.text)
+    }
+
+    @Test
+    fun `a crest is read with the corner just beyond it`() {
+        val track = builder().straight(300f).crest(ahead = -80f, length = 50f).straight(10f)
+            .left(20f, 70f).straight(200f).finish().build(1)
+        val i = track.notes.indexOfFirst { it.kind == NoteKind.CREST }
+        val linked = PaceNotes.linked(track, i)
+
+        assertNotNull("the corner after the brow", linked)
+        assertEquals(NoteKind.TURN, linked!!.kind)
+        assertEquals(Side.LEFT, linked.side)
+        assertEquals("Crest, 100 metres, into sharp left", PaceNotes.call(track, i, 100f, 10f))
+    }
+
+    @Test
+    fun `a jump throws a fast car into the air and lets a slow one roll over it`() {
+        val track = builder().straight(400f).jump(ahead = -200f, length = 36f, height = 2.6f)
+            .crest(ahead = -100f, length = 36f, height = 2.6f).straight(200f).finish().build(1)
+        val brow = 200f + 18f
+
+        assertTrue("slowly it stays on its wheels", track.loadAt(brow, 8f) > 0.5f)
+        assertEquals(1f, track.loadAt(170f, 30f), 0f)
+        assertEquals(Track.AIRBORNE_LOAD, track.loadAt(brow, 30f), 0f)
+        assertTrue(track.loadAt(brow, 17f) < 0.5f)
+        assertEquals("before the brow it is on the ground", 1f, track.loadAt(203f, 30f), 0f)
+        assertEquals("an ordinary crest never lifts it", 1f, track.loadAt(318f, 40f), 0f)
+    }
+
+    @Test
+    fun `ice is the slipperiest road there is and is called when the road turns to it`() {
+        val track = builder().surface(Surface.SNOW).straight(200f).surface(Surface.ICE).straight(100f)
+            .surface(Surface.SNOW).straight(200f).finish().build(1)
+        val notes = track.notes.filter { it.kind == NoteKind.SURFACE }.map { it.text }
+
+        assertEquals(listOf("Onto ice", "Onto snow"), notes)
+        assertTrue(Surface.entries.filter { it != Surface.ICE }.all { it.grip > Surface.ICE.grip })
+        assertEquals(Surface.ICE, track.surfaceAt(250f))
+    }
+
+    @Test
+    fun `a corner that turns to ice half way round is still one corner, and the call says so`() {
+        val track = builder().surface(Surface.SNOW).straight(200f).left(45f, 40f).surface(Surface.ICE).left(45f, 40f)
+            .surface(Surface.SNOW).straight(200f).finish().build(1)
+        val corners = track.notes.filter { PaceNotes.isCorner(it) }
+        val i = track.notes.indexOf(corners.single())
+
+        assertEquals("Left 4", corners.single().text)
+        assertEquals(80f, corners.single().angleDeg, 0.01f)
+        assertEquals("Easy left, 60 metres, onto ice", PaceNotes.call(track, i, 60f, 5f))
     }
 }

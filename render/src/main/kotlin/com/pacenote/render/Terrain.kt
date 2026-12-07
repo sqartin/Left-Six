@@ -53,6 +53,12 @@ class Terrain(val track: Track, val environment: Environment) {
 
     private val seed = 17 + environment.ordinal * 101
 
+    /**
+     * On the coast, the sea: open ground never goes below this, and what sits at it is water.
+     * Far below everything elsewhere.
+     */
+    var seaZ = -1e6f; private set
+
     // Uniform grid over the centreline samples for nearest-road queries.
     private val cell = 32f
     private val gridX0: Float
@@ -94,6 +100,11 @@ class Terrain(val track: Track, val environment: Environment) {
         coarseItems = IntArray((samples + COARSE - 1) / COARSE)
         bucket(COARSE, coarseStart, coarseItems)
 
+        if (environment == Environment.COAST) {
+            var low = Float.MAX_VALUE
+            for (i in 0 until samples) low = min(low, sz[i])
+            seaZ = low - SEA_BELOW_ROAD
+        }
         for (side in 0..1) for (i in 0 until samples) {
             // Wall height wanders between 3 and 6 m along the stage.
             wallHeight[side][i] = 3f + 3f * M.noise(i * Track.STEP / 23f, side * 9.5f, seed + 3)
@@ -343,11 +354,11 @@ class Terrain(val track: Track, val environment: Environment) {
             return z + low - SINK_UNDER
         }
         val end = lerpArr(apronEnd[side], i, t)
-        val far = field(x, y)
+        val far = max(field(x, y), seaZ)
         if (d >= end) return far
         val u = (d - featureEnd) / (end - featureEnd)
         val hEnd = profH[side][i * POINTS + POINTS - 1] + (profH[side][j * POINTS + POINTS - 1] - profH[side][i * POINTS + POINTS - 1]) * t
-        val blended = z + hEnd + (far - z - hEnd) * u
+        val blended = max(z + hEnd + (far - z - hEnd) * u, seaZ)
         return if (grid) blended - SINK_APRON * (1f - u) else blended
     }
 
@@ -402,9 +413,12 @@ class Terrain(val track: Track, val environment: Environment) {
 
     private val scratch2 = TrackPos()
 
+    /** True at a point of open ground that is the sea. */
+    fun isSea(z: Float): Boolean = z <= seaZ + 0.02f
+
     /** Where the ground heads far beyond the road on one side, relative to the road. */
     private fun trend(side: Int, i: Int, beyond: Float): Float {
-        val mountain = environment == Environment.MOUNTAIN
+        val mountain = environment == Environment.MOUNTAIN || environment == Environment.GORGE
         return when (EDGES[edges[side][i].toInt()]) {
             Edge.BANK -> BANK_HEIGHT + 0.15f
             Edge.WALL -> wallHeight[side][i] + 0.5f + min(max(beyond - 3.8f, 0f) * (if (mountain) 0.85f else 0.2f), if (mountain) 42f else 5f)
@@ -422,6 +436,18 @@ class Terrain(val track: Track, val environment: Environment) {
         }
         Environment.FOREST ->
             (M.noise(x / 80f, y / 80f, seed) - 0.5f) * 6f + (M.noise(x / 24f, y / 24f, seed + 1) - 0.5f) * 2f
+        // Long, bare swells, with the odd knoll.
+        Environment.MOOR ->
+            (M.noise(x / 170f, y / 170f, seed) - 0.5f) * 20f + (M.noise(x / 55f, y / 55f, seed + 1) - 0.5f) * 5f
+        // Sharp red buttes and fins.
+        Environment.GORGE -> {
+            val ridge = 1f - abs(M.noise(x / 110f, y / 110f, seed) * 2f - 1f)
+            (ridge - 0.45f) * 46f + (M.noise(x / 38f, y / 38f, seed + 1) - 0.5f) * 14f + (M.noise(x / 11f, y / 11f, seed + 2) - 0.5f) * 3f
+        }
+        Environment.SNOWFIELD ->
+            (M.noise(x / 95f, y / 95f, seed) - 0.5f) * 14f + (M.noise(x / 30f, y / 30f, seed + 1) - 0.5f) * 3f
+        Environment.COAST ->
+            (M.noise(x / 140f, y / 140f, seed) - 0.5f) * 12f + (M.noise(x / 40f, y / 40f, seed + 1) - 0.5f) * 3f
     }
 
     /**
@@ -457,6 +483,42 @@ class Terrain(val track: Track, val environment: Environment) {
                 val floorCol = M.mixRgb(0x2f3d22, 0x47412a, M.noise(x / 17f, y / 17f, seed + 13))
                 M.mixRgb(floorCol, 0x3d5a2c, M.smooth(0.6f, 0.85f, M.noise(x / 40f, y / 40f, seed + 14)))
             }
+            Environment.MOOR -> {
+                // Heather, bracken and rough grass in big drifts; in-bye fields round the farms.
+                val heather = M.mixRgb(0x5e4a52, 0x77606a, n1)
+                val bracken = M.mixRgb(0x8a6a38, 0x9c7c44, n2)
+                val drift = M.noise(x / 46f, y / 46f, seed + 13)
+                var col = M.mixRgb(M.mixRgb(0x6f7442, 0x7d7c4a, n2), heather, M.smooth(0.45f, 0.62f, drift))
+                col = M.mixRgb(col, bracken, M.smooth(0.62f, 0.78f, M.noise(x / 33f, y / 33f, seed + 14)))
+                if (scenery == Scenery.ROCK) col = M.mixRgb(col, 0x8a877c, 0.45f * M.smooth(0.4f, 0.7f, n1))
+                if (scenery == Scenery.FARM || scenery == Scenery.VILLAGE) col = M.mixRgb(col, 0x6c9440, 0.65f)
+                if (scenery == Scenery.WOODS) col = M.mixRgb(col, 0x3a4a2a, 0.6f)
+                col
+            }
+            Environment.GORGE -> {
+                val rock = M.mixRgb(0x9c5536, 0xbd7a52, n1)
+                val pale = M.mixRgb(rock, 0xd2a27a, M.smooth(0.6f, 0.82f, M.noise(x / 27f, y / 27f, seed + 13)))
+                // Dry scrub on the benches, near the road's own level.
+                M.mixRgb(pale, 0x7a7442, 0.55f * M.smooth(0.5f, 0.72f, M.noise(x / 44f, y / 44f, seed + 14)) * M.smooth(10f, -4f, z - roadZ))
+            }
+            Environment.SNOWFIELD -> {
+                val snow = M.mixRgb(0xdfe6ee, 0xf1f4f8, n1)
+                // Bare rock and needles only where the wind keeps it clear.
+                val bare = M.smooth(0.7f, 0.85f, M.noise(x / 36f, y / 36f, seed + 13))
+                val col = M.mixRgb(snow, 0x6c6e70, 0.5f * bare)
+                if (scenery == Scenery.WOODS) M.mixRgb(col, 0xb8c2c8, 0.35f) else col
+            }
+            Environment.COAST -> {
+                if (z <= seaZ + 0.02f) {
+                    M.mixRgb(0x1f4a5e, 0x2c6276, n1)
+                } else {
+                    val turf = M.mixRgb(0x6f9150, 0x88a35c, n1)
+                    // Sand and shingle down by the water, quarry spoil round the workings.
+                    var col = M.mixRgb(turf, M.mixRgb(0xcdb98a, 0xdccb9e, n2), M.smooth(3.5f, 0.8f, z - seaZ))
+                    if (scenery == Scenery.ROCK) col = M.mixRgb(col, M.mixRgb(0x9d998e, 0xb7b2a4, n2), 0.7f)
+                    col
+                }
+            }
         }
         return M.shade(c, tone)
     }
@@ -473,6 +535,8 @@ class Terrain(val track: Track, val environment: Environment) {
         private const val SINK_UNDER = 4f
         private const val SINK_APRON = 2.5f
         private const val FIELD_RADIUS = 150f
+        /** The sea lies this far below the lowest point of a coast road. */
+        private const val SEA_BELOW_ROAD = 5f
         private const val GRID_MARGIN = 420f
         private const val COARSE = 4
         private val EDGES = Edge.entries

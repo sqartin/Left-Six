@@ -1,6 +1,6 @@
 package com.pacenote.core.track
 
-enum class NoteKind { TURN, HAIRPIN, ROCK, LOG, WATER, GATE, FORK, CHECKPOINT, FINISH, NARROW, SURFACE, ANIMALS }
+enum class NoteKind { TURN, HAIRPIN, ROCK, LOG, WATER, GATE, FORK, CHECKPOINT, FINISH, NARROW, SURFACE, ANIMALS, CREST, JUMP }
 
 /**
  * One line of the navigator's roadbook.
@@ -18,7 +18,7 @@ data class PaceNote(
     val long: Boolean = false,
     /** One-based checkpoint number. */
     val number: Int = 0,
-    /** Metres of road a turn takes up; zero for everything else. */
+    /** Metres of road a turn, crest or jump takes up; zero for everything else. */
     val length: Float = 0f,
     /** The turn runs straight on into a tighter one the same way. */
     val tightens: Boolean = false,
@@ -39,13 +39,15 @@ data class PaceNote(
             NoteKind.ANIMALS -> "Caution, animals"
             NoteKind.CHECKPOINT -> "Checkpoint $number"
             NoteKind.FINISH -> "Finish"
+            NoteKind.CREST -> "Crest"
+            NoteKind.JUMP -> "Jump"
         }
 
     /** Notes the driver has to slow down or pick a side for. */
     val demandsAction: Boolean
         get() = when (kind) {
             NoteKind.TURN -> grade <= 3
-            NoteKind.CHECKPOINT, NoteKind.FINISH, NoteKind.SURFACE -> false
+            NoteKind.CHECKPOINT, NoteKind.FINISH, NoteKind.SURFACE, NoteKind.CREST -> false
             else -> true
         }
 

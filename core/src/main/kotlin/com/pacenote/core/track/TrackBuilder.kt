@@ -38,7 +38,7 @@ class TrackBuilder(private val name: String, private val halfWidth: Float) {
     private class SideSpec(val s: Float, val keep: Side, val mirror: Boolean)
     private class WaterSpec(val s: Float, val length: Float)
     private class ForkSpec(val s: Float, val length: Float)
-    private class CrestSpec(val s: Float, val length: Float, val height: Float)
+    private class CrestSpec(val s: Float, val length: Float, val height: Float, val jump: Boolean)
 
     private val sections = ArrayList<Section>()
     private val turns = ArrayList<TurnSpec>()
@@ -100,7 +100,17 @@ class TrackBuilder(private val name: String, private val halfWidth: Float) {
      */
     fun crest(ahead: Float = 0f, length: Float = 60f, height: Float = 2.4f) = apply {
         require(length > 0f && height > 0f) { "a crest rises and falls" }
-        crests += CrestSpec(cursor + ahead, length, height)
+        crests += CrestSpec(cursor + ahead, length, height, jump = false)
+    }
+
+    /**
+     * A short, steep crest whose brow throws a fast car into the air (see [Track.loadAt]): no
+     * steering and no brakes until it lands. Called "Jump". Lay it on a straight, with road to
+     * land on beyond it.
+     */
+    fun jump(ahead: Float = 0f, length: Float = 36f, height: Float = 2.6f) = apply {
+        require(length > 0f && height > 0f) { "a jump rises and falls" }
+        crests += CrestSpec(cursor + ahead, length, height, jump = true)
     }
 
     /**
@@ -195,22 +205,45 @@ class TrackBuilder(private val name: String, private val halfWidth: Float) {
         val grades = smooth(FloatArray(count) { perSample[it].grade }, GRADE_EASE)
         val elevations = FloatArray(count)
         for (i in 1 until count) elevations[i] = elevations[i - 1] + grades[i] * Track.STEP
+        val jumpBends = FloatArray(count)
         for (c in crests) {
             // A smooth hump: a half cosine up and down, so the slope eases on and off.
+            val k = 2f * PI.toFloat() / c.length
             for (i in 0 until count) {
                 val u = (i * Track.STEP - c.s) / c.length
-                if (u > 0f && u < 1f) elevations[i] += c.height * 0.5f * (1f - cos(2f * PI.toFloat() * u))
+                if (u <= 0f || u >= 1f) continue
+                elevations[i] += c.height * 0.5f * (1f - cos(2f * PI.toFloat() * u))
+                // Over the brow the road falls away from under the car at h/2 k^2 cos(2 pi u).
+                if (c.jump) jumpBends[i] = maxOf(jumpBends[i], -c.height * 0.5f * k * k * cos(2f * PI.toFloat() * u))
             }
         }
 
         val hazards = ArrayList<Hazard>()
         val notes = ArrayList<PaceNote>()
 
-        for ((i, t) in turns.withIndex()) {
+        // A crest with a corner on it is read with the corner ("over crest"); any other gets its own note.
+        for (c in crests) {
+            if (turns.any { it.s >= c.s && it.s <= c.s + c.length + CREST_REACH }) continue
+            notes += PaceNote(c.s, if (c.jump) NoteKind.JUMP else NoteKind.CREST, length = c.length)
+        }
+
+        // A corner laid in two pieces (to change the surface half way round, say) is still one corner.
+        val corners = ArrayList<TurnSpec>()
+        for (t in turns) {
+            val last = corners.lastOrNull()
+            if (last != null && last.dir == t.dir && last.radius == t.radius &&
+                abs(t.s - (last.s + last.radius * last.angleDeg * DEG_TO_RAD)) < 0.5f
+            ) {
+                corners[corners.lastIndex] = TurnSpec(last.s, last.dir, last.radius, last.angleDeg + t.angleDeg)
+            } else {
+                corners += t
+            }
+        }
+        for ((i, t) in corners.withIndex()) {
             val note = PaceNote.forTurn(t.s, t.dir, t.radius, t.angleDeg)
             val end = t.s + note.length
             // Runs straight on into a tighter turn the same way: one corner that closes up.
-            val after = turns.getOrNull(i + 1)
+            val after = corners.getOrNull(i + 1)
             val tightens = after != null && after.dir == t.dir && after.s - end < TIGHTEN_GAP &&
                 PaceNote.gradeFor(after.radius) < note.grade
             val crest = crests.any { t.s >= it.s && t.s <= it.s + it.length + CREST_REACH }
@@ -291,6 +324,7 @@ class TrackBuilder(private val name: String, private val halfWidth: Float) {
             leftEdges = ByteArray(count) { perSample[it].left.ordinal.toByte() },
             rightEdges = ByteArray(count) { perSample[it].right.ordinal.toByte() },
             sceneries = ByteArray(count) { perSample[it].scenery.ordinal.toByte() },
+            jumpBends = jumpBends,
             animals = animals,
             hazards = sortedHazards,
             forks = forks,

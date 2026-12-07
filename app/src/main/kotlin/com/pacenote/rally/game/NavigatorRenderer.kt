@@ -20,6 +20,7 @@ import com.pacenote.core.track.Side
 import com.pacenote.core.track.Track
 import kotlin.math.ceil
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -49,6 +50,8 @@ class NavigatorRenderer(private val type: Type, private val words: Words) {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val path = Path()
+    /** Line segments (x0, y0, x1, y1 each) drawn together in one call. */
+    private val segments = FloatArray(4 * 64)
     private val windscreen = Windscreen()
 
     /** The passenger-seat layout, over the 3D view; false for the flat one. Set before [layout]. */
@@ -80,7 +83,7 @@ class NavigatorRenderer(private val type: Type, private val words: Words) {
     /** Which call or the flare a tap at ([x], [y]) is on, if any. */
     fun actionAt(x: Float, y: Float): Action? {
         if (!seat) return pad.actionAt(x, y)
-        for (action in Action.entries) if (calls[action.ordinal].contains(x, y)) return action
+        for (action in ACTIONS) if (calls[action.ordinal].contains(x, y)) return action
         return null
     }
 
@@ -145,6 +148,22 @@ class NavigatorRenderer(private val type: Type, private val words: Words) {
     private var py = 0f
 
     private var turnLabels: Array<String?> = emptyArray()
+    private var labelsFor: Track? = null
+
+    // The road's edges on the map, worked out once per stage: x, y in the world at every
+    // [MAP_STEP] metres (stretched sideways as [place] does), so a frame only turns and scales them.
+    private var edgesFor: Track? = null
+    private var leftEdge = FloatArray(0)
+    private var rightEdge = FloatArray(0)
+
+    // Every number drawn as text is made into a string only when it changes, so a frame builds
+    // no strings and leaves the garbage collector nothing to stop the game for.
+    private val clockText = Label { Readout.clock((it + 0.5f) / 10f) }
+    private val kmhText = Label { it.toString() }
+    private val damageText = Label { "$it%" }
+    private val screenText = Label { words.screen(it) }
+    private val flareText = Label { words.flareWait(it) }
+    private val ringText = Array(3) { words.metres((it + 1) * 100) }
     private var clock = 0f
     private var tapped: Action? = null
     private var tapAge = 1f
@@ -221,7 +240,10 @@ class NavigatorRenderer(private val type: Type, private val words: Words) {
         clock += dt
         tapAge += dt
         val track = run.track
-        if (mapTrack !== track) turnLabels = Array(track.notes.size) { turnLabel(track.notes[it]) }
+        if (labelsFor !== track) {
+            labelsFor = track
+            turnLabels = Array(track.notes.size) { turnLabel(track.notes[it]) }
+        }
         tabletDown = run.tabletDown
         clutter = run.clutter
         if (seat) drawSeat(canvas, area, run, dt, showPause) else drawFlat(canvas, area, run, dt, showPause)
@@ -295,13 +317,13 @@ class NavigatorRenderer(private val type: Type, private val words: Words) {
         fill.color = Ink.alpha(Ink.ASPHALT, 0.72f)
         canvas.drawRect(left, area.top + u * 0.8f, left + u * 23.5f, area.top + u * 4.4f, fill)
         val low = run.phase == Phase.RUNNING && run.timeLeft < 10f
-        type.tight(canvas, Readout.clock(run.timeLeft), left + u * 0.6f, baseline, u * 3f, if (low) Ink.RED else Ink.HEADLAMP)
-        type.tight(canvas, Readout.kmh(run.speed).toString(), left + u * 13f, baseline, u * 2.3f, Ink.HEADLAMP, Paint.Align.RIGHT)
+        type.tight(canvas, clock(run), left + u * 0.6f, baseline, u * 3f, if (low) Ink.RED else Ink.HEADLAMP)
+        type.tight(canvas, kmhText.of(Readout.kmh(run.speed)), left + u * 13f, baseline, u * 2.3f, Ink.HEADLAMP, Paint.Align.RIGHT)
         type.plain(canvas, words.kmh, left + u * 13.4f, baseline, u * 1.1f, Ink.DUST)
         type.plain(canvas, words.damage, left + u * 16.6f, baseline, u * 1.1f, Ink.DUST)
         val damage = run.damage.roundToInt()
         val damageX = left + u * 17f + type.plainWidth(words.damage, u * 1.1f)
-        type.tight(canvas, "$damage%", damageX, baseline, u * 1.9f, if (damage >= 80) Ink.RED else Ink.HEADLAMP)
+        type.tight(canvas, damageText.of(damage), damageX, baseline, u * 1.9f, if (damage >= 80) Ink.RED else Ink.HEADLAMP)
         if (showPause) DriverHud.drawPause(canvas, pauseRect, u, fill, line)
     }
 
@@ -377,6 +399,9 @@ class NavigatorRenderer(private val type: Type, private val words: Words) {
         else -> null
     }
 
+    /** The stage clock, to the tenth. */
+    private fun clock(run: RunView): String = clockText.of((run.timeLeft.coerceAtLeast(0f) * 10f).toInt())
+
     // --- header -------------------------------------------------------------------------------
 
     private fun drawHeader(canvas: Canvas, area: RectF, run: RunView, showPause: Boolean) {
@@ -384,15 +409,15 @@ class NavigatorRenderer(private val type: Type, private val words: Words) {
         val left = area.left + u * 1.2f
         val baseline = area.top + u * 3.9f
         val low = run.phase == Phase.RUNNING && run.timeLeft < 10f
-        type.tight(canvas, Readout.clock(run.timeLeft), left, baseline, u * 3.4f, if (low) Ink.RED else Ink.HEADLAMP)
+        type.tight(canvas, clock(run), left, baseline, u * 3.4f, if (low) Ink.RED else Ink.HEADLAMP)
 
-        type.tight(canvas, Readout.kmh(run.speed).toString(), left + u * 13f, baseline, u * 2.5f, Ink.HEADLAMP, Paint.Align.RIGHT)
+        type.tight(canvas, kmhText.of(Readout.kmh(run.speed)), left + u * 13f, baseline, u * 2.5f, Ink.HEADLAMP, Paint.Align.RIGHT)
         type.plain(canvas, words.kmh, left + u * 13.4f, baseline, u * 1.2f, Ink.DUST)
 
         type.plain(canvas, words.damage, left + u * 17f, baseline, u * 1.2f, Ink.DUST)
         val damageX = left + u * 17.5f + type.plainWidth(words.damage, u * 1.2f)
         val damage = run.damage.roundToInt()
-        type.tight(canvas, "$damage%", damageX, baseline, u * 2f, if (damage >= 80) Ink.RED else Ink.HEADLAMP)
+        type.tight(canvas, damageText.of(damage), damageX, baseline, u * 2f, if (damage >= 80) Ink.RED else Ink.HEADLAMP)
 
         if (showPause) DriverHud.drawPause(canvas, pauseRect, u, fill, line)
 
@@ -421,8 +446,13 @@ class NavigatorRenderer(private val type: Type, private val words: Words) {
     /** Projects a point in track space onto the map; the answer lands in [px], [py]. */
     private fun place(track: Track, s: Float, lat: Float) {
         // Lateral offsets are stretched so "left of the road" and "right of it" can be told apart.
-        val dx = track.worldX(s, lat * LATERAL) - originX
-        val dy = track.worldY(s, lat * LATERAL) - originY
+        project(track.worldX(s, lat * LATERAL), track.worldY(s, lat * LATERAL))
+    }
+
+    /** Puts a point in the world onto the map, into [px], [py]. */
+    private fun project(x: Float, y: Float) {
+        val dx = x - originX
+        val dy = y - originY
         px = carX + (dx * forwardY - dy * forwardX) * scale
         py = carY - (dx * forwardX + dy * forwardY) * scale
     }
@@ -484,36 +514,56 @@ class NavigatorRenderer(private val type: Type, private val words: Words) {
     private fun road(track: Track, from: Float, to: Float) {
         path.rewind()
         if (to <= from) return
-        var s = from
-        var first = true
-        while (true) {
-            place(track, s, -track.halfWidthAt(s))
-            if (first) path.moveTo(px, py) else path.lineTo(px, py)
-            first = false
-            if (s >= to) break
-            s = min(to, s + MAP_STEP)
-        }
-        while (true) {
-            place(track, s, track.halfWidthAt(s))
+        edges(track)
+        // The exact ends, and the stage's own samples in between.
+        val first = floor(from / MAP_STEP).toInt() + 1
+        val last = min(ceil(to / MAP_STEP).toInt() - 1, leftEdge.size / 2 - 1)
+        place(track, from, -track.halfWidthAt(from))
+        path.moveTo(px, py)
+        for (i in first..last) {
+            project(leftEdge[i * 2], leftEdge[i * 2 + 1])
             path.lineTo(px, py)
-            if (s <= from) break
-            s = max(from, s - MAP_STEP)
         }
+        place(track, to, -track.halfWidthAt(to))
+        path.lineTo(px, py)
+        place(track, to, track.halfWidthAt(to))
+        path.lineTo(px, py)
+        for (i in last downTo first) {
+            project(rightEdge[i * 2], rightEdge[i * 2 + 1])
+            path.lineTo(px, py)
+        }
+        place(track, from, track.halfWidthAt(from))
+        path.lineTo(px, py)
         path.close()
+    }
+
+    /** Works out the road's edges for [track], once. */
+    private fun edges(track: Track) {
+        if (edgesFor === track) return
+        edgesFor = track
+        val n = floor(track.length / MAP_STEP).toInt() + 1
+        leftEdge = FloatArray(n * 2)
+        rightEdge = FloatArray(n * 2)
+        for (i in 0 until n) {
+            val s = i * MAP_STEP
+            val hw = track.halfWidthAt(s) * LATERAL
+            leftEdge[i * 2] = track.worldX(s, -hw)
+            leftEdge[i * 2 + 1] = track.worldY(s, -hw)
+            rightEdge[i * 2] = track.worldX(s, hw)
+            rightEdge[i * 2 + 1] = track.worldY(s, hw)
+        }
     }
 
     private fun drawRings(canvas: Canvas) {
         val u = unit
         line.color = Ink.RULE
         line.strokeWidth = max(1f, u * 0.05f)
-        var metres = 100
-        while (metres <= 300) {
-            val r = metres * scale
+        for (ring in ringText.indices) {
+            val r = (ring + 1) * 100 * scale
             canvas.drawCircle(carX, carY, r, line)
             val dx = min(r * 0.72f, carX - map.left - u * 2.4f)
             val y = carY - sqrt(max(0f, r * r - dx * dx))
-            type.plain(canvas, words.metres(metres), carX - dx, y - u * 0.35f, u * 1.05f, Ink.DUST, Paint.Align.CENTER)
-            metres += 100
+            type.plain(canvas, ringText[ring], carX - dx, y - u * 0.35f, u * 1.05f, Ink.DUST, Paint.Align.CENTER)
         }
     }
 
@@ -680,11 +730,14 @@ class NavigatorRenderer(private val type: Type, private val words: Words) {
         place(track, s, hw)
         line.color = Ink.HEADLAMP
         line.strokeWidth = max(1.5f, u * 0.09f)
+        var n = 0
         for (i in 0 until 5) {
             val a = i / 5f
             val b = a + 0.12f
-            canvas.drawLine(x0 + (px - x0) * a, y0 + (py - y0) * a, x0 + (px - x0) * b, y0 + (py - y0) * b, line)
+            segments[n++] = x0 + (px - x0) * a; segments[n++] = y0 + (py - y0) * a
+            segments[n++] = x0 + (px - x0) * b; segments[n++] = y0 + (py - y0) * b
         }
+        canvas.drawLines(segments, 0, n, line)
         // Say what the line means wherever the words fit; on a narrow map the shading carries it.
         val size = u * 1.05f
         val room = type.plainWidth(words.sight, size) + u
@@ -777,10 +830,15 @@ class NavigatorRenderer(private val type: Type, private val words: Words) {
         var y = r.top + u * 1.2f
         val labelTop = r.centerY() - u * 3.2f
         val labelBottom = r.centerY() + u * 3.2f
-        while (y < r.bottom - u * 0.8f) {
-            if (y < labelTop || y > labelBottom) canvas.drawLine(r.left + u * 0.7f, y, r.right - u * 0.7f, y, line)
+        var n = 0
+        while (y < r.bottom - u * 0.8f && n + 4 <= segments.size) {
+            if (y < labelTop || y > labelBottom) {
+                segments[n++] = r.left + u * 0.7f; segments[n++] = y
+                segments[n++] = r.right - u * 0.7f; segments[n++] = y
+            }
             y += u * 0.9f
         }
+        canvas.drawLines(segments, 0, n, line)
         // The slide so far, as a bar up the strip's edge.
         if (!held && run.tabletSlide > 0.02f && !run.tabletDown) {
             fill.color = Ink.RED
@@ -894,7 +952,7 @@ class NavigatorRenderer(private val type: Type, private val words: Words) {
                 else -> words.horn
             }
             val status = when (action) {
-                CabinAction.WIPERS -> words.screen((run.blinded * 100f).roundToInt())
+                CabinAction.WIPERS -> screenText.of((run.blinded * 100f).roundToInt())
                 CabinAction.DOOR -> if (run.doorOpen) words.doorOpen else words.doorOk
                 else -> if (alert) words.animalAhead else words.hornIdle
             }
@@ -919,7 +977,7 @@ class NavigatorRenderer(private val type: Type, private val words: Words) {
         val size = if (widest > room) u * 2.3f * room / widest else u * 2.3f
         val live = run.phase == Phase.RUNNING
 
-        for (action in Action.entries) {
+        for (action in ACTIONS) {
             rectOf(action, button)
             val l = button.left + inset
             val r = button.right - inset
@@ -951,7 +1009,7 @@ class NavigatorRenderer(private val type: Type, private val words: Words) {
             val label = if (flare) words.flare else words.callout(Callout.entries[action.ordinal])
             if (recharging) {
                 type.tight(canvas, label, cx, mid - u * 0.2f, size, ink, Paint.Align.CENTER)
-                type.tight(canvas, words.flareWait(ceil(run.flareCooldown).toInt()), cx, mid + u * 1.9f, u * 1.5f, Ink.DUST, Paint.Align.CENTER)
+                type.tight(canvas, flareText.of(ceil(run.flareCooldown).toInt()), cx, mid + u * 1.9f, u * 1.5f, Ink.DUST, Paint.Align.CENTER)
             } else {
                 type.tight(canvas, label, cx, mid + size * 0.34f, size, ink, Paint.Align.CENTER)
             }
@@ -984,10 +1042,25 @@ class NavigatorRenderer(private val type: Type, private val words: Words) {
         const val SLIDE_DOWN = 2.5f
         const val SLIDE_TILT = 9f
         const val SLIP_WARNING = 0.3f
+        val ACTIONS = Action.entries.toTypedArray()
         val CABIN_ROW = arrayOf(CabinAction.WIPERS, CabinAction.DOOR, CabinAction.HORN)
         val CLUTTER_X = floatArrayOf(0.06f, 0.5f, 0.28f)
         val CLUTTER_Y = floatArrayOf(0.12f, 0.3f, 0.5f)
         val CLUTTER_TILT = floatArrayOf(-8f, 11f, -3f)
         val CLUTTER_INK = intArrayOf(0xFF6F7A52.toInt(), 0xFFB9B3A3.toInt(), 0xFF8A5A3C.toInt())
+    }
+}
+
+/** The text of a whole number, made again only when the number changes. */
+private class Label(private val make: (Int) -> String) {
+    private var value = Int.MIN_VALUE
+    private var text = ""
+
+    fun of(value: Int): String {
+        if (value != this.value) {
+            this.value = value
+            text = make(value)
+        }
+        return text
     }
 }

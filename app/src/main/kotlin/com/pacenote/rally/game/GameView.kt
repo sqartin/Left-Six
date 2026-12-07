@@ -286,7 +286,7 @@ class GameView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
         val s = session
         val run = s?.run
         val live = s != null && showsNavigator && run != null && run.phase != Phase.ENDED && !run.paused
-        for (what in Hold.entries) {
+        for (what in HOLDS) {
             val want = live && isHolding(what)
             navigator.showHeld(what, want)
             if (s != null && s.isHeld(what) != want) s.hold(what, want)
@@ -435,5 +435,7 @@ class GameView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
         /** Pointer ids used for keys, far above anything a touchscreen reports. */
         const val KEY_POINTER = 1000
         const val HINTS_SEEN = "hints_seen"
+        /** Walked every frame: an array, so the walk makes no iterator. */
+        val HOLDS = Hold.entries.toTypedArray()
     }
 }

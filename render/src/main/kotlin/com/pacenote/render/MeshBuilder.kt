@@ -35,6 +35,8 @@ object Material {
     const val GAUGE = 14
     /** A small display or warning lamp in the cabin: always faintly lit, bright at night. */
     const val DISPLAY = 15
+    /** Sheet ice on the road: glassy, and never snowed over. */
+    const val ICE = 16
 }
 
 /**

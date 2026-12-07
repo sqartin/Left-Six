@@ -364,7 +364,8 @@ class HoldTest {
 
     @Test
     fun `a navigator who never holds the tablet loses it a few times a stage on loose roads`() {
-        val loose = Stages.all.filter { it.index != 1 }
+        // Not the tarmac pass, and not on snow, where the car never pulls enough to shake it off.
+        val loose = Stages.all.filter { it.index != 1 && it.conditions.weather != Weather.SNOW }
         var total = 0
         for (stage in loose) for (seed in 1L..2L) {
             val drops = tally(stage, seed, grip = false).drops

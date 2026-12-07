@@ -4,6 +4,7 @@ import com.pacenote.core.sim.CarPhysics
 import com.pacenote.core.track.NoteKind
 import com.pacenote.core.track.PaceNote
 import com.pacenote.core.track.Side
+import com.pacenote.core.track.Surface
 import com.pacenote.core.track.Track
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
@@ -42,14 +43,18 @@ object PaceNotes {
         if (d > 0) sb.append(", ").append(d).append(" metres")
         val follow = linked(track, index)
         if (follow != null) sb.append(", into ").append(name(follow).lowercase())
+        onto(track, index)?.let { sb.append(", onto ").append(it.label) }
         if (isCorner(note) && speed > safeSpeed(note, grip) * 1.25f) sb.append(", prepare to brake")
         return sb.toString()
     }
 
-    /** The next corner if it starts so soon after this one ends that they must be read together. */
+    /**
+     * The next corner if it starts so soon after this one ends that they must be read together.
+     * A crest or jump is read with the corner beyond it the same way: "Crest, into sharp left".
+     */
     fun linked(track: Track, index: Int): PaceNote? {
         val note = track.notes[index]
-        if (!isCorner(note)) return null
+        if (!isCorner(note) && !isBrow(note)) return null
         val end = note.s + note.length
         for (i in index + 1 until track.notes.size) {
             val n = track.notes[i]
@@ -59,7 +64,22 @@ object PaceNotes {
         return null
     }
 
+    /** The surface the road turns to part way round the corner at [index], if it does. */
+    fun onto(track: Track, index: Int): Surface? {
+        val note = track.notes[index]
+        if (!isCorner(note)) return null
+        for (i in index + 1 until track.notes.size) {
+            val n = track.notes[i]
+            if (n.s >= note.s + note.length - 1f) break
+            if (n.kind == NoteKind.SURFACE && n.s > note.s + 1f) return Surface.entries[n.number]
+        }
+        return null
+    }
+
     fun isCorner(note: PaceNote) = note.kind == NoteKind.TURN || note.kind == NoteKind.HAIRPIN
+
+    /** A crest or jump: blind over the top, with whatever comes next read with it. */
+    fun isBrow(note: PaceNote) = note.kind == NoteKind.CREST || note.kind == NoteKind.JUMP
 
     fun radius(note: PaceNote): Float =
         if (note.angleDeg <= 0f) Float.MAX_VALUE else note.length / Math.toRadians(note.angleDeg.toDouble()).toFloat()

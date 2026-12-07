@@ -212,7 +212,7 @@ void main() {
     float puddle = 0.0;
     float occlusion = 1.0;
 
-    if (mat >= 1 && mat <= 5) {
+    if ((mat >= 1 && mat <= 5) || mat == 16) {
         // Road. The lateral offset from the centreline rides in the colour's alpha.
         float lat = (v_color.a * 255.0 - 128.0) * (8.0 / 127.0);
         float blotch = vnoise(v_world.xy * 0.45);
@@ -256,6 +256,17 @@ void main() {
             gloss = (0.25 + 0.45 * wet) * (0.35 + 0.65 * rut);
             shine = 30.0;
             puddle = max(puddle, (0.25 + 0.75 * wet) * smoothstep(0.66, 0.74, pool + 0.2 * rut));
+        } else if (mat == 16) {
+            // Sheet ice: dark and glassy, milky where it has cracked, scratched white where the tyres run.
+            float crack = 1.0 - smoothstep(0.0, 0.06, abs(vnoise(v_world.xy * 0.7) - 0.5));
+            albedo *= 0.8 + 0.3 * blotch;
+            albedo = mix(albedo, LIN(vec3(0.86, 0.91, 0.95)), 0.45 * tracks + 0.5 * crack * detail + 0.15 * pebble);
+            gloss = 0.85;
+            shine = 90.0;
+            h *= 0.15;
+            puddle = 0.0;
+            // Snow blows across it but does not settle.
+            snow *= 0.15;
         } else {
             snow = 1.0;
         }

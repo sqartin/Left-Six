@@ -176,6 +176,10 @@ class StageRun(
     override val tabletHeld: Boolean
         get() = holding[Hold.TABLET.ordinal] && !wipersHeld && !doorHeld && !tabletDown
 
+    /** In the air over a jump: the tyres have next to nothing to work with. */
+    var airborne = false
+        private set
+
     val forwardSpeed get() = body.forwardSpeed
     val steerAngle get() = body.steerAngle
     val wheelspin get() = body.wheelspin
@@ -386,9 +390,12 @@ class StageRun(
         // The slope the car feels is the road's, less whatever angle it sits across it.
         val grade = track.gradeAt(pos.s) * cos(body.heading - track.headingAt(pos.s))
         val power = 1f - tuning.powerLostWhenWrecked * damage / WRECK_DAMAGE
+        // Over the brow of a jump at speed the tyres leave the road: nothing to steer or brake with.
+        val load = if (offroad) 1f else track.loadAt(pos.s, body.forwardSpeed)
+        airborne = load < AIRBORNE_BELOW
         body.step(
             dt, steer, if (throttle) 1f else 0f, if (brake) 1f else 0f, handbrake, surface, grade,
-            power, if (doorOpen) DOOR_DRAG else 0f,
+            power, if (doorOpen) DOOR_DRAG else 0f, load,
         )
         // An open door catches the wind and pulls the car to its side.
         if (doorOpen) body.kick(-DOOR_PULL * body.forwardSpeed * dt)
@@ -715,6 +722,9 @@ class StageRun(
     companion object {
         /** The simulation always advances in steps of this size, whatever the frame rate. */
         const val TICK = 1f / 120f
+
+        /** Tyre load below which the car counts as in the air. */
+        const val AIRBORNE_BELOW = 0.5f
 
         const val COUNTDOWN_SECONDS = 3f
         const val CALLOUT_SECONDS = 1.6f

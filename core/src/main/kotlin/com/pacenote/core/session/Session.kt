@@ -272,7 +272,7 @@ class Session private constructor(
         } else {
             // Checked before the stage is changed, or the lobby choice would move on without the run.
             if (link != null && !(peerConnected && peerPresent)) return
-            setup = defaults((stageIndex + 1) % Stages.all.size, setup.hostRole, setup.car)
+            setup = defaults(Stages.after(stageIndex).index, setup.hostRole, setup.car)
             restart()
         }
     }

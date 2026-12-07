@@ -16,6 +16,8 @@ import com.pacenote.render.FrameState
 import com.pacenote.render.World
 import com.pacenote.render.WorldRenderer
 import java.util.concurrent.Executors
+import kotlin.math.max
+import kotlin.math.roundToInt
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 
@@ -81,7 +83,29 @@ class WorldView(context: Context, quality: Float, private val paint: Int) : Worl
         get() = mode == CameraMode.PASSENGER
         set(value) {
             mode = if (value) CameraMode.PASSENGER else CameraMode.COCKPIT
+            // Set before the view is on screen, so the GL thread has not drawn with the old look.
+            seatLook(renderer, value)
+            scale = bufferScale(value)
+            sizeBuffer()
         }
+
+    /** The drawing buffer's size as a share of the view's: below 1 the screen scales it up. */
+    private var scale = 1f
+    private var bufferW = 0
+    private var bufferH = 0
+
+    /** Sizes the GL buffer to [scale] of the view, or lets it follow the view at 1. */
+    private fun sizeBuffer() {
+        val w = surface.width
+        val h = surface.height
+        if (w <= 0 || h <= 0) return
+        val bw = if (scale < 1f) max(1, (w * scale).roundToInt()) else 0
+        val bh = if (scale < 1f) max(1, (h * scale).roundToInt()) else 0
+        if (bw == bufferW && bh == bufferH) return
+        bufferW = bw
+        bufferH = bh
+        if (bw == 0) surface.holder.setSizeFromLayout() else surface.holder.setFixedSize(bw, bh)
+    }
 
     init {
         surface.setEGLContextClientVersion(3)
@@ -89,6 +113,8 @@ class WorldView(context: Context, quality: Float, private val paint: Int) : Worl
         surface.preserveEGLContextOnPause = true
         surface.setRenderer(Draw())
         surface.renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
+        // Out of the layout pass: a new buffer size asks for another layout.
+        surface.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> surface.post { sizeBuffer() } }
     }
 
     override fun ready(run: RunView): Boolean = onScreen === run
@@ -273,8 +299,29 @@ class WorldView(context: Context, quality: Float, private val paint: Int) : Worl
         }
     }
 
-    private companion object {
+    companion object {
         /** Seconds of the showcase's opening move (the renderer's Camera.SHOWCASE_INTRO). */
-        const val SHOWCASE_INTRO = 4.5f
+        private const val SHOWCASE_INTRO = 4.5f
+
+        /**
+         * The navigator's view through the windscreen is drawn at this share of the screen's
+         * width and height (about half the pixels) and scaled up by the display hardware.
+         */
+        const val NAVIGATOR_BUFFER_SCALE = 0.72f
+
+        /**
+         * How the world is drawn from each seat. The navigator's phone draws the tablet and the
+         * switches over most of the view, and its player mostly reads the tablet, so it leaves
+         * out the post pass (bloom, FXAA, vignette: the scene into a texture and several more
+         * passes over the screen) and draws fewer pixels ([bufferScale]). The sun's shadow map
+         * stays: without it the cabin around the passenger is lit as if it had no roof. From
+         * the driver's seat the [WorldRenderer.quality] decides everything.
+         */
+        fun seatLook(renderer: WorldRenderer, passenger: Boolean) {
+            renderer.postProcess = if (passenger) false else null
+        }
+
+        /** The drawing buffer's share of the view's width and height for a seat. */
+        fun bufferScale(passenger: Boolean): Float = if (passenger) NAVIGATOR_BUFFER_SCALE else 1f
     }
 }

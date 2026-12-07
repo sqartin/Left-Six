@@ -90,30 +90,34 @@ class TrackMesher(private val terrain: Terrain) {
         }
     }
 
+    private val rock = rockColors(env)
+    private val dirt = dirtColor(env)
+
     private fun featureColor(edge: Edge, k: Int, scenery: Scenery, i: Int, side: Int): Int {
         val verge = vergeColor(env, scenery)
         val n = M.unit(M.hash(i * 31 + k, side + 7))
+        val face = rock[0]; val light = rock[1]; val dark = rock[2]
         return when (edge) {
             Edge.BANK -> when (k) {
-                0 -> M.mixRgb(verge, DIRT, 0.7f)
-                1 -> M.mixRgb(verge, DIRT, 0.45f + 0.2f * n)
+                0 -> M.mixRgb(verge, dirt, 0.7f)
+                1 -> M.mixRgb(verge, dirt, 0.45f + 0.2f * n)
                 2 -> M.mixRgb(verge, EARTH, 0.5f)
                 3 -> M.mixRgb(bankColor(env), verge, 0.5f * n)
                 else -> bankColor(env)
             }
             Edge.WALL -> when (k) {
-                0 -> M.mixRgb(verge, DIRT, 0.6f)
-                1 -> M.mixRgb(ROCK_DARK, DIRT, 0.3f)
-                2 -> M.mixRgb(ROCK, ROCK_LIGHT, n)
-                3 -> M.mixRgb(ROCK, ROCK_DARK, n * 0.6f)
-                else -> M.mixRgb(ROCK, bankColor(env), 0.4f)
+                0 -> M.mixRgb(verge, dirt, 0.6f)
+                1 -> M.mixRgb(dark, dirt, 0.3f)
+                2 -> M.mixRgb(face, light, n)
+                3 -> M.mixRgb(face, dark, n * 0.6f)
+                else -> M.mixRgb(face, bankColor(env), 0.4f)
             }
             Edge.CLIFF -> when (k) {
-                0 -> M.mixRgb(verge, DIRT, 0.6f)
-                1 -> M.mixRgb(verge, ROCK, 0.5f)
-                2 -> M.mixRgb(ROCK, ROCK_LIGHT, n * 0.7f)
-                3 -> M.mixRgb(ROCK, ROCK_DARK, n)
-                else -> M.mixRgb(ROCK_DARK, ROCK, n)
+                0 -> M.mixRgb(verge, dirt, 0.6f)
+                1 -> M.mixRgb(verge, face, 0.5f)
+                2 -> M.mixRgb(face, light, n * 0.7f)
+                3 -> M.mixRgb(face, dark, n)
+                else -> M.mixRgb(dark, face, n)
             }
         }
     }
@@ -370,11 +374,23 @@ class TrackMesher(private val terrain: Terrain) {
         private const val TUCK = 2.5f
         private const val TUCK_DROP = 1.3f
 
-        private const val DIRT = 0x8c7b5a
         private const val EARTH = 0x6e5a3e
-        private const val ROCK = 0x7d7a73
-        private const val ROCK_LIGHT = 0x9c978b
-        private const val ROCK_DARK = 0x5c5a56
+
+        /** Rock faces of walls and cliffs: base, light and dark. */
+        fun rockColors(env: Environment): IntArray = when (env) {
+            Environment.GORGE -> intArrayOf(0xa4583a, 0xc47e56, 0x6e3a28)
+            // Pale limestone, almost white in the sun.
+            Environment.COAST -> intArrayOf(0xb9b3a2, 0xdbd4c2, 0x8a8476)
+            Environment.SNOWFIELD -> intArrayOf(0x6f7478, 0x9aa0a6, 0x4a4f54)
+            else -> intArrayOf(0x7d7a73, 0x9c978b, 0x5c5a56)
+        }
+
+        fun dirtColor(env: Environment): Int = when (env) {
+            Environment.GORGE -> 0xa06a46
+            Environment.SNOWFIELD -> 0xaeb6bd
+            Environment.MOOR -> 0x6e5c44
+            else -> 0x8c7b5a
+        }
 
         /** Encodes a lateral offset in metres into the vertex param byte (and back in the shader). */
         fun latParam(lat: Float): Int = (128f + lat / 8f * 127f + 0.5f).toInt().coerceIn(0, 255)
@@ -385,15 +401,23 @@ class TrackMesher(private val terrain: Terrain) {
             Surface.MUD -> Material.MUD
             Surface.WET -> Material.WET_TARMAC
             Surface.SNOW -> Material.SNOW_ROAD
+            Surface.ICE -> Material.ICE
             else -> Material.GRAVEL
         }
 
         fun roadColor(surface: Surface, env: Environment): Int = when (surface) {
             Surface.ASPHALT -> 0x4b4c52
             Surface.WET -> 0x34353b
-            Surface.GRAVEL -> if (env == Environment.MOUNTAIN) 0xa39b8c else 0xb0a184
-            Surface.MUD -> 0x73502f
+            Surface.GRAVEL -> when (env) {
+                Environment.MOUNTAIN -> 0xa39b8c
+                Environment.GORGE -> 0xb98358
+                Environment.MOOR -> 0xa8957a
+                Environment.COAST -> 0xbdb08e
+                else -> 0xb0a184
+            }
+            Surface.MUD -> if (env == Environment.COAST) 0x7a6a55 else 0x73502f
             Surface.SNOW -> 0xd2d6de
+            Surface.ICE -> 0x9fb8c8
             else -> 0xb5a583
         }
 
@@ -401,12 +425,20 @@ class TrackMesher(private val terrain: Terrain) {
             Environment.COUNTRYSIDE -> if (scenery == Scenery.ROCK) 0x7a7c5a else 0x5f8a3c
             Environment.MOUNTAIN -> 0x7f7a66
             Environment.FOREST -> 0x3a5028
+            Environment.MOOR -> if (scenery == Scenery.FARM || scenery == Scenery.VILLAGE) 0x648a3c else 0x77734a
+            Environment.GORGE -> 0x9a6a48
+            Environment.SNOWFIELD -> 0xdde4ea
+            Environment.COAST -> if (scenery == Scenery.ROCK) 0x9a968a else 0x76984f
         }
 
         fun bankColor(env: Environment): Int = when (env) {
             Environment.COUNTRYSIDE -> 0x4f7d34
             Environment.MOUNTAIN -> 0x77725f
             Environment.FOREST -> 0x33472a
+            Environment.MOOR -> 0x5f5540
+            Environment.GORGE -> 0x8e5a3e
+            Environment.SNOWFIELD -> 0xe8edf2
+            Environment.COAST -> 0x6a8c48
         }
     }
 }

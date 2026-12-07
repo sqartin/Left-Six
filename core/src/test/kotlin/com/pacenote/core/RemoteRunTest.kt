@@ -185,27 +185,50 @@ class RemoteRunTest {
         assertTrue("fastest frame $biggest m at $perFrame m per frame", biggest < perFrame * 1.3f)
     }
 
-    @Test
-    fun `with snapshots arriving unevenly the shown car never steps back or leaps`() {
-        val f = feed(delay = jitter)
-        f.run(5f)
-
+    /** The shown car's distance covered in each frame over [seconds], after [settle] seconds. */
+    private fun steps(f: Feed, settle: Float = 5f, seconds: Float = 4f): List<Float> {
+        f.run(settle)
         var last = f.remote.carS
-        var biggest = 0f
-        var smallest = Float.MAX_VALUE
+        val steps = ArrayList<Float>()
         f.onFrame = {
-            val step = f.remote.carS - last
-            biggest = maxOf(biggest, step)
-            smallest = minOf(smallest, step)
+            steps += f.remote.carS - last
             last = f.remote.carS
         }
-        f.run(4f)
+        f.run(seconds)
+        return steps
+    }
 
-        // Arrival jitter does show as uneven speed (the blend is timed by arrival), but a frame
-        // never covers more than the real car does between two snapshots, and never goes back.
-        val perSnapshot = f.real.speed * snapEvery * StageRun.TICK
-        assertTrue("stepped back $smallest m", smallest > 0f)
-        assertTrue("jumped $biggest m in a frame; the car does $perSnapshot m per snapshot", biggest < perSnapshot)
+    @Test
+    fun `with snapshots arriving unevenly the shown car still moves at an even pace`() {
+        val f = feed(delay = jitter)
+        val steps = steps(f)
+        // Timed by the driving device's clock, not by arrival: 20 to 60 ms of jitter does not
+        // show. The car is still gathering speed, so each frame is held against the one before.
+        val perFrame = f.real.speed * frame
+        assertTrue("stepped back ${steps.min()} m", steps.min() > 0f)
+        val change = steps.zipWithNext { a, b -> abs(b - a) }.max()
+        assertTrue("pace changed by $change m from one frame to the next at $perFrame m per frame", change < perFrame * 0.05f)
+    }
+
+    @Test
+    fun `over a slow connection that delivers in bursts the shown car neither stalls nor surges`() {
+        // Mobile data through a public broker: 60 to 180 ms on the way, and every so often a
+        // quarter-second hiccup that holds back the next few and then lets them through together.
+        // In order, as the broker's connection delivers them.
+        val rnd = java.util.Random(5)
+        val d = FloatArray(400) { 0.06f + rnd.nextFloat() * 0.12f }
+        for (i in d.indices) if (rnd.nextInt(25) == 0) d[i] += 0.25f
+        for (i in 1 until d.size) d[i] = maxOf(d[i], d[i - 1] - snapEvery * StageRun.TICK + 0.002f)
+        val f = feed(delay = { d[it] }, input = { DriverInput(throttle = it.speed < 22f) })
+        val steps = steps(f, settle = 6f, seconds = 8f)
+
+        val perFrame = f.real.speed * frame
+        assertTrue("real car is at ${f.real.speed} m/s", f.real.speed > 20f)
+        assertTrue("slowest frame ${steps.min()} m at $perFrame m per frame", steps.min() > perFrame * 0.8f)
+        assertTrue("fastest frame ${steps.max()} m at $perFrame m per frame", steps.max() < perFrame * 1.2f)
+        // Waiting out the slow snapshots costs some delay, but never more than the most allowed.
+        val behind = f.real.carS - f.remote.carS
+        assertTrue("trails by $behind m", behind < f.real.speed * (RemoteRun.MAX_DELAY + 0.2f))
     }
 
     @Test
@@ -577,6 +600,26 @@ class RemoteRunTest {
         repeat(120) { remote.advance(frame) }
 
         assertEquals(206f, remote.carS, 0.05f)
+    }
+
+    @Test
+    fun `after a pause the car moves off from where it stopped, never back`() {
+        val f = feed(delay = jitter)
+        f.run(4f)
+        f.real.paused = true
+        f.run(2f)
+        val stopped = f.remote.carS
+        assertEquals("shown where it stopped", f.real.carS, stopped, 0.3f)
+        var last = stopped
+        var worst = 0f
+        f.onFrame = {
+            worst = minOf(worst, f.remote.carS - last)
+            last = f.remote.carS
+        }
+        f.real.paused = false
+        f.run(2f)
+        assertTrue("stepped back $worst m", worst >= 0f)
+        assertTrue(f.remote.carS > stopped + 10f)
     }
 
     @Test

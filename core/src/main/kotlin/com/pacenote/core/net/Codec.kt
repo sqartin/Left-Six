@@ -15,7 +15,11 @@ import kotlin.math.roundToInt
  * every locale. Plain text on purpose: `nc <host> 47800` shows a live game scrolling past.
  */
 object Codec {
-    const val PROTOCOL_VERSION = 4
+    /**
+     * 5: nine stages (a stage index means a different road to a phone with only four), jumps and
+     * ice, and crest notes. Phones on different versions are told so in the room.
+     */
+    const val PROTOCOL_VERSION = 5
     const val MAX_NAME = 16
     private const val SNAP_FIELDS = 33
 

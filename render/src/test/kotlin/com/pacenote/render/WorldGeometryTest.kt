@@ -37,7 +37,7 @@ class WorldGeometryTest {
             }
         }
 
-        private fun isRoad(material: Int) = material in Material.TARMAC..Material.SNOW_ROAD
+        private fun isRoad(material: Int) = material in Material.TARMAC..Material.SNOW_ROAD || material == Material.ICE
     }
 
     /** Distance from a point to the centreline polyline, by checking every segment: slow and certainly right. */
@@ -202,7 +202,8 @@ class WorldGeometryTest {
                 s += 6f
             }
             when (b.stage.index) {
-                1 -> assertTrue("the pass has walls and drops ($walls, $cliffs)", walls > 20 && cliffs > 20)
+                // The pass and the gorge are all wall and drop.
+                1, 5 -> assertTrue("${track.name} has walls and drops ($walls, $cliffs)", walls > 20 && cliffs > 20)
                 else -> assertTrue("banks $banks", banks > 100)
             }
         }

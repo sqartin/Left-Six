@@ -240,6 +240,8 @@ class CarPhysics(val spec: CarSpec) {
     fun step(
         dt: Float, steerInput: Float, throttle: Float, brake: Float, handbrake: Boolean,
         surface: Surface, grade: Float, power: Float = 1f, extraDrag: Float = 0f,
+        /** Share of the car's weight on its tyres: below 1 over the brow of a jump. */
+        load: Float = 1f,
     ) {
         val p = spec
         val fx = cos(heading)
@@ -279,7 +281,7 @@ class CarPhysics(val spec: CarSpec) {
         rearLoad = weight - frontLoad
         // Leaning on the outside tyres costs a little total grip.
         val lean = min(1f, abs(lateralAccel) * p.cgHeight / (G * p.trackWidth / 2f))
-        val mu = surface.grip * (1f - 0.1f * lean * lean)
+        val mu = surface.grip * load * (1f - 0.1f * lean * lean)
         val frontGrip = mu * frontLoad
         val rearGrip = mu * rearLoad
 

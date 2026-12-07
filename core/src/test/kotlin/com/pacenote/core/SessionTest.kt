@@ -341,7 +341,8 @@ class SessionTest {
 
     @Test
     fun `next stage moves on and wraps after the last`() {
-        val session = Session.both(seeds).apply { selectStage(2); start() }
+        // In the order the stage cards show them: the Wild Card last, then round to the first.
+        val session = Session.both(seeds).apply { selectStage(Stages.shown[Stages.shown.size - 2].index); start() }
 
         session.nextStage()
         assertEquals(3, session.run!!.stage.index)
@@ -1147,10 +1148,11 @@ class SessionTest {
         crew.client.nextStage()
         crew.pump(0.2f)
 
-        assertEquals(1, crew.host.run!!.stage.index)
-        assertEquals(1, crew.client.run!!.stage.index)
-        assertEquals(1, crew.client.stageIndex)
-        assertEquals(Stages.all[1].conditions, crew.client.conditions)
+        val next = Stages.after(0).index
+        assertEquals(next, crew.host.run!!.stage.index)
+        assertEquals(next, crew.client.run!!.stage.index)
+        assertEquals(next, crew.client.stageIndex)
+        assertEquals(Stages.all[next].conditions, crew.client.conditions)
         assertEquals(crew.host.run!!.track.notes, crew.client.run!!.track.notes)
     }
 
@@ -1620,7 +1622,7 @@ class SessionTest {
         crew.pump(0.5f)
 
         assertTrue(crew.client.run !== old)
-        assertEquals(1, crew.client.run!!.stage.index)
+        assertEquals(Stages.after(0).index, crew.client.run!!.stage.index)
         assertEquals(crew.host.run!!.track.notes, crew.client.run!!.track.notes)
     }
 

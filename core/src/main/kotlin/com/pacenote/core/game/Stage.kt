@@ -6,6 +6,9 @@ import com.pacenote.core.track.TrackBuilder
 
 enum class Medal { NONE, BRONZE, SILVER, GOLD }
 
+/** How hard a stage is, as the stage cards show it. */
+enum class Difficulty(val label: String) { EASY("Easy"), MEDIUM("Medium"), HARD("Hard"), VERY_HARD("Very hard") }
+
 /**
  * A stage: its road, where it is, the weather it usually runs in, and how much time the crew
  * gets. Everything that makes a stage easier or harder is in here or in [tuning].
@@ -21,6 +24,7 @@ class Stage(
     val goldTime: Float,
     val silverTime: Float,
     val bronzeTime: Float,
+    val difficulty: Difficulty = Difficulty.MEDIUM,
     /** Scales how far the driver sees here, for closed-in places. */
     val sightScale: Float = 1f,
     /** The weather turns to this once the car has covered [weatherTurnAt] of the stage. */

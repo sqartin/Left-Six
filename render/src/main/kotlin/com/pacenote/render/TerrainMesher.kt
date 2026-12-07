@@ -56,7 +56,8 @@ class TerrainMesher(private val terrain: Terrain, private val reach: Float) {
             val c = terrain.groundColor(x, y, z, terrain.lastRoadZ, track.sceneryAt(terrain.lastS))
             minZ = min(minZ, z); maxZ = max(maxZ, z)
             verts.putFloat(x).putFloat(y).putFloat(z)
-            verts.put(0).put(0).put(0).put(Material.PLAIN.toByte())
+            // The sea, on the coast: flat open ground at sea level is drawn as water.
+            verts.put(0).put(0).put(0).put((if (terrain.isSea(z)) Material.WATER else Material.PLAIN).toByte())
             verts.put((c shr 16).toByte()).put((c shr 8).toByte()).put(c.toByte()).put(255.toByte())
         }
         verts.position(0)

@@ -65,13 +65,28 @@ internal object Props {
         Environment.MOUNTAIN -> 0x8a7f72
         Environment.FOREST -> 0x6f6f68
         Environment.COUNTRYSIDE -> 0x8d8a80
+        Environment.MOOR -> 0x86847a
+        Environment.GORGE -> 0xab623f
+        Environment.SNOWFIELD -> 0x74797e
+        Environment.COAST -> 0xbab4a4
     }
 
     private fun leafTone(env: Environment, rng: Rng): Int = when (env) {
         Environment.COUNTRYSIDE -> intArrayOf(0x4f8a34, 0x5d9438, 0x3f7a30, 0x6f9a3e, 0x4a8230)[rng.int(5)]
         Environment.MOUNTAIN -> intArrayOf(0x3c5f38, 0x47683e, 0x335532)[rng.int(3)]
         Environment.FOREST -> intArrayOf(0x2f5a2a, 0x386630, 0x2a4f28, 0x44703a)[rng.int(4)]
+        // Gorse and wind-bitten scrub.
+        Environment.MOOR -> intArrayOf(0x4c5a2c, 0x5a6330, 0x6b6a2e, 0x445228)[rng.int(4)]
+        Environment.GORGE -> intArrayOf(0x5f6a34, 0x6e7238, 0x535e30)[rng.int(3)]
+        // Frosted: grey-green under a crust of snow.
+        Environment.SNOWFIELD -> intArrayOf(0xa9b8b4, 0xb9c6c4, 0x93a5a0)[rng.int(3)]
+        Environment.COAST -> intArrayOf(0x55843c, 0x618c40, 0x4a7834)[rng.int(3)]
     }
+
+    /** Pine needles for the stage: dark green, or frosted white-green in the snow. */
+    private fun needles(env: Environment, rng: Rng): Int =
+        if (env == Environment.SNOWFIELD) intArrayOf(0x9aaca6, 0xb0beba, 0x7f948e)[rng.int(3)]
+        else intArrayOf(0x2a5230, 0x24482c, 0x315a34)[rng.int(3)]
 
     private val BROADLEAF = arrayOf("nature/tree_oak", "nature/tree_default", "nature/tree_detailed", "nature/tree_plateau", "nature/tree_thin", "nature/tree_cone", "nature/tree_oak")
     private val BROADLEAF_FAR = arrayOf("nature/tree_fat", "nature/tree_simple", "nature/tree_small", "nature/tree_default")
@@ -132,7 +147,7 @@ internal object Props {
             }
             PropKind.PINE -> {
                 if (p.far && env == Environment.FOREST && rng.chance(0.65f)) return false
-                st.leaf = intArrayOf(0x2a5230, 0x24482c, 0x315a34)[rng.int(3)]
+                st.leaf = needles(env, rng)
                 st.leafMix = 0.7f
                 standing(b, lib, pick(if (p.far) PINES_FAR else PINES, rng), rng.range(8f, 11f) * k, rng.range(1.0f, 1.25f), turn, 0.3f)
             }
@@ -140,7 +155,7 @@ internal object Props {
                 // Deep in a wood only silhouettes show between the nearer trunks: half stay the plainest kind.
                 if (p.far && env == Environment.FOREST && rng.chance(0.65f)) return false
                 val name = pick(if (p.far) WOODLAND_FAR else WOODLAND, rng)
-                if (name.contains("pine")) { st.leaf = intArrayOf(0x2a5230, 0x24482c, 0x315a34)[rng.int(3)]; st.leafMix = 0.7f }
+                if (name.contains("pine")) { st.leaf = needles(env, rng); st.leafMix = 0.7f }
                 standing(b, lib, name, rng.range(11f, 15.5f) * k, rng.range(1.2f, 1.5f), turn, 0.4f)
             }
             PropKind.BUSH -> {
@@ -177,7 +192,7 @@ internal object Props {
                 true
             }
             PropKind.BOULDER -> {
-                val big = k > 1.5f && env == Environment.MOUNTAIN
+                val big = k > 1.5f && (env == Environment.MOUNTAIN || env == Environment.GORGE || env == Environment.COAST)
                 val m = lib[pick(if (big && rng.chance(0.6f)) CRAGS else BOULDERS, rng)] ?: return false
                 val w = 2.4f * k / maxOf(m.sizeX, m.sizeY)
                 place(b, m, st, turn, w, w, w * rng.range(0.9f, 1.3f), 0.12f * k)
@@ -289,6 +304,10 @@ internal object Props {
             Environment.COUNTRYSIDE -> intArrayOf(0x3f7a2e, 0x4c8a34, 0x356b2a, 0x5b8f38, 0x6f9440)
             Environment.MOUNTAIN -> intArrayOf(0x3c5f34, 0x47683a, 0x33552e)
             Environment.FOREST -> intArrayOf(0x2c5226, 0x35602c, 0x274a24, 0x3f6a30)
+            Environment.MOOR -> intArrayOf(0x4c5a2c, 0x5a6330, 0x445228)
+            Environment.GORGE -> intArrayOf(0x5f6a34, 0x6e7238, 0x535e30)
+            Environment.SNOWFIELD -> intArrayOf(0xa9b8b4, 0xb9c6c4, 0x93a5a0)
+            Environment.COAST -> intArrayOf(0x55843c, 0x618c40, 0x4a7834)
         }
         return base[rng.int(base.size)]
     }

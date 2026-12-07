@@ -57,6 +57,11 @@ class DriverPad {
         steerRange = w * 0.1f
     }
 
+    /** How far the thumb slides for full lock, in pixels; [setRegion] resets it to a tenth of the width. */
+    fun setSteerRange(pixels: Float) {
+        steerRange = pixels.coerceAtLeast(1f)
+    }
+
     /** Moves the boundaries so each zone contains the pad drawn for it. The zones still tile the region. */
     fun setSplits(steer: Float, pedals: Float, hand: Float) {
         steerSplit = steer

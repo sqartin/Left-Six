@@ -68,6 +68,16 @@ class DriverPadTest {
     }
 
     @Test
+    fun `the slide to full lock can be lengthened`() {
+        pad.setSteerRange(160f)
+        pad.pointerDown(0, 300f, 200f)
+        pad.pointerMove(0, 380f, 200f)
+        assertEquals(0.5f, pad.input.steer, 0.001f)
+        pad.pointerMove(0, 460f, 200f)
+        assertEquals(1f, pad.input.steer, 0.001f)
+    }
+
+    @Test
     fun `steering clamps at full lock`() {
         pad.pointerDown(0, 300f, 200f)
 

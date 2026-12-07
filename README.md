@@ -16,6 +16,10 @@ second late, smoothly, and sends back calls and cabin chores. There are never tw
 | --- | --- | --- |
 | ![Farm](docs/screens/3d-farm_03_in_right.png) | ![Pass](docs/screens/3d-pass_02_wall_and_cliff.png) | ![Wood](docs/screens/3d-wood_08_gate_flare.png) |
 
+| Navigator's phone: the passenger seat and the map tablet | The navigator, seen from the driver's seat |
+| --- | --- |
+| ![Passenger seat](docs/screens/navigator-passenger-seat.png) | ![Passenger](docs/screens/3d-passenger-from-driver.png) |
+
 | Driver's seat camera | Before and after the Kenney models |
 | --- | --- |
 | ![Cockpit](docs/screens/3d-cockpit-farm.png) | ![Before and after](docs/screens/3d-before-after.png) |
@@ -173,8 +177,8 @@ write listenable WAVs to `audio/build/demo/`.
 
 ## What has and has not been checked
 
-Checked here, on the build machine: 672 automated tests pass (core 453, online 77, audio 51,
-render 51, app 40) and the relay's own 54; Android lint reports no errors; the debug APK builds.
+Checked here, on the build machine: 696 automated tests pass (core 474, online 77, audio 51,
+render 51, app 43) and the relay's own 54; Android lint reports no errors; the debug APK builds.
 
 - Two phones over the internet were simulated by two app instances on the JVM talking through the
   real relay process: making a room, joining by code, stage choice reaching the guest, Ready,
@@ -182,7 +186,7 @@ render 51, app 40) and the relay's own 54; Android lint reports no errors; the d
   calls and cabin chores reaching the driver, the same result on both phones, back to the room,
   leaving, a wrong code, and the stage being held when the connection drops.
 - The 3D renderer's real GLSL ran on Mesa (OpenGL ES 3.2) offscreen, and over 100 frames were
-  looked at: every stage in all three cameras, each condition, each car, the open door.
+  looked at: every stage from the driver's seat and the passenger seat, each condition, each car, the open door.
 - The audio mixer was checked by measurement (levels, spectra, speed, no allocation), not by ear;
   WAVs are in `audio/build/demo/`.
 

@@ -83,6 +83,8 @@ class DriverHud(private val type: Type, private val words: Words) {
         // The touch zones tile the whole view; the drawn pads sit inside them.
         pad.setRegion(area.left, area.top, area.right, area.bottom)
         pad.setSplits(brake.left - gap, brake.right + gap / 2f, top - gap / 2f)
+        // A longer slide to full lock than the pad's default: a phone thumb is not that precise.
+        pad.setSteerRange((pad.right - pad.left) * STEER_SHARE)
         glass.set(area)
 
         val side = u * 4.4f
@@ -415,6 +417,8 @@ class DriverHud(private val type: Type, private val words: Words) {
 
     companion object {
         private const val LOW_TIME = 10f
+        /** Full lock after a slide of this share of the driver's half of the screen. */
+        const val STEER_SHARE = 0.15f
         private const val NOTE_SECONDS = 2.2f
         private const val GO_SECONDS = 0.8f
         private const val PACE_SECONDS = 3.2f

@@ -243,7 +243,8 @@ class CarPhysics(val spec: CarSpec) {
         val cornering = min(1f, abs(lateralAccel) / (mu * G))
         val room = sqrt(1f - cornering * cornering) * STRAIGHT_LIMIT
         val frontCap = max(p.frontLimit, room)
-        val rearCap = max(p.rearLimit, room)
+        // The rear brakes are proportioned for a corner whatever the car is doing: locking them is the handbrake's job.
+        val rearCap = if (brakeForce > 0f) p.rearLimit else max(p.rearLimit, room)
         frontLong = frontLong.coerceIn(-frontGrip * frontCap, frontGrip * frontCap)
         rearLong = rearLong.coerceIn(-rearGrip * rearCap, rearGrip * rearCap)
 

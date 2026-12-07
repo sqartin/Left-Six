@@ -53,6 +53,8 @@ class WorldRenderer(private val gl: Gl) {
     /** Draw calls and triangles submitted by the last [draw]; for tuning and tests. */
     var lastDrawCalls = 0; private set
     var lastTriangles = 0; private set
+    /** Of [lastTriangles], how many were open terrain. */
+    var lastTerrainTriangles = 0; private set
 
     /** The static world of the current run, or null. Exposed for tests and tooling. */
     var world: World? = null; private set
@@ -74,7 +76,9 @@ class WorldRenderer(private val gl: Gl) {
 
     private var chunkMeshes = arrayOfNulls<GlMesh>(0)
     private var tileMeshes = arrayOfNulls<GlMesh>(0)
+    private var detailMeshes = arrayOfNulls<GlMesh>(0)
     private var carBody: GlMesh? = null
+    private var carBodyAhead: GlMesh? = null
     private var carDoor: GlMesh? = null
     private var carDoorHole: GlMesh? = null
     private var carDoorTrim: GlMesh? = null
@@ -85,6 +89,9 @@ class WorldRenderer(private val gl: Gl) {
     private var skyMesh: GlMesh? = null
     private var dynMesh: GlMesh? = null
     private var fxMesh: GlMesh? = null
+    private var shadeMesh: GlMesh? = null
+    private var shadeFrom = IntArray(0)
+    private var shadeRuns = 0
 
     private var library: ModelLibrary? = null
     private var carModel = CarModel(CarSpec())
@@ -174,6 +181,8 @@ class WorldRenderer(private val gl: Gl) {
         gl.bindVertexArray(0)
 
         ready = true
+        shadeMesh = null
+        detailMeshes = arrayOfNulls(0)
         chunkMeshes = arrayOfNulls(0)
         tileMeshes = arrayOfNulls(0)
         models()
@@ -299,11 +308,36 @@ class WorldRenderer(private val gl: Gl) {
         for (i in w.chunks.indices) chunkMeshes[i] = upload(w.chunks[i])
         tileMeshes = arrayOfNulls(w.tiles.size)
         for (i in w.tiles.indices) tileMeshes[i] = upload(w.tiles[i])
+        detailMeshes = arrayOfNulls(w.details.size)
+        for (i in w.details.indices) detailMeshes[i] = upload(w.details[i])
+        shadeFrom = IntArray(w.chunks.size * 2 + 2)
+        val total = w.shadeStart[w.shadeStart.size - 1]
+        if (total > 0) {
+            val vao = gl.genVertexArray()
+            gl.bindVertexArray(vao)
+            val vbo = gl.genBuffer()
+            gl.bindBuffer(Gl.ARRAY_BUFFER, vbo)
+            w.shades.position(0)
+            gl.bufferData(Gl.ARRAY_BUFFER, total * FxBatch.STRIDE, w.shades, Gl.STATIC_DRAW)
+            fxLayout()
+            gl.bindVertexArray(0)
+            shadeMesh = GlMesh(vao, vbo, 0, total, false)
+        }
+    }
+
+    private fun fxLayout() {
+        gl.enableVertexAttribArray(0)
+        gl.vertexAttribPointer(0, 3, Gl.FLOAT, false, FxBatch.STRIDE, 0)
+        gl.enableVertexAttribArray(1)
+        gl.vertexAttribPointer(1, 3, Gl.FLOAT, false, FxBatch.STRIDE, 12)
+        gl.enableVertexAttribArray(2)
+        gl.vertexAttribPointer(2, 4, Gl.UNSIGNED_BYTE, true, FxBatch.STRIDE, 24)
     }
 
     private fun uploadCar() {
         val c = carModel
         carBody = upload(c.body.build())
+        carBodyAhead = upload(c.bodyAhead.build())
         carDoor = upload(c.door.build())
         carDoorHole = upload(c.doorHole.build())
         carDoorTrim = upload(c.doorTrim.build())
@@ -323,14 +357,18 @@ class WorldRenderer(private val gl: Gl) {
     private fun releaseWorld() {
         for (m in chunkMeshes) release(m)
         for (m in tileMeshes) release(m)
+        for (m in detailMeshes) release(m)
+        release(shadeMesh)
+        shadeMesh = null
+        detailMeshes = arrayOfNulls(0)
         chunkMeshes = arrayOfNulls(0)
         tileMeshes = arrayOfNulls(0)
     }
 
     private fun releaseCar() {
-        release(carBody); release(carDoor); release(carDoorHole); release(carDoorTrim)
+        release(carBody); release(carBodyAhead); release(carDoor); release(carDoorHole); release(carDoorTrim)
         release(carWheel); release(carWheelRight); release(carInterior); release(carSteering)
-        carBody = null; carDoor = null; carDoorHole = null; carDoorTrim = null
+        carBody = null; carBodyAhead = null; carDoor = null; carDoorHole = null; carDoorTrim = null
         carWheel = null; carWheelRight = null; carInterior = null; carSteering = null
     }
 
@@ -425,9 +463,29 @@ class WorldRenderer(private val gl: Gl) {
                 val m = tileMeshes[i] ?: continue
                 if (visible(m, frame.carX, frame.carY, camX, camY, camZ, reach)) drawMesh(m)
             }
+            lastTerrainTriangles = lastTriangles
             for (i in chunkMeshes.indices) {
                 val m = chunkMeshes[i] ?: continue
                 if (visible(m, frame.carX, frame.carY, camX, camY, camZ, reach)) drawMesh(m)
+            }
+            val near = min(reach, World.DETAIL_RANGE)
+            for (i in detailMeshes.indices) {
+                val m = detailMeshes[i] ?: continue
+                if (visible(m, frame.carX, frame.carY, camX, camY, camZ, near)) drawMesh(m)
+            }
+            // Which stretches of the shade buffer are near enough to matter: runs of chunks.
+            shadeRuns = 0
+            if (shadeMesh != null) {
+                var open = false
+                for (i in chunkMeshes.indices) {
+                    val m = chunkMeshes[i]
+                    val near2 = m != null && w.shadeStart[i + 1] > w.shadeStart[i] && visible(m, frame.carX, frame.carY, camX, camY, camZ, min(reach, SHADE_RANGE))
+                    if (near2 && !open) { shadeFrom[shadeRuns * 2] = w.shadeStart[i]; open = true }
+                    if (open) {
+                        if (near2) shadeFrom[shadeRuns * 2 + 1] = w.shadeStart[i + 1] else { open = false; shadeRuns++ }
+                    }
+                }
+                if (open) shadeRuns++
             }
             dyn.reset()
             hazards(w, frame, reach)
@@ -467,6 +525,8 @@ class WorldRenderer(private val gl: Gl) {
         val night = frame.time == TimeOfDay.NIGHT
         gl.uniform4f(su[S_SUN], if (night) 0.8f else 1f, if (night) 0.85f else 0.95f, if (night) 1f else 0.8f, a.ground[2])
         gl.uniform1f(su[S_STARS], a.misc[1])
+        gl.uniform4f(su[S_CLOUD], a.cloud[0], a.cloud[1], a.cloud[2], if (quality < 0.6f) 0f else a.cloud[3])
+        gl.uniform1f(su[S_TIME], clock)
         val sm = skyMesh
         if (sm != null) {
             gl.bindVertexArray(sm.vao)
@@ -493,6 +553,20 @@ class WorldRenderer(private val gl: Gl) {
                 fu[F_LIGHT],
                 min(1f, a.ambSky[0] + a.sunColor[0] * 0.6f), min(1f, a.ambSky[1] + a.sunColor[1] * 0.6f), min(1f, a.ambSky[2] + a.sunColor[2] * 0.6f),
             )
+            // Shade is strongest under a clear sun and all but gone in flat light.
+            gl.uniform1f(fu[F_SHADOW], (0.2f + 0.42f * min(1f, a.sunColor[1])).coerceAtMost(0.6f))
+            val sh = shadeMesh
+            if (sh != null && shadeRuns > 0) {
+                gl.uniform3f(fu[F_OFFSET], -camX, -camY, -camZ)
+                gl.bindVertexArray(sh.vao)
+                for (i in 0 until shadeRuns) {
+                    val n = shadeFrom[i * 2 + 1] - shadeFrom[i * 2]
+                    gl.drawArrays(Gl.TRIANGLES, shadeFrom[i * 2], n)
+                    lastDrawCalls++
+                    lastTriangles += n / 3
+                }
+            }
+            gl.uniform3f(fu[F_OFFSET], 0f, 0f, 0f)
             fx.buffer.flip()
             gl.bindVertexArray(fm.vao)
             gl.bindBuffer(Gl.ARRAY_BUFFER, fm.vbo)
@@ -527,6 +601,9 @@ class WorldRenderer(private val gl: Gl) {
         gl.uniform3f(u[first + 3], a.sunDir[0], a.sunDir[1], a.sunDir[2])
         gl.uniform4f(u[first + 4], a.backdrop[0], a.backdrop[1], a.backdrop[2], a.backdrop[3])
         gl.uniform4f(u[first + 5], a.ridge[0], a.ridge[1], a.ridge[2], a.ridge[3])
+        // Vignette and aerial haze are the first things to go on a slow device.
+        val fine = ((quality - 0.5f) * 2f).coerceIn(0f, 1f)
+        gl.uniform4f(u[first + 6], 1f / width, 1f / height, 0.55f, 0.1f + 0.14f * fine)
     }
 
     /** Within sight of the car, and inside the view volume. */
@@ -635,7 +712,7 @@ class WorldRenderer(private val gl: Gl) {
     // --- the car ------------------------------------------------------------------------------
 
     private fun car(f: FrameState, dt: Float, cockpit: Boolean) {
-        val bodyMesh = carBody ?: return
+        val bodyMesh = (if (cockpit) carBodyAhead ?: carBody else carBody) ?: return
         val c = carModel
         val damage = M.clamp01(f.damage / 100f)
         gl.uniform4f(wu[W_PAINT], ((carColor shr 16) and 255) / 255f, ((carColor shr 8) and 255) / 255f, (carColor and 255) / 255f, damage)
@@ -762,7 +839,7 @@ class WorldRenderer(private val gl: Gl) {
         private val W_NAMES = arrayOf(
             "u_viewProj", "u_model", "u_camPos", "u_dent", "u_sunColor", "u_ambSky", "u_ambGround", "u_fog", "u_carRel",
             "u_lampPos", "u_lampDir", "u_lampColor", "u_misc", "u_paint",
-            "u_zenith", "u_horizon", "u_glow", "u_sunDir", "u_backdrop", "u_ridge",
+            "u_zenith", "u_horizon", "u_glow", "u_sunDir", "u_backdrop", "u_ridge", "u_grade",
         )
         private const val W_VIEWPROJ = 0
         private const val W_MODEL = 1
@@ -782,7 +859,12 @@ class WorldRenderer(private val gl: Gl) {
         private const val W_SUNDIR = 17
         private val W_COUNT = W_NAMES.size
 
-        private val S_NAMES = arrayOf("u_forward", "u_right", "u_up", "u_sun", "u_stars", "u_zenith", "u_horizon", "u_glow", "u_sunDir", "u_backdrop", "u_ridge")
+        private val S_NAMES = arrayOf(
+            "u_forward", "u_right", "u_up", "u_sun", "u_stars", "u_zenith", "u_horizon", "u_glow", "u_sunDir", "u_backdrop", "u_ridge", "u_grade",
+            "u_cloud", "u_time",
+        )
+        private const val S_CLOUD = 12
+        private const val S_TIME = 13
         private const val S_FORWARD = 0
         private const val S_RIGHT = 1
         private const val S_UP = 2
@@ -791,7 +873,10 @@ class WorldRenderer(private val gl: Gl) {
         private const val S_ZENITH = 5
         private val S_COUNT = S_NAMES.size
 
-        private val F_NAMES = arrayOf("u_viewProj", "u_carRel", "u_fog", "u_light")
+        private val F_NAMES = arrayOf("u_viewProj", "u_carRel", "u_fog", "u_light", "u_offset", "u_shadow")
+        private const val F_OFFSET = 4
+        private const val F_SHADOW = 5
+        private const val SHADE_RANGE = 170f
         private const val F_VIEWPROJ = 0
         private const val F_CARREL = 1
         private const val F_FOG = 2

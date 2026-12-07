@@ -17,6 +17,7 @@ import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.BeforeClass
+import com.pacenote.core.game.Garage
 import org.junit.Test
 import java.awt.RenderingHints
 import java.awt.image.BufferedImage
@@ -47,9 +48,9 @@ class RenderShotsTest {
 
     private val seed = 1L
 
-    private fun open(stage: Int, conditions: Conditions? = null, name: String): Session {
+    private fun open(stage: Int, conditions: Conditions? = null, name: String, car: Int = 0): Session {
         val st = Stages.all[stage]
-        val run = StageRun(st, seed, conditions ?: st.conditions)
+        val run = StageRun(st, seed, conditions ?: st.conditions, Garage.cars[car])
         renderer.setRun(run)
         return Session(run, name)
     }
@@ -110,8 +111,8 @@ class RenderShotsTest {
         sheet += full to img
         val run = session.run
         println(
-            "SHOT %-28s s=%6.0f lat=%5.1f v=%4.1f  draws=%2d tris=%6d  %s/%s sight=%.0f".format(
-                full, run.carS, run.carLat, run.speed, gl.drawCalls, renderer.lastTriangles, run.time, run.weather, run.sight,
+            "SHOT %-28s s=%6.0f lat=%5.1f v=%4.1f  draws=%2d tris=%6d (land %5d)  %s/%s sight=%.0f".format(
+                full, run.carS, run.carLat, run.speed, gl.drawCalls, renderer.lastTriangles, renderer.lastTerrainTriangles, run.time, run.weather, run.sight,
             ),
         )
         assertEquals(gl.drawCalls, renderer.lastDrawCalls)
@@ -178,6 +179,74 @@ class RenderShotsTest {
         hold(s, 0.6f, steer = -0.5f, throttle = true)
         shoot(s, "06_door_open", CameraMode.COCKPIT)
         shoot(s, "07_door_open_chase")
+    }
+
+    /** The three views on every stage, and the cab in every light and weather. */
+    @Test
+    fun views() {
+        for (stage in 0 until Stages.all.size) {
+            val tag = "view${stage}"
+            if (!wanted(tag)) continue
+            val s = open(stage, name = tag)
+            driveTo(s, 330f)
+            shoot(s, "chase")
+            shoot(s, "hood", CameraMode.HOOD)
+            shoot(s, "cockpit", CameraMode.COCKPIT)
+        }
+        for ((tag, cond) in listOf(
+            "cabnight" to Conditions(TimeOfDay.NIGHT, Weather.CLEAR),
+            "cabfog" to Conditions(TimeOfDay.DAY, Weather.FOG),
+            "cabrain" to Conditions(TimeOfDay.DAY, Weather.RAIN),
+            "cabdusk" to Conditions(TimeOfDay.DUSK, Weather.CLEAR),
+        )) {
+            if (!wanted(tag)) continue
+            val s = open(0, cond, tag)
+            driveTo(s, 836f); shoot(s, "village", CameraMode.COCKPIT)
+        }
+    }
+
+    /** Each car of the garage: standing, steering hard, sliding, and from its own driver's seat. */
+    @Test
+    fun garage() {
+        val paint = intArrayOf(0x1f6fd0, 0xc8362b, 0xe3b21c)
+        try {
+            for (car in Garage.cars.indices) {
+                val tag = "car${car}_${Garage.cars[car].name.lowercase()}"
+                if (!wanted(tag)) continue
+                renderer.carColor = paint[car]
+                val s = open(0, name = tag, car = car)
+                warm(s, 0.016f)
+                shoot(s, "rest")
+                driveTo(s, 280f)
+                hold(s, 0.35f, steer = 1f, throttle = true)
+                shoot(s, "steer")
+                hold(s, 0.5f, steer = 1f, throttle = true, handbrake = true)
+                shoot(s, "drift")
+                shoot(s, "cockpit", CameraMode.COCKPIT)
+            }
+        } finally {
+            renderer.carColor = 0x1f6fd0
+        }
+    }
+
+    /** Without the model file everything still draws, from the models built in code. */
+    @Test
+    fun withoutAssets() {
+        if (!wanted("plain")) return
+        val plain = WorldRenderer(gl)
+        plain.onSurfaceCreated()
+        plain.onResize(WIDTH, HEIGHT)
+        val keep = renderer
+        renderer = plain
+        try {
+            val s = open(0, name = "plain")
+            driveTo(s, 836f)
+            shoot(s, "village")
+            shoot(s, "cockpit", CameraMode.COCKPIT)
+        } finally {
+            renderer = keep
+            plain.setRun(null)
+        }
     }
 
     @Test

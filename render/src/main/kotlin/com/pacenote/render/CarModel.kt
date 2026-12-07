@@ -1,22 +1,28 @@
 package com.pacenote.render
 
 import com.pacenote.core.sim.CarSpec
+import kotlin.math.min
 
-/**
- * A low-poly rally hatchback sized from a [CarSpec], in pieces the renderer poses each frame:
- * the body shell, the driver's door (hinged at its front edge) and one wheel drawn four times.
- *
- * Car space: origin on the ground under the centre of gravity, +x forwards, +y to the LEFT,
- * +z up. Painted panels use [Material.PAINT] with a grey level as their colour; the shader
- * multiplies in the paint colour, so one mesh serves every livery.
- */
 /** Tyres and rims straight from the model, a touch darker. */
 private val TYRE = object : ModelStyle() {
     override fun color(cls: Int, rgb: Int): Int = M.shade(rgb, 0.85f)
 }
 
+/**
+ * The player's car, sized from a [CarSpec], in pieces the renderer poses each frame: the body
+ * shell, the driver's door (hinged at its front edge), a left and a right wheel, and the cabin
+ * seen from the driver's seat (dash, pillars, mirror, steering wheel). With a [ModelLibrary] the
+ * shell, wheels and door come from the car model chosen for the spec ([CarKit.modelFor]) and
+ * the cabin is fitted to its windscreen; without one, everything is built here.
+ *
+ * Car space: origin on the ground under the centre of gravity, +x forwards, +y to the LEFT,
+ * +z up. Painted panels use [Material.PAINT] with a grey level as their colour; the shader
+ * multiplies in the paint colour, so one mesh serves every livery.
+ */
 class CarModel(val spec: CarSpec, library: ModelLibrary = ModelLibrary.EMPTY) {
     val body = MeshBuilder(2048)
+    /** The part of [body] ahead of the windscreen, drawn instead of it from the driver's seat; empty when there is no library. */
+    val bodyAhead = MeshBuilder(1024)
     /** The driver's door in door space: origin on the hinge line at ground level, reaching back along -x. */
     val door = MeshBuilder(128)
     /** The dark opening the door leaves in the shell, in car space; drawn only while it is open. */
@@ -51,6 +57,7 @@ class CarModel(val spec: CarSpec, library: ModelLibrary = ModelLibrary.EMPTY) {
     val eye = FloatArray(3)
     val hoodEye = FloatArray(3)
     val steeringHub = FloatArray(3)
+    private var dashZ = 0.97f
     val steeringTilt = 0.42f
     /** Lamp centres for glows: x, |y|, z. */
     val headLamp: FloatArray get() = kit.headLamp
@@ -65,6 +72,8 @@ class CarModel(val spec: CarSpec, library: ModelLibrary = ModelLibrary.EMPTY) {
         val model = kit.model
         if (model != null) {
             libraryBody(model)
+            // From the driver's seat only the nose is the shell's: the cabin has its own walls.
+            bodyAhead.appendAhead(body, kit.screenBaseX - 0.04f)
             libraryWheels(model)
             libraryDoor()
         } else {
@@ -73,8 +82,11 @@ class CarModel(val spec: CarSpec, library: ModelLibrary = ModelLibrary.EMPTY) {
             buildWheel()
             wheelRight.append(wheel)
         }
-        eye[0] = kit.screenTopX - 0.42f; eye[1] = 0.36f * spec.halfWidth / 0.9f; eye[2] = kit.screenTopZ - 0.2f
-        hoodEye[0] = kit.screenBaseX + 0.12f; hoodEye[1] = 0f; hoodEye[2] = kit.screenBaseZ + 0.3f
+        eye[0] = min(kit.screenTopX - 0.42f, kit.screenBaseX - 0.95f); eye[1] = 0.36f * spec.halfWidth / 0.9f
+        eye[2] = min(kit.screenTopZ - 0.2f, kit.roofZ - 0.2f)
+        // The dash top: at the foot of the screen, but never so high that the driver cannot see over it.
+        dashZ = min(kit.screenBaseZ, eye[2] - 0.27f)
+        hoodEye[0] = kit.screenBaseX + 0.12f; hoodEye[1] = 0f; hoodEye[2] = dashZ + 0.34f
         buildInterior()
         buildSteering()
     }
@@ -125,7 +137,8 @@ class CarModel(val spec: CarSpec, library: ModelLibrary = ModelLibrary.EMPTY) {
             b.push()
             // Model: 0.8 long centred on the hinge-to-latch axis, 0.9 high from its foot.
             b.translate(-length / 2f, 0.03f, sill)
-            b.scale(length / (part.max[0] - part.min[0]), kit.sy, (top - sill) / (part.max[2] - part.min[2]))
+            // Mirrored across its thickness: the pack's door is a right-hand one.
+            b.scale(length / (part.max[0] - part.min[0]), -kit.sy, (top - sill) / (part.max[2] - part.min[2]))
             b.model(part, ModelStyle.PLAIN, (part.max[0] + part.min[0]) / 2f, (part.max[1] + part.min[1]) / 2f, part.min[2])
             b.pop()
         }
@@ -146,7 +159,7 @@ class CarModel(val spec: CarSpec, library: ModelLibrary = ModelLibrary.EMPTY) {
         val k = kit
         b.material = Material.NO_SNOW
         b.variation = 0.03f
-        val bx = k.screenBaseX; val bz = k.screenBaseZ; val bh = k.screenBaseHalf
+        val bx = k.screenBaseX; val bz = dashZ; val bh = k.screenBaseHalf
         val tx = k.screenTopX; val tz = k.screenTopZ; val th = k.screenTopHalf
         val wallY = spec.halfWidth - 0.07f
         val dashBack = bx - 0.5f
@@ -178,7 +191,7 @@ class CarModel(val spec: CarSpec, library: ModelLibrary = ModelLibrary.EMPTY) {
         b.color = 0x17181a
         for (side in -1..1 step 2) {
             val s = side.toFloat()
-            b.beam(bx + 0.02f, s * (bh - 0.02f), bz - 0.04f, tx, s * (th - 0.01f), tz + 0.03f, 0.1f, 0.075f)
+            b.beam(bx + 0.02f, s * (bh - 0.02f), bz - 0.04f, tx, s * (th - 0.01f), tz + 0.03f, 0.075f, 0.07f)
             b.beam(tx, s * (th - 0.01f), tz + 0.02f, k.roofBackX, s * (th - 0.01f), tz + 0.02f, 0.07f, 0.07f)
             // Door tops: the sill under each side window.
             if (side < 0) {
@@ -193,12 +206,12 @@ class CarModel(val spec: CarSpec, library: ModelLibrary = ModelLibrary.EMPTY) {
         // Roof lining and the roll cage's front hoop just behind the screen.
         b.color = 0x232427
         b.quad(tx - 0.05f, -th, tz + 0.01f, tx - 0.05f, th, tz + 0.01f, k.roofBackX, th, tz + 0.01f, k.roofBackX, -th, tz + 0.01f)
-        b.color = 0xb9bcc0
+        b.color = 0x6e7379
         for (side in -1..1 step 2) {
             val s = side.toFloat()
-            b.beam(bx - 0.12f, s * (bh - 0.11f), bz - 0.45f, tx - 0.1f, s * (th - 0.09f), tz - 0.02f, 0.04f, 0.04f)
+            b.beam(bx - 0.06f, s * (bh - 0.07f), bz - 0.45f, tx - 0.06f, s * (th - 0.07f), tz - 0.02f, 0.035f, 0.035f)
         }
-        b.beam(tx - 0.1f, -(th - 0.09f), tz - 0.03f, tx - 0.1f, th - 0.09f, tz - 0.03f, 0.04f, 0.04f)
+        b.beam(tx - 0.06f, -(th - 0.07f), tz - 0.03f, tx - 0.06f, th - 0.07f, tz - 0.03f, 0.035f, 0.035f)
         // Rear-view mirror.
         b.color = 0x0e0e0f
         b.box(tx + 0.06f, 0f, tz - 0.075f, 0.012f, 0.115f, 0.036f)
@@ -263,7 +276,7 @@ class CarModel(val spec: CarSpec, library: ModelLibrary = ModelLibrary.EMPTY) {
 
     private fun buildSteering() {
         val k = kit
-        steeringHub[0] = k.screenBaseX - 0.5f - 0.16f; steeringHub[1] = eye[1]; steeringHub[2] = k.screenBaseZ - 0.1f
+        steeringHub[0] = k.screenBaseX - 0.5f - 0.15f; steeringHub[1] = eye[1]; steeringHub[2] = dashZ + 0.03f
         val b = steering
         b.material = Material.NO_SNOW
         b.variation = 0.04f
@@ -296,8 +309,8 @@ class CarModel(val spec: CarSpec, library: ModelLibrary = ModelLibrary.EMPTY) {
             val s = side.toFloat()
             b.color = 0x1c1c1e
             b.blob(-0.012f, s * r, 0.012f, 0.05f, 0.042f, 0.055f, 0.12f, 20 + side)
-            b.color = 0xb7262a
-            b.beam(-0.03f, s * (r + 0.01f), -0.03f, -0.2f, s * (r + 0.07f), -0.16f, 0.075f, 0.075f)
+            b.color = 0x7d2226
+            b.beam(-0.03f, s * (r + 0.01f), -0.03f, -0.2f, s * (r + 0.07f), -0.16f, 0.06f, 0.06f)
         }
         b.material = Material.PLAIN
     }

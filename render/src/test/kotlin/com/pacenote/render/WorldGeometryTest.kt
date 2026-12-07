@@ -424,3 +424,26 @@ class WorldGeometryTest {
         }
     }
 }
+
+/** Where the triangles go, with the real model library: run by hand when tuning scenery density. */
+class SceneryBudgetTest {
+    @Test
+    fun trianglesByKind() {
+        val lib = ModelLibrary.read(java.io.File(System.getProperty("models.dir", "../app/src/main/assets/models"), ModelLibrary.FILE).takeIf { it.isFile }?.inputStream())
+        assertTrue("the model library is checked in", lib.size > 50)
+        for (stage in Stages.all) {
+            val track = stage.buildTrack(1L)
+            val terrain = Terrain(track, stage.environment)
+            val props = SceneryPlacer(terrain).place()
+            val b = MeshBuilder(4096)
+            val tris = IntArray(PropKind.entries.size); val count = IntArray(PropKind.entries.size)
+            for (p in props) {
+                b.clear()
+                Props.emit(b, p, stage.environment, lib)
+                tris[p.kind.ordinal] += b.count / 3; count[p.kind.ordinal]++
+            }
+            println("PROPS ${track.name}: " + PropKind.entries.filter { count[it.ordinal] > 0 }.sortedByDescending { tris[it.ordinal] }
+                .joinToString("  ") { "${it.name} ${count[it.ordinal]}x=${tris[it.ordinal]}" } + "  per 100 m: ${tris.sum() * 100 / track.length.toInt()}")
+        }
+    }
+}

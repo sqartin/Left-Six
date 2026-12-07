@@ -25,20 +25,40 @@ object HazardModels {
         Mat4.rotateZ(m, track.headingAt(h.s))
     }
 
-    fun build(h: Hazard): MeshBuilder {
+    private val ROCKS = arrayOf("nature/stone_largeA", "nature/stone_largeB", "nature/stone_largeD", "nature/stone_largeF", "survival/rock-b")
+    private val STONE = object : ModelStyle() {
+        override fun color(cls: Int, rgb: Int): Int = if (cls == ModelClass.ROCK) M.shade(M.mixRgb(rgb, 0x7a756c, 0.5f), 0.92f) else rgb
+    }
+    private val TIMBER = object : ModelStyle() {
+        override fun color(cls: Int, rgb: Int): Int = M.shade(rgb, 0.8f)
+    }
+
+    fun build(h: Hazard, lib: ModelLibrary = ModelLibrary.EMPTY): MeshBuilder {
         val b = MeshBuilder(256)
         b.material = Material.NO_SNOW
         when (h.type) {
-            HazardType.ROCK -> rock(b, h)
-            HazardType.LOG -> log(b, h)
+            HazardType.ROCK -> rock(b, h, lib)
+            HazardType.LOG -> log(b, h, lib)
             HazardType.BARRIER -> barrier(b, h)
-            HazardType.ROADBLOCK -> roadblock(b, h)
+            HazardType.ROADBLOCK -> roadblock(b, h, lib)
             HazardType.WATER -> Unit // drawn as part of the road
         }
         return b
     }
 
-    private fun rock(b: MeshBuilder, h: Hazard) {
+    private fun rock(b: MeshBuilder, h: Hazard, lib: ModelLibrary) {
+        val m = lib[ROCKS[h.id % ROCKS.size]]
+        if (m != null) {
+            // The boulder fills its box across and along the road, and stands about as high as it is wide.
+            val quarter = (h.id % 4) * M.PI / 2f
+            val along = if (h.id % 2 == 0) m.sizeX else m.sizeY
+            val across = if (h.id % 2 == 0) m.sizeY else m.sizeX
+            val sAlong = 2f * h.halfLength * 0.97f / along; val sAcross = 2f * h.halfWidth * 0.97f / across
+            val height = minOf(h.halfLength, h.halfWidth) * 1.35f
+            if (h.id % 2 == 0) Props.place(b, m, STONE, quarter, sAlong, sAcross, height / m.sizeZ, 0.06f)
+            else Props.place(b, m, STONE, quarter, sAcross, sAlong, height / m.sizeZ, 0.06f)
+            return
+        }
         b.variation = 0.16f
         b.color = 0x6f6c66
         val r = minOf(h.halfLength, h.halfWidth)
@@ -49,7 +69,7 @@ object HazardModels {
     }
 
     /** A fallen trunk lying across the road, with its root plate at the verge end. */
-    private fun log(b: MeshBuilder, h: Hazard) {
+    private fun log(b: MeshBuilder, h: Hazard, lib: ModelLibrary) {
         val r = minOf(h.halfLength * 0.92f, 0.5f)
         b.variation = 0.12f
         b.push()
@@ -59,12 +79,19 @@ object HazardModels {
         // The root end is the one out in the verge: the box always reaches past the road edge on its blocked side.
         val rootSign = if (h.lat < 0f) 1f else -1f   // hazard on the left (lat < 0) has its far end at +y
         val a = -h.halfWidth; val c = h.halfWidth
-        b.prism(0f, 0f, a + 0.03f, r * (if (rootSign < 0f) 1f else 0.72f), c - 0.03f, r * (if (rootSign > 0f) 1f else 0.72f), 8)
-        // Pale cut/broken ends.
-        b.color = 0xc9ad7a
-        b.prism(0f, 0f, c - 0.03f, r * 0.55f, c, r * 0.5f, 6)
-        b.prism(0f, 0f, a, r * 0.5f, a + 0.03f, r * 0.55f, 6)
+        val trunk = lib["nature/log"]
+        if (trunk == null) {
+            b.prism(0f, 0f, a + 0.03f, r * (if (rootSign < 0f) 1f else 0.72f), c - 0.03f, r * (if (rootSign > 0f) 1f else 0.72f), 8)
+            // Pale cut/broken ends.
+            b.color = 0xc9ad7a
+            b.prism(0f, 0f, c - 0.03f, r * 0.55f, c, r * 0.5f, 6)
+            b.prism(0f, 0f, a, r * 0.5f, a + 0.03f, r * 0.55f, 6)
+        }
         b.pop()
+        if (trunk != null) {
+            // The model lies along its own x; turned a quarter it lies across the road.
+            Props.place(b, trunk, TIMBER, M.PI / 2f, 2f * h.halfWidth * 0.98f / trunk.sizeX, 2f * r * 0.98f / trunk.sizeY, 1.9f * r / trunk.sizeZ, 0.02f)
+        }
         // Stubs of branches, so it reads as a tree and not a pipe.
         b.color = 0x4f3c2a
         val n = (h.halfWidth / 1.1f).toInt()
@@ -95,7 +122,18 @@ object HazardModels {
     }
 
     /** Concrete blocks with a red and white board on top: the closed branch of a fork. */
-    private fun roadblock(b: MeshBuilder, h: Hazard) {
+    private fun roadblock(b: MeshBuilder, h: Hazard, lib: ModelLibrary) {
+        // Traffic cones at each end, where there is room for them.
+        val cone = lib["car/cone"]
+        if (cone != null && h.halfWidth > 1.6f) {
+            val d = minOf(0.5f, 2f * h.halfLength * 0.95f)
+            for (side in -1..1 step 2) {
+                b.push()
+                b.translate(0f, side * (h.halfWidth - d / 2f - 0.02f), 0.76f)
+                Props.place(b, cone, ModelStyle.PLAIN, 0f, d / cone.sizeX, d / cone.sizeY, 0.6f / cone.sizeZ)
+                b.pop()
+            }
+        }
         val hw = h.halfWidth
         val x = h.halfLength
         b.variation = 0.06f
@@ -128,7 +166,7 @@ object HazardModels {
  * which the renderer draws four times swinging about the hip. Animal space: +x is the way it
  * faces, +z up, origin on the ground under its middle.
  */
-class AnimalModel(val kind: AnimalKind) {
+class AnimalModel(val kind: AnimalKind, lib: ModelLibrary = ModelLibrary.EMPTY) {
     val body = MeshBuilder(256)
     val leg = MeshBuilder(64)
     /** Hip positions: front-left, front-right, rear-left, rear-right (x, y); z is [hipZ]. */
@@ -140,11 +178,35 @@ class AnimalModel(val kind: AnimalKind) {
     init {
         body.material = Material.NO_SNOW
         leg.material = Material.NO_SNOW
-        when (kind) {
+        val model = when (kind) {
+            AnimalKind.COW -> lib["pets/animal-cow"]
+            AnimalKind.DEER -> lib["pets/animal-deer"]
+            AnimalKind.SHEEP -> null
+        }
+        if (model == null || !fromLibrary(model, if (kind == AnimalKind.COW) 0.98f else 0.86f)) when (kind) {
             AnimalKind.SHEEP -> sheep()
             AnimalKind.COW -> cow()
             AnimalKind.DEER -> deer()
         }
+    }
+
+    /** A pack animal: its body as one piece, and one leg used for all four hips. */
+    private fun fromLibrary(m: Model, s: Float): Boolean {
+        val names = arrayOf("leg-front-left", "leg-front-right", "leg-back-left", "leg-back-right")
+        val main = m.part("body") ?: return false
+        val first = m.part(names[0]) ?: return false
+        // Centre it over its feet.
+        var cx = 0f; var cy = 0f
+        for (n in names) { val p = m.part(n) ?: return false; cx += p.pivotX / 4f; cy += p.pivotY / 4f }
+        body.push(); body.scale(s, s, s); body.model(main, ModelStyle.PLAIN, cx, cy, 0f); body.pop()
+        leg.push(); leg.scale(s, s, s); leg.model(first, ModelStyle.PLAIN, first.pivotX, first.pivotY, first.pivotZ); leg.pop()
+        for (i in 0 until 4) {
+            val p = m.part(names[i])!!
+            hips[i * 2] = (p.pivotX - cx) * s; hips[i * 2 + 1] = (p.pivotY - cy) * s
+        }
+        hipZ = first.pivotZ * s
+        halfLength = (main.max[0] - main.min[0]) / 2f * s
+        return true
     }
 
     private fun hipsAt(front: Float, rear: Float, half: Float, z: Float) {

@@ -30,37 +30,34 @@ object ModelConverter {
 
     /** Which models ship, by pack. Anything not listed here can be deleted from third_party. */
     val WANTED: Map<String, List<String>> = mapOf(
-        "car" to listOf("hatchback-sports", "sedan-sports", "suv", "debris-door", "cone", "tractor", "van", "sedan", "box"),
+        "car" to listOf(
+            "hatchback-sports", "sedan-sports", "suv", "debris-door", "cone", "tractor", "van", "sedan",
+        ),
         "nature" to listOf(
-            "tree_oak", "tree_oak_fall", "tree_default", "tree_default_fall", "tree_detailed", "tree_fat", "tree_plateau", "tree_thin",
-            "tree_simple", "tree_tall", "tree_small", "tree_cone",
-            "tree_pineDefaultA", "tree_pineDefaultB", "tree_pineRoundA", "tree_pineRoundC", "tree_pineRoundE",
-            "tree_pineTallA", "tree_pineTallB", "tree_pineTallC", "tree_pineTallD", "tree_pineSmallA", "tree_pineSmallC", "tree_pineGroundA",
-            "plant_bush", "plant_bushDetailed", "plant_bushLarge", "plant_bushSmall", "plant_flatShort",
-            "grass", "grass_large", "grass_leafs", "grass_leafsLarge",
-            "stone_largeA", "stone_largeB", "stone_largeC", "stone_largeD", "stone_largeE", "stone_largeF",
-            "stone_tallA", "stone_tallB", "stone_tallC", "stone_tallD", "stone_smallA", "stone_smallB", "stone_smallFlatA",
-            "rock_largeA", "rock_largeC", "rock_tallA", "rock_tallC",
-            "stump_old", "stump_round", "stump_roundDetailed", "stump_oldTall",
-            "log", "log_large", "log_stack", "log_stackLarge",
-            "fence_simple", "fence_planks", "fence_gate", "fence_simpleHigh",
-            "crops_cornStageD", "crops_wheatStageB", "flower_redA", "flower_yellowA", "flower_purpleA", "mushroom_redGroup", "sign",
-            "cliff_block_rock", "cliff_large_rock", "cliff_rock", "cliff_top_rock", "cliff_block_stone", "cliff_large_stone", "cliff_stone",
-            "tent_detailedOpen", "campfire_stones",
+            "tree_oak", "tree_oak_fall", "tree_default", "tree_default_fall", "tree_detailed", "tree_fat", "tree_plateau",
+            "tree_thin", "tree_simple", "tree_tall", "tree_small", "tree_cone", "tree_pineDefaultA", "tree_pineDefaultB",
+            "tree_pineRoundA", "tree_pineRoundC", "tree_pineRoundE", "tree_pineTallA", "tree_pineTallB", "tree_pineTallC",
+            "tree_pineTallD", "tree_pineSmallC", "tree_pineGroundA", "plant_bush", "plant_bushDetailed", "plant_bushLarge",
+            "plant_bushSmall", "plant_flatShort", "grass_leafs", "stone_largeA", "stone_largeB", "stone_largeC", "stone_largeD",
+            "stone_largeE", "stone_largeF", "stone_tallA", "stone_tallB", "stone_tallC", "stone_tallD", "stone_smallA",
+            "stone_smallB", "stone_smallFlatA", "stump_old", "stump_round", "stump_roundDetailed", "stump_oldTall", "log",
+            "log_stack", "log_stackLarge", "fence_simple", "fence_planks", "crops_cornStageD", "flower_redA", "flower_yellowA",
+            "flower_purpleA", "sign", "tent_detailedOpen", "campfire_stones",
         ),
         "city-suburban" to listOf(
             "building-type-a", "building-type-c", "building-type-g", "building-type-h", "building-type-i", "building-type-j",
-            "building-type-m", "building-type-s", "fence", "fence-low", "planter", "tree-large",
+            "building-type-m", "building-type-s",
         ),
         "survival" to listOf(
-            "barrel", "box-large", "box", "bucket", "signpost", "signpost-single", "fence", "fence-fortified", "resource-wood",
-            "resource-planks", "rock-a", "rock-b", "rock-c", "tree-log", "tree", "tree-tall", "tent", "campfire-pit", "workbench",
+            "barrel", "box-large", "box", "bucket", "signpost", "resource-wood", "resource-planks", "rock-a", "rock-b", "rock-c",
+            "tree-log", "tree-tall", "tent",
         ),
         "fantasy-town" to listOf(
-            "cart", "cart-high", "hedge-large", "hedge", "fence", "fence-broken", "fence-gate", "lantern", "rock-large", "rock-small",
-            "rock-wide", "tree", "tree-high", "tree-crooked", "tree-high-round", "stall-red", "stall", "windmill",
+            "cart", "cart-high", "hedge-large", "lantern", "rock-large", "rock-small", "rock-wide", "tree", "tree-high",
         ),
-        "cube-pets" to listOf("animal-cow", "animal-deer"),
+        "cube-pets" to listOf(
+            "animal-cow", "animal-deer",
+        ),
     )
 
     /** Names in the library are `<short pack>/<model>`. */
@@ -298,10 +295,12 @@ object ModelConverter {
         }
         val sample = HashMap<Int, Int>()
         for (v in s.v) sample.putIfAbsent(key(v), v.rgb)
+        var tint = 0
         fun dominant(share: Float = 0.1f, test: () -> Boolean): Int {
             var best = -1; var bestArea = 0f
             for ((k, a) in area) {
                 hsvOf(sample.getValue(k))
+                tint = (sample.getValue(k) and 255) - ((sample.getValue(k) shr 16) and 255)
                 if (test() && a > bestArea) { best = k; bestArea = a }
             }
             return if (bestArea > total * share) best else -1
@@ -310,9 +309,10 @@ object ModelConverter {
         val paintKey = if (kind == "car" || name == "debris-door") dominant { hsv[1] > 0.45f && hsv[2] > 0.4f } else -1
         val roofKey = if (pack == "city-suburban" && name.startsWith("building")) dominant { hsv[0] in 0.33f..0.5f && hsv[1] > 0.4f } else -1
         // Windows are the big pale swatch; the small pale bits lower down are plates and skid guards.
-        val glassKey = if (isVehicle) dominant(0.02f) { hsv[1] < 0.3f && hsv[2] > 0.72f } else -1
+        // Windows are the pale blue swatch; pure white is stripes, plates and skid guards.
+        val glassKey = if (isVehicle) dominant(0.02f) { hsv[1] < 0.3f && hsv[2] > 0.72f && tint >= 10 } else -1
         var paintMax = 0f
-        if (paintKey >= 0) for (v in s.v) if (key(v) == paintKey) { hsvOf(v.rgb); paintMax = max(paintMax, hsv[2]) }
+        if (paintKey >= 0) for (v in s.v) if (key(v) / 16 == paintKey / 16) { hsvOf(v.rgb); paintMax = max(paintMax, hsv[2]) }
         val mid = (minX + maxX) / 2f; val half = (maxX - minX) / 2f
 
         for (v in s.v) {
@@ -321,8 +321,9 @@ object ModelConverter {
             val k = key(v)
             val blueGrey = sat < 0.3f && (v.rgb and 255) >= ((v.rgb shr 16) and 255)
             when {
-                k == paintKey -> { v.cls = ModelClass.PAINT; v.rgb = grey(0.72f + 0.28f * value / paintMax) }
-                k == glassKey -> { v.cls = ModelClass.GLASS; v.rgb = M3.scale(0x1d2731, 0.75f + 0.5f * value) }
+                // A colour's lighter and darker rows sit in one column of the colour map.
+                paintKey >= 0 && k / 16 == paintKey / 16 && (sat > 0.45f || name == "suv" && k % 16 == 4) -> { v.cls = ModelClass.PAINT; v.rgb = grey(0.72f + 0.28f * min(1f, value / paintMax)) }
+                glassKey >= 0 && k / 16 == glassKey / 16 && sat < 0.3f -> { v.cls = ModelClass.GLASS; v.rgb = M3.scale(0x1d2731, 0.75f + 0.5f * value) }
                 kind == "car" && h in 35f..62f && sat > 0.5f && v.x > mid + half * 0.4f -> { v.cls = ModelClass.HEAD_LIGHT; v.rgb = 0xf2e2a0 }
                 kind == "car" && (h < 18f || h > 342f) && sat > 0.5f && v.x < mid - half * 0.4f -> { v.cls = ModelClass.TAIL_LIGHT; v.rgb = 0x8a1a16 }
                 isVehicle && sat < 0.3f -> v.rgb = java.awt.Color.HSBtoRGB(hsv[0], sat * 0.6f, value * 0.82f) and 0xffffff

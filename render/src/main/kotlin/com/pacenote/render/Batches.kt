@@ -109,5 +109,6 @@ internal class FxBatch(val capacity: Int) {
         const val STREAK = 2
         const val SHADOW = 3
         const val BEAM = 4
+        const val SHADE = 5
     }
 }

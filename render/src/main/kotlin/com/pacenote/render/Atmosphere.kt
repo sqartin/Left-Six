@@ -26,8 +26,10 @@ internal class Atmosphere {
     val misc = FloatArray(4)
     /** x: wetness, y: snow cover, z: sun disc strength. */
     val ground = FloatArray(3)
+    /** Lit cloud colour rgb, and how much of the sky it covers. */
+    val cloud = FloatArray(4)
 
-    private val all = arrayOf(zenith, horizon, glow, sunDir, sunColor, ambSky, ambGround, backdrop, ridge, misc, ground)
+    private val all = arrayOf(zenith, horizon, glow, sunDir, sunColor, ambSky, ambGround, backdrop, ridge, misc, ground, cloud)
     private val target = Array(all.size) { FloatArray(all[it].size) }
     private var primed = false
 
@@ -49,6 +51,14 @@ internal class Atmosphere {
         val t = target[i]; t[0] = r; t[1] = g; t[2] = b
     }
 
+    /** Compass direction (unit x, y) the sun's light travels along the ground, and its elevation, for a time of day. */
+    fun sunFor(time: TimeOfDay, out: FloatArray) {
+        computeTarget(time, Weather.CLEAR, Environment.COUNTRYSIDE)
+        val x = target[3][0]; val y = target[3][1]
+        val l = kotlin.math.sqrt(x * x + y * y)
+        out[0] = -x / l; out[1] = -y / l; out[2] = kotlin.math.asin(target[3][2].coerceIn(-1f, 1f))
+    }
+
     private fun computeTarget(time: TimeOfDay, weather: Weather, env: Environment) {
         val elevation: Float
         val azimuth = 3.75f
@@ -65,7 +75,7 @@ internal class Atmosphere {
             }
             TimeOfDay.NIGHT -> {
                 set(0, 0.008f, 0.012f, 0.035f); set(1, 0.035f, 0.05f, 0.09f); set(2, 0.02f, 0.03f, 0.05f)
-                set(4, 0.09f, 0.11f, 0.18f); set(5, 0.07f, 0.085f, 0.13f); set(6, 0.035f, 0.04f, 0.055f)
+                set(4, 0.16f, 0.19f, 0.29f); set(5, 0.135f, 0.16f, 0.235f); set(6, 0.065f, 0.075f, 0.105f)
                 elevation = 0.6f
             }
         }
@@ -116,5 +126,11 @@ internal class Atmosphere {
         target[10][0] = if (weather == Weather.RAIN) 1f else 0f
         target[10][1] = if (weather == Weather.SNOW) 1f else 0f
         target[10][2] = sunDisc
+        when (time) {
+            TimeOfDay.DAY -> { set(11, 1.0f, 1.0f, 1.0f); target[11][3] = 0.46f }
+            TimeOfDay.DUSK -> { set(11, 1.0f, 0.72f, 0.58f); target[11][3] = 0.5f }
+            TimeOfDay.NIGHT -> { set(11, 0.07f, 0.085f, 0.13f); target[11][3] = 0.4f }
+        }
+        if (weather != Weather.CLEAR) target[11][3] = 0f
     }
 }

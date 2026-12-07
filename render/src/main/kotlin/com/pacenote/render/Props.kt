@@ -5,7 +5,7 @@ import com.pacenote.core.game.Environment
 /** Low-poly models of the scenery, emitted into a [MeshBuilder] at a [Prop]'s place. */
 internal object Props {
 
-    fun emit(b: MeshBuilder, p: Prop, env: Environment) {
+    fun emit(b: MeshBuilder, p: Prop, env: Environment, lib: ModelLibrary = ModelLibrary.EMPTY) {
         b.identity()
         b.translate(p.x, p.y, p.z)
         b.rotateZ(p.yaw)
@@ -13,7 +13,7 @@ internal object Props {
         b.variation = 0.09f
         val rng = Rng(p.seed)
         val k = p.scale
-        when (p.kind) {
+        if (lib.size == 0 || !fromLibrary(b, p, env, lib, rng)) when (p.kind) {
             PropKind.TREE -> tree(b, k, rng, p.far, env)
             PropKind.PINE -> pine(b, k, rng, p.far)
             PropKind.TALL_TREE -> tallTree(b, k, rng, p.far)
@@ -29,9 +29,259 @@ internal object Props {
             PropKind.TROUGH -> trough(b)
             PropKind.BOULDER -> boulder(b, k, rng)
             PropKind.SCREE -> scree(b, k, rng)
+            // Dressing that only exists as library models.
+            else -> Unit
         }
         b.identity()
         b.variation = 0.07f
+    }
+
+    // --- library models ---------------------------------------------------------------------------
+
+    /** Recolours a library model for where it stands: leaves, grass and stone take the stage's tones. */
+    private class Style : ModelStyle() {
+        var env = Environment.COUNTRYSIDE
+        var shade = 1f
+        var leaf = 0
+        var leafMix = 0f
+        var roof = 0x9a4a34
+        var wall = 0xe2d8c0
+        var snowy = true
+
+        override fun color(cls: Int, rgb: Int): Int = when (cls) {
+            ModelClass.FOLIAGE -> M.shade(M.mixRgb(rgb, leaf, leafMix), shade)
+            ModelClass.GRASS -> M.shade(M.mixRgb(rgb, TrackMesher.vergeColor(env, com.pacenote.core.track.Scenery.FIELDS), 0.7f), shade)
+            ModelClass.ROOF -> M.shade(roof, (rgb and 255) / 255f * 1.15f)
+            ModelClass.WALL -> M.shade(wall, minOf(1.05f, (rgb and 255) / 255f * 1.35f))
+            ModelClass.ROCK -> M.shade(M.mixRgb(rgb, rockTone(env), 0.55f), shade)
+            ModelClass.BARK -> M.shade(rgb, shade * (if (env == Environment.FOREST) 0.85f else 1f))
+            else -> M.shade(rgb, shade)
+        }
+    }
+
+    private val style = Style()
+
+    fun rockTone(env: Environment): Int = when (env) {
+        Environment.MOUNTAIN -> 0x8a7f72
+        Environment.FOREST -> 0x6f6f68
+        Environment.COUNTRYSIDE -> 0x8d8a80
+    }
+
+    private fun leafTone(env: Environment, rng: Rng): Int = when (env) {
+        Environment.COUNTRYSIDE -> intArrayOf(0x4f8a34, 0x5d9438, 0x3f7a30, 0x6f9a3e, 0x4a8230)[rng.int(5)]
+        Environment.MOUNTAIN -> intArrayOf(0x3c5f38, 0x47683e, 0x335532)[rng.int(3)]
+        Environment.FOREST -> intArrayOf(0x2f5a2a, 0x386630, 0x2a4f28, 0x44703a)[rng.int(4)]
+    }
+
+    private val BROADLEAF = arrayOf("nature/tree_oak", "nature/tree_default", "nature/tree_detailed", "nature/tree_plateau", "nature/tree_thin", "nature/tree_cone", "nature/tree_oak")
+    private val BROADLEAF_FAR = arrayOf("nature/tree_fat", "nature/tree_simple", "nature/tree_small", "nature/tree_default")
+    private val AUTUMN = arrayOf("nature/tree_oak_fall", "nature/tree_default_fall")
+    private val PINES = arrayOf("nature/tree_pineDefaultA", "nature/tree_pineDefaultB", "nature/tree_pineRoundA", "nature/tree_pineRoundC", "nature/tree_pineRoundE", "town/tree", "town/tree-high", "survival/tree-tall")
+    private val PINES_FAR = arrayOf("nature/tree_pineSmallC", "nature/tree_pineSmallC", "nature/tree_pineGroundA", "nature/tree_pineTallA")
+    private val WOODLAND = arrayOf("nature/tree_pineTallA", "nature/tree_pineTallB", "nature/tree_pineTallC", "nature/tree_pineTallD", "nature/tree_tall", "nature/tree_default", "nature/tree_simple", "nature/tree_fat")
+    private val WOODLAND_FAR = arrayOf("nature/tree_fat", "nature/tree_simple", "nature/tree_small", "nature/tree_pineSmallC", "nature/tree_fat")
+    private val UNDERGROWTH = arrayOf("nature/plant_bush", "nature/plant_bushDetailed", "nature/plant_bushLarge", "nature/plant_flatShort")
+    private val BOULDERS = arrayOf("nature/stone_largeA", "nature/stone_largeB", "nature/stone_largeC", "nature/stone_largeD", "nature/stone_largeE", "nature/stone_largeF", "survival/rock-a", "survival/rock-b", "survival/rock-c")
+    private val CRAGS = arrayOf("nature/stone_tallA", "nature/stone_tallB", "nature/stone_tallC", "nature/stone_tallD", "town/rock-large", "town/rock-small", "town/rock-wide")
+    private val PEBBLES = arrayOf("nature/stone_smallA", "nature/stone_smallB", "nature/stone_smallFlatA", "nature/stone_largeC")
+    private val HOUSES = arrayOf("city/building-type-h", "city/building-type-i", "city/building-type-g", "city/building-type-a", "city/building-type-h", "city/building-type-i", "city/building-type-m", "city/building-type-c", "city/building-type-j", "city/building-type-s")
+    private val TUFTS = arrayOf("nature/grass_leafs", "nature/plant_bushSmall", "nature/grass_leafs")
+    private val FLOWERS = arrayOf("nature/flower_redA", "nature/flower_yellowA", "nature/flower_purpleA")
+    private val STUMPS = arrayOf("nature/stump_old", "nature/stump_round", "nature/stump_roundDetailed", "nature/stump_oldTall")
+    private val LOGS = arrayOf("nature/log_stack", "nature/log_stackLarge", "nature/log", "survival/tree-log", "survival/resource-wood")
+    private val CLUTTER = arrayOf("survival/box-large", "survival/box", "survival/bucket", "survival/resource-planks", "survival/barrel", "survival/box")
+    private val PARKED = arrayOf("car/van", "car/sedan")
+
+    /**
+     * Drops [m] at the builder's origin: turned by [turn], centred, its foot [sink] below the
+     * ground, scaled by ([sx], [sy], [sz]) along the model's own axes.
+     */
+    fun place(b: MeshBuilder, m: Model, st: ModelStyle, turn: Float, sx: Float, sy: Float, sz: Float, sink: Float = 0f) {
+        b.push()
+        b.translate(0f, 0f, -sink)
+        b.rotateZ(turn)
+        b.scale(sx, sy, sz)
+        b.model(m.main, st, (m.min[0] + m.max[0]) / 2f, (m.min[1] + m.max[1]) / 2f, m.min[2])
+        b.pop()
+    }
+
+    /** A model stood upright at a given height, a little wider or narrower by [girth]. */
+    private fun standing(b: MeshBuilder, lib: ModelLibrary, name: String, height: Float, girth: Float, turn: Float, sink: Float = 0.15f): Boolean {
+        val m = lib[name] ?: return false
+        val s = height / m.sizeZ
+        place(b, m, style, turn, s * girth, s * girth, s, sink)
+        return true
+    }
+
+    private fun pick(names: Array<String>, rng: Rng): String = names[rng.int(names.size)]
+
+    private fun fromLibrary(b: MeshBuilder, p: Prop, env: Environment, lib: ModelLibrary, rng: Rng): Boolean {
+        val k = p.scale
+        val st = style
+        st.env = env
+        st.shade = rng.range(0.9f, 1.08f)
+        st.leaf = leafTone(env, rng)
+        st.leafMix = 0.55f
+        val turn = rng.range(0f, M.TAU)
+        return when (p.kind) {
+            PropKind.TREE -> {
+                val autumn = env == Environment.COUNTRYSIDE && !p.far && rng.chance(0.06f)
+                if (autumn) st.leafMix = 0.1f
+                val name = if (autumn) pick(AUTUMN, rng) else pick(if (p.far) BROADLEAF_FAR else BROADLEAF, rng)
+                standing(b, lib, name, rng.range(6.5f, 9f) * k, rng.range(1.15f, 1.4f), turn, 0.3f)
+            }
+            PropKind.PINE -> {
+                if (p.far && env == Environment.FOREST && rng.chance(0.65f)) return false
+                st.leaf = intArrayOf(0x2a5230, 0x24482c, 0x315a34)[rng.int(3)]
+                st.leafMix = 0.7f
+                standing(b, lib, pick(if (p.far) PINES_FAR else PINES, rng), rng.range(8f, 11f) * k, rng.range(1.0f, 1.25f), turn, 0.3f)
+            }
+            PropKind.TALL_TREE -> {
+                // Deep in a wood only silhouettes show between the nearer trunks: half stay the plainest kind.
+                if (p.far && env == Environment.FOREST && rng.chance(0.65f)) return false
+                val name = pick(if (p.far) WOODLAND_FAR else WOODLAND, rng)
+                if (name.contains("pine")) { st.leaf = intArrayOf(0x2a5230, 0x24482c, 0x315a34)[rng.int(3)]; st.leafMix = 0.7f }
+                standing(b, lib, name, rng.range(11f, 15.5f) * k, rng.range(1.2f, 1.5f), turn, 0.4f)
+            }
+            PropKind.BUSH -> {
+                if (env == Environment.FOREST || rng.chance(0.35f)) standing(b, lib, pick(UNDERGROWTH, rng), rng.range(0.8f, 1.3f) * k, 1.25f, turn, 0.05f)
+                else false
+            }
+            PropKind.HEDGE -> {
+                val m = lib["town/hedge-large"] ?: return false
+                st.leaf = intArrayOf(0x3a6a2c, 0x33602a, 0x427232)[rng.int(3)]
+                st.leafMix = 0.75f
+                place(b, m, st, 0f, 4.35f / m.sizeX, 1.15f / m.sizeY, rng.range(1.35f, 1.7f) / m.sizeZ, 0.35f)
+                true
+            }
+            PropKind.FENCE -> {
+                val m = lib[if (rng.chance(0.75f)) "nature/fence_simple" else "nature/fence_planks"] ?: return false
+                // The model runs along its own y; ours run 4 m along x from the post at the origin.
+                b.push()
+                b.translate(2f, 0f, 0f)
+                place(b, m, st, M.PI / 2f, 1.15f / m.sizeZ * 0.7f, 4.08f / m.sizeY, 1.15f / m.sizeZ, 0.1f)
+                b.pop()
+                true
+            }
+            PropKind.HOUSE -> {
+                val m = lib[pick(HOUSES, rng)] ?: return false
+                st.shade = 1f
+                st.roof = intArrayOf(0x9a4a34, 0x7c3f30, 0x5a5a62, 0x8a5a3a, 0x6a4a3a)[rng.int(5)]
+                st.wall = intArrayOf(0xe2d8c0, 0xd9c9a8, 0xc9b79a, 0xe8e2d4, 0xcfc4b0)[rng.int(5)]
+                // Fronts face the model's +x; ours face +y, the road.
+                val s = rng.range(5.6f, 6.4f) * k
+                place(b, m, st, M.PI / 2f, s, s, s * 1.08f, 0.25f)
+                // A plinth, so the house sits on uneven ground.
+                b.color = 0x8a867c
+                b.box(0f, 0f, -1.2f, m.sizeY * s / 2f * 0.96f, m.sizeX * s / 2f * 0.96f, 1.05f)
+                true
+            }
+            PropKind.BOULDER -> {
+                val big = k > 1.5f && env == Environment.MOUNTAIN
+                val m = lib[pick(if (big && rng.chance(0.6f)) CRAGS else BOULDERS, rng)] ?: return false
+                val w = 2.4f * k / maxOf(m.sizeX, m.sizeY)
+                place(b, m, st, turn, w, w, w * rng.range(0.9f, 1.3f), 0.12f * k)
+                true
+            }
+            PropKind.SCREE -> {
+                for (i in 0 until 4) {
+                    val m = lib[pick(PEBBLES, rng)] ?: return false
+                    val w = rng.range(0.5f, 1.1f) * k / maxOf(m.sizeX, m.sizeY)
+                    b.push()
+                    b.translate(rng.range(-1.2f, 1.2f) * k, rng.range(-1.2f, 1.2f) * k, 0f)
+                    place(b, m, st, rng.range(0f, M.TAU), w, w, w, 0.04f)
+                    b.pop()
+                }
+                true
+            }
+            PropKind.GRASS -> {
+                st.leaf = M.mixRgb(TrackMesher.vergeColor(env, com.pacenote.core.track.Scenery.FIELDS), 0xb8c070, rng.range(0.1f, 0.4f))
+                st.leafMix = 0.92f
+                st.shade = rng.range(1.0f, 1.15f)
+                val flower = env == Environment.COUNTRYSIDE && rng.chance(0.1f)
+                if (flower) standing(b, lib, pick(FLOWERS, rng), rng.range(0.35f, 0.5f), 1.3f, turn, 0.02f)
+                else standing(b, lib, pick(TUFTS, rng), rng.range(0.28f, 0.5f) * k, rng.range(1.0f, 1.4f), turn, 0.04f)
+            }
+            PropKind.STUMP -> standing(b, lib, pick(STUMPS, rng), rng.range(0.5f, 0.9f) * k, 1.2f, turn, 0.05f)
+            PropKind.LOG_PILE -> {
+                val m = lib[pick(LOGS, rng)] ?: return false
+                val s = 2.6f * k / maxOf(m.sizeX, m.sizeY)
+                place(b, m, st, turn, s, s, s, 0.05f)
+                true
+            }
+            PropKind.CLUTTER -> {
+                val n = 2 + rng.int(3)
+                for (i in 0 until n) {
+                    val m = lib[pick(CLUTTER, rng)] ?: return false
+                    val s = rng.range(0.9f, 1.25f) / m.sizeZ.coerceAtLeast(0.2f) * 0.9f
+                    b.push()
+                    b.translate(rng.range(-1.3f, 1.3f), rng.range(-1.3f, 1.3f), 0f)
+                    place(b, m, st, rng.range(0f, M.TAU), s, s, s, 0.02f)
+                    b.pop()
+                }
+                true
+            }
+            PropKind.CART -> {
+                val m = lib[if (rng.chance(0.5f)) "town/cart" else "town/cart-high"] ?: return false
+                val s = 3.4f / maxOf(m.sizeX, m.sizeY)
+                place(b, m, st, turn, s, s, s, 0.03f)
+                true
+            }
+            PropKind.TRACTOR -> {
+                val m = lib["car/tractor"] ?: return false
+                val s = 3.6f / m.sizeX
+                st.shade = 0.95f
+                place(b, m, st, turn, s, s, s, 0.03f)
+                true
+            }
+            PropKind.PARKED_CAR -> {
+                val m = lib[pick(PARKED, rng)] ?: return false
+                val s = 4.2f / m.sizeX
+                st.shade = 0.92f
+                place(b, m, st, 0f, s, s, s, 0.02f)
+                true
+            }
+            PropKind.LAMP -> {
+                val m = lib["town/lantern"] ?: return false
+                val s = 3.6f / m.sizeZ
+                place(b, m, st, 0f, s * 1.2f, s * 1.2f, s, 0.1f)
+                // The lit pane, glowing after dark.
+                b.material = Material.LAMP
+                b.variation = 0f
+                b.color = 0xf2d9a0
+                b.box(0f, 0f, 3.6f * 0.88f - 0.1f, 0.13f, 0.13f, 0.16f)
+                b.material = Material.PLAIN
+                true
+            }
+            PropKind.SIGN -> {
+                val m = lib[if (rng.chance(0.5f)) "survival/signpost" else "nature/sign"] ?: return false
+                val s = 1.9f / m.sizeZ
+                place(b, m, st, turn, s, s, s, 0.1f)
+                true
+            }
+            PropKind.CAMP -> {
+                val tent = lib[if (rng.chance(0.5f)) "nature/tent_detailedOpen" else "survival/tent"] ?: return false
+                val s = 2.0f / tent.sizeZ
+                place(b, tent, st, turn, s, s, s, 0.03f)
+                val fire = lib["nature/campfire_stones"]
+                if (fire != null) {
+                    b.push()
+                    b.translate(kotlin.math.cos(turn) * 3.2f, kotlin.math.sin(turn) * 3.2f, 0f)
+                    val f = 1.3f / maxOf(fire.sizeX, fire.sizeY)
+                    place(b, fire, st, 0f, f, f, f, 0.02f)
+                    b.pop()
+                }
+                true
+            }
+            PropKind.CROPS -> {
+                val m = lib["nature/crops_cornStageD"] ?: return false
+                st.leafMix = 0.3f
+                val s = rng.range(1.3f, 1.8f) / m.sizeZ
+                place(b, m, st, turn, s * 1.5f, s * 1.5f, s, 0.02f)
+                true
+            }
+            else -> false
+        }
     }
 
     private fun leaf(rng: Rng, env: Environment): Int {

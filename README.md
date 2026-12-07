@@ -16,6 +16,10 @@ second late, smoothly, and sends back calls and cabin chores. There are never tw
 | --- | --- | --- |
 | ![Farm](docs/screens/3d-farm_03_in_right.png) | ![Pass](docs/screens/3d-pass_02_wall_and_cliff.png) | ![Wood](docs/screens/3d-wood_08_gate_flare.png) |
 
+| Driver's seat camera | Before and after the Kenney models |
+| --- | --- |
+| ![Cockpit](docs/screens/3d-cockpit-farm.png) | ![Before and after](docs/screens/3d-before-after.png) |
+
 | Room, host side | Solo, with a computer navigator |
 | --- | --- |
 | ![Lobby](docs/screens/lobby-host-ready.png) | ![Solo](docs/screens/solo-driving.png) |
@@ -39,7 +43,7 @@ Wi-Fi ya da mobil veri fark etmez; iki telefonun aynı ağda olması gerekmez.
 
 **Driver.** Slide a thumb left or right anywhere on the left half to steer; the further from where
 the thumb landed, the more lock. Gas and brake are the big pads bottom right, the handbrake sits
-above the brake. The camera button swaps between a chase camera and the bonnet. On a keyboard:
+above the brake. The camera button cycles through the driver's seat (the default), behind the car and the bonnet. On a keyboard:
 A/D or arrows steer, W gas, S brake, Space handbrake, C camera, P pause.
 
 **Navigator.** The map shows the road ahead and how far the driver can see. The roadbook lists
@@ -73,7 +77,11 @@ this was made for works from a phone, so the project continues on what it alread
 the Android SDK, built and tested in a cloud container, with the APK committed for download.
 
 - **3D:** OpenGL ES 3.0 written directly, behind a small `Gl` interface so the same renderer runs
-  in desktop tests (through LWJGL) and on the phone. Stylised, flat-shaded, no textures.
+  in desktop tests (through LWJGL) and on the phone. Cars, trees, rocks, fences, houses and
+  animals are Kenney's CC0 model packs (`third_party/kenney/`), converted at build time into one
+  compact file (`app/src/main/assets/models/models.bin`, `./gradlew :render:convertModels`), so the
+  phone never parses glTF or decodes images. The driver's-seat view has a modelled cabin with a
+  steering wheel that turns with the front wheels.
 - **Physics:** a world-space bicycle model with weight transfer, tyre slip curves per surface,
   handbrake on the rear axle, simple suspension (roll, pitch, heave) and collision response.
 - **Online:** a small Node relay (`server/`) that pairs two phones by room code and passes
@@ -133,15 +141,16 @@ write listenable WAVs to `audio/build/demo/`.
 
 ## What has and has not been checked
 
-Checked here, on the build machine: 642 automated tests pass (core 421, online 48, audio 51,
-render 39, app 29) and the relay's own 54; Android lint reports no errors; the debug APK builds.
+Checked here, on the build machine: 600 automated tests pass (core 421, online 48, audio 51,
+render 51, app 29) and the relay's own 54; Android lint reports no errors; the debug APK builds.
 
 - Two phones over the internet were simulated by two app instances on the JVM talking through the
   real relay process: making a room, joining by code, stage choice reaching the guest, Ready,
   Start, the guest's phone following the host's car (within 12 m, without simulating its own),
   calls and cabin chores reaching the driver, the same result on both phones, back to the room,
   leaving, a wrong code, and the stage being held when the connection drops.
-- The 3D renderer's real GLSL ran on Mesa (OpenGL ES 3.2) offscreen, and 64 frames were looked at.
+- The 3D renderer's real GLSL ran on Mesa (OpenGL ES 3.2) offscreen, and over 100 frames were
+  looked at: every stage in all three cameras, each condition, each car, the open door.
 - The audio mixer was checked by measurement (levels, spectra, speed, no allocation), not by ear;
   WAVs are in `audio/build/demo/`.
 
@@ -158,5 +167,6 @@ crew's runs, not from people.
 ## Credits
 
 Type is Barlow and Barlow Condensed by Jeremy Tribby, under the SIL Open Font License
-(`licenses/Barlow-OFL.txt`). The game, its stages, cars, characters, sounds and art are original
-and made in code; nothing is taken from any other game.
+(`licenses/Barlow-OFL.txt`). 3D models are by Kenney (www.kenney.nl), released under CC0
+(`third_party/kenney/LICENSE.txt`). The game, its stages, characters and sounds are original;
+nothing is taken from any other game.

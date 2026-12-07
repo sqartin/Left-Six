@@ -9,8 +9,13 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
-enum class PropKind {
-    TREE, PINE, TALL_TREE, BUSH, HEDGE, FENCE, HAY, HOUSE, BARN, CHURCH, STONE_WALL, TROUGH, BOULDER, SCREE, SHED,
+enum class PropKind(
+    /** Small enough to be left out of the distance: drawn only near the car. */
+    val detail: Boolean = false,
+) {
+    TREE, PINE, TALL_TREE, BUSH(true), HEDGE, FENCE, HAY, HOUSE, BARN, CHURCH, STONE_WALL, TROUGH(true), BOULDER, SCREE(true), SHED,
+    // Dressing drawn only from the model library.
+    GRASS(true), STUMP(true), LOG_PILE(true), CLUTTER(true), CART, TRACTOR, PARKED_CAR, LAMP, SIGN(true), CAMP, CROPS(true),
 }
 
 /**
@@ -90,6 +95,17 @@ class SceneryPlacer(private val terrain: Terrain, private val density: Float = 1
             for (k in 0 until count) add(PropKind.HAY, i, side, d + k * 2.1f, rng.range(-3f, 3f), rng.range(0f, 3.14f), 1f, 0.9f, rng)
         }
         if (thin(rng, 0.03f)) add(PropKind.BUSH, i, side, rng.range(near + 1.5f, 18f), 0f, rng.range(0f, 6.28f), rng.range(0.7f, 1.2f), 0.9f, rng)
+        tufts(i, side, edge, rng, 0.25f)
+        if (thin(rng, 0.004f)) add(PropKind.SIGN, i, side, near + 0.9f, 0f, 0f, 1f, 0.3f, rng)
+        if (thin(rng, 0.003f)) add(PropKind.CAMP, i, side, near + rng.range(6f, 12f), 0f, 0f, 1f, 3.6f, rng)
+    }
+
+    /** Rough grass and weeds where the mown verge ends. */
+    private fun tufts(i: Int, side: Int, edge: Edge, rng: Rng, p: Float) {
+        if (edge == Edge.WALL) return
+        val foot = terrain.clearance(i, side) + MARGIN + 0.35f
+        if (thin(rng, p)) add(PropKind.GRASS, i, side, foot + rng.range(0f, 1.2f), rng.range(-1f, 1f), 0f, rng.range(0.8f, 1.3f), 0.3f, rng)
+        if (thin(rng, p * 0.6f)) add(PropKind.GRASS, i, side, foot + rng.range(1.2f, 5f), rng.range(-1f, 1f), 0f, rng.range(0.9f, 1.6f), 0.3f, rng)
     }
 
     private fun village(i: Int, side: Int, edge: Edge, near: Float, rng: Rng) {
@@ -100,7 +116,7 @@ class SceneryPlacer(private val terrain: Terrain, private val density: Float = 1
                 lastBuildingS[side] = s + 12f
             }
         }
-        if (edge != Edge.CLIFF && s - lastBuildingS[side] > 13f && rng.chance(0.55f)) {
+        if (edge != Edge.CLIFF && s - lastBuildingS[side] > 14f && rng.chance(0.5f)) {
             val setback = rng.range(8.5f, 13f)
             if (add(PropKind.HOUSE, i, side, near + setback, 0f, rng.range(-0.12f, 0.12f), rng.range(0.9f, 1.15f), 5.2f, rng, facing = true)) lastBuildingS[side] = s
         }
@@ -108,6 +124,11 @@ class SceneryPlacer(private val terrain: Terrain, private val density: Float = 1
         if (thin(rng, 0.04f)) add(PropKind.TREE, i, side, rng.range(near + 14f, 40f), 0f, rng.range(0f, 6.28f), rng.range(0.9f, 1.3f), 1.6f, rng)
         if (thin(rng, 0.05f)) add(treeKind(rng), i, side, rng.range(34f, 90f), 0f, rng.range(0f, 6.28f), rng.range(0.9f, 1.5f), 1.6f, rng, far = true)
         if (thin(rng, 0.04f)) add(PropKind.BUSH, i, side, rng.range(near + 1.6f, 7f), 0f, rng.range(0f, 6.28f), rng.range(0.6f, 1f), 0.9f, rng)
+        // Street lamps down one side, the odd parked car and a market cart.
+        if (side == 0 && i % 12 == 5 && edge != Edge.CLIFF) add(PropKind.LAMP, i, side, near + 1.6f, 0f, 0f, 1f, 0.3f, rng)
+        if (edge == Edge.BANK && rng.chance(0.015f)) add(PropKind.PARKED_CAR, i, side, near + 4.2f, 0f, rng.range(-0.15f, 0.15f), 1f, 2.3f, rng)
+        if (edge == Edge.BANK && rng.chance(0.02f)) add(PropKind.CLUTTER, i, side, near + 3.2f, 0f, 0f, 1f, 1.9f, rng)
+        tufts(i, side, edge, rng, 0.2f)
     }
 
     private fun farm(i: Int, side: Int, edge: Edge, near: Float, rng: Rng) {
@@ -124,6 +145,16 @@ class SceneryPlacer(private val terrain: Terrain, private val density: Float = 1
         }
         if (thin(rng, 0.035f)) add(PropKind.TREE, i, side, rng.range(near + 5f, 30f), 0f, rng.range(0f, 6.28f), rng.range(0.9f, 1.4f), 1.6f, rng)
         if (thin(rng, 0.05f)) add(treeKind(rng), i, side, rng.range(30f, 95f), 0f, rng.range(0f, 6.28f), rng.range(0.9f, 1.5f), 1.6f, rng, far = true)
+        if (edge != Edge.CLIFF && rng.chance(0.004f)) add(PropKind.TRACTOR, i, side, near + rng.range(4f, 9f), 0f, 0f, 1f, 2.4f, rng)
+        if (edge != Edge.CLIFF && rng.chance(0.006f)) add(PropKind.CART, i, side, near + rng.range(3f, 8f), 0f, 0f, 1f, 2.2f, rng)
+        if (rng.chance(0.02f)) add(PropKind.CLUTTER, i, side, near + rng.range(2.5f, 6f), 0f, 0f, 1f, 1.9f, rng)
+        if (thin(rng, 0.02f)) add(PropKind.LOG_PILE, i, side, near + rng.range(2f, 7f), 0f, 0f, rng.range(0.8f, 1.2f), 1.5f, rng)
+        if (thin(rng, 0.012f)) {
+            // A strip of standing crop.
+            val d = rng.range(near + 5f, 20f)
+            for (k in 0 until 2) add(PropKind.CROPS, i, side, d + k * 1.6f, rng.range(-0.6f, 0.6f), 0f, 1f, 0.8f, rng)
+        }
+        tufts(i, side, edge, rng, 0.22f)
     }
 
     private fun rock(i: Int, side: Int, near: Float, rng: Rng) {
@@ -131,6 +162,8 @@ class SceneryPlacer(private val terrain: Terrain, private val density: Float = 1
         if (thin(rng, 0.08f)) add(PropKind.SCREE, i, side, rng.range(near + 0.5f, 22f), rng.range(-1f, 1f), rng.range(0f, 6.28f), rng.range(0.7f, 1.3f), 1.6f, rng)
         if (thin(rng, 0.035f)) add(PropKind.PINE, i, side, rng.range(near + 2f, 34f), 0f, rng.range(0f, 6.28f), rng.range(0.7f, 1.25f), 1.3f, rng)
         if (thin(rng, 0.05f)) add(if (rng.chance(0.5f)) PropKind.PINE else PropKind.BOULDER, i, side, rng.range(34f, 100f), 0f, rng.range(0f, 6.28f), rng.range(1f, 2.4f), 2.2f, rng, far = true)
+        tufts(i, side, terrain.edgeAt(i, side), rng, 0.18f)
+        if (thin(rng, 0.012f)) add(PropKind.STUMP, i, side, rng.range(near + 1f, 10f), 0f, 0f, 1f, 0.6f, rng)
     }
 
     private fun woods(i: Int, side: Int, edge: Edge, near: Float, rng: Rng) {
@@ -138,10 +171,13 @@ class SceneryPlacer(private val terrain: Terrain, private val density: Float = 1
         val front = if (edge == Edge.BANK) 3.7f else near
         if (rng.chance(0.42f)) add(PropKind.TALL_TREE, i, side, front + rng.range(0f, 2.2f), rng.range(-0.8f, 0.8f), rng.range(0f, 6.28f), rng.range(0.85f, 1.3f), 0.42f, rng)
         if (rng.chance(0.5f)) add(if (rng.chance(0.3f)) PropKind.PINE else PropKind.TALL_TREE, i, side, front + rng.range(3f, 10f), rng.range(-0.9f, 0.9f), rng.range(0f, 6.28f), rng.range(0.9f, 1.4f), 0.5f, rng)
-        if (thin(rng, 0.7f)) add(if (rng.chance(0.4f)) PropKind.PINE else PropKind.TALL_TREE, i, side, front + rng.range(10f, 24f), rng.range(-1f, 1f), rng.range(0f, 6.28f), rng.range(0.9f, 1.5f), 0.6f, rng, far = true)
-        if (thin(rng, 0.8f)) add(if (rng.chance(0.5f)) PropKind.PINE else PropKind.TALL_TREE, i, side, front + rng.range(24f, 60f), rng.range(-1f, 1f), rng.range(0f, 6.28f), rng.range(1f, 1.6f), 0.6f, rng, far = true)
+        if (thin(rng, 0.55f)) add(if (rng.chance(0.4f)) PropKind.PINE else PropKind.TALL_TREE, i, side, front + rng.range(10f, 24f), rng.range(-1f, 1f), rng.range(0f, 6.28f), rng.range(1.0f, 1.5f), 0.6f, rng, far = true)
+        if (thin(rng, 0.5f)) add(if (rng.chance(0.5f)) PropKind.PINE else PropKind.TALL_TREE, i, side, front + rng.range(24f, 60f), rng.range(-1f, 1f), rng.range(0f, 6.28f), rng.range(1.2f, 1.7f), 0.6f, rng, far = true)
         if (thin(rng, 0.14f)) add(PropKind.BUSH, i, side, front + rng.range(0.9f, 6f), rng.range(-1f, 1f), rng.range(0f, 6.28f), rng.range(0.5f, 0.9f), 0.8f, rng)
         if (thin(rng, 0.02f)) add(PropKind.BOULDER, i, side, front + rng.range(1.5f, 9f), 0f, rng.range(0f, 6.28f), rng.range(0.5f, 0.9f), 1.2f, rng)
+        if (thin(rng, 0.03f)) add(PropKind.STUMP, i, side, front + rng.range(0.5f, 7f), rng.range(-1f, 1f), 0f, rng.range(0.8f, 1.3f), 0.6f, rng)
+        if (thin(rng, 0.015f)) add(PropKind.LOG_PILE, i, side, front + rng.range(1.5f, 6f), 0f, 0f, rng.range(0.8f, 1.2f), 1.5f, rng)
+        tufts(i, side, edge, rng, 0.15f)
     }
 
     private fun treeKind(rng: Rng): PropKind = when (env) {

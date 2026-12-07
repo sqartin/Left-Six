@@ -29,6 +29,8 @@ object Material {
     const val NO_SNOW = 11
     /** Car paint: tinted by the body colour uniform and dulled by damage. */
     const val PAINT = 12
+    /** A lamp: dark by day, lit when the sky is dark. */
+    const val LAMP = 13
 }
 
 /**
@@ -388,6 +390,24 @@ class MeshBuilder(initialVertices: Int = 1024) {
             col[count] = other.col[i]
             mat[count] = other.mat[i]
             count++
+        }
+    }
+
+    /** Appends, unmoved, those of another builder's triangles that lie wholly at or ahead of [x]. */
+    fun appendAhead(other: MeshBuilder, x: Float) {
+        ensure(other.count)
+        var i = 0
+        while (i + 2 < other.count) {
+            if (other.pos[i * 3] >= x && other.pos[i * 3 + 3] >= x && other.pos[i * 3 + 6] >= x) {
+                for (j in i until i + 3) {
+                    System.arraycopy(other.pos, j * 3, pos, count * 3, 3)
+                    System.arraycopy(other.nrm, j * 3, nrm, count * 3, 3)
+                    col[count] = other.col[j]
+                    mat[count] = other.mat[j]
+                    count++
+                }
+            }
+            i += 3
         }
     }
 

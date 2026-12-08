@@ -18,6 +18,9 @@ abstract class Screen(protected val activity: MainActivity, val view: View) {
     /** Whether the shared 3D stage (the [Backdrop]) stands behind this screen. */
     open val usesBackdrop: Boolean get() = true
 
+    /** The banner strip at this screen's foot, on the few screens that have one. */
+    open val banner: com.pacenote.rally.ads.BannerSlot? get() = null
+
     /** Called once per display frame while this screen is showing. */
     open fun frame(dt: Float) = Unit
 

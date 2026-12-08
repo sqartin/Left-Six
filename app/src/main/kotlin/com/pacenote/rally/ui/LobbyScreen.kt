@@ -27,13 +27,15 @@ import com.pacenote.rally.ui.Ui.spring
  */
 class LobbyScreen(activity: MainActivity) : Screen(activity, FrameLayout(activity)) {
     private val frame = Ui.Scaffold(activity, activity.getString(R.string.lobby_title), { activity.showMenu() }, leftShade = 0xE8, bottomShade = 0x90)
+    override val banner = com.pacenote.rally.ads.BannerSlot(activity, activity.ads)
     private val code: TextView
     private val link: TextView
     private val you = Player()
     private val them = Player()
     private val seats: TextView
     private val swap: TextView
-    private val picker = StagePicker(activity) { activity.session }
+    private val compact = Ui.compact(activity)
+    private val picker = StagePicker(activity, slim = compact) { activity.session }
     private val car: Ui.Chooser
     private val act: TextView
     private val hint: TextView
@@ -43,7 +45,7 @@ class LobbyScreen(activity: MainActivity) : Screen(activity, FrameLayout(activit
         val c = activity
         (view as FrameLayout).addView(frame.root, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         (frame.header.getChildAt(0)).contentDescription = c.getString(R.string.lobby_leave)
-        frame.reserveBanner(com.pacenote.rally.ads.BannerSlot(c, activity.ads))
+        frame.reserveBanner(banner)
 
         // --- the room, on the left
         val room = Ui.column(c)
@@ -84,8 +86,14 @@ class LobbyScreen(activity: MainActivity) : Screen(activity, FrameLayout(activit
         val conditions = Flow(c, 10f)
         conditions.addView(picker.time.view)
         conditions.addView(picker.weather.view)
-        run.add(conditions)
-        run.add(picker.cards, top = 10f)
+        if (compact) {
+            // A short screen with a banner: the stage first, so its cards are in sight without scrolling.
+            run.add(picker.cards)
+            run.add(conditions, top = 10f)
+        } else {
+            run.add(conditions)
+            run.add(picker.cards, top = 10f)
+        }
         car = Ui.Chooser(c, R.string.setup_car) { by ->
             activity.session?.let { it.selectCar(SetupPanel.wrap(it.setup.car + by, Garage.cars.size)) }
         }

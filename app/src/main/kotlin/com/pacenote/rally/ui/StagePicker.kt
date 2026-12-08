@@ -29,8 +29,9 @@ import java.util.Locale
  * The stage, the light and the weather for the next run, as the solo screen and the online room
  * both show them: a row of stage cards to swipe through and tap, and the light and weather as
  * two segmented choices. Whoever is not in charge sees the same, without being able to change it.
+ * [slim] cards, for a short screen with a banner, leave out the line of length and surface.
  */
-class StagePicker(private val activity: MainActivity, private val session: () -> Session?) {
+class StagePicker(private val activity: MainActivity, private val slim: Boolean = false, private val session: () -> Session?) {
     private val c: Context = activity
     val cards = HorizontalScrollView(c).apply {
         isHorizontalScrollBarEnabled = false
@@ -117,7 +118,8 @@ class StagePicker(private val activity: MainActivity, private val session: () ->
 
         init {
             view.add(name)
-            view.add(facts, top = 1f)
+            // Slim cards (a short screen with a banner) leave out the length and surface line.
+            if (!slim) view.add(facts, top = 1f)
             view.addView(road, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 10f)).apply { topMargin = Ui.dp(c, 7f) })
             val line = Ui.row(c)
             line.addView(medal, LinearLayout.LayoutParams(Ui.dp(c, 10f), Ui.dp(c, 10f)).apply { marginEnd = Ui.dp(c, 7f) })

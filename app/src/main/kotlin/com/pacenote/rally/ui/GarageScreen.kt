@@ -27,17 +27,19 @@ import kotlin.math.roundToInt
  */
 class GarageScreen(activity: MainActivity) : Screen(activity, FrameLayout(activity)) {
     private val frame = Ui.Scaffold(activity, activity.getString(R.string.garage_title), { activity.showMenu() })
+    override val banner = com.pacenote.rally.ads.BannerSlot(activity, activity.ads)
     private val tabs = ArrayList<TextView>()
     private val blurb: TextView
     private val bars = ArrayList<Bar>()
     private val swatches = ArrayList<View>()
     private val drive: TextView
     private val next: TextView
+    private val compact = Ui.compact(activity)
 
     init {
         val c = activity
         (view as FrameLayout).addView(frame.root, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        frame.reserveBanner(com.pacenote.rally.ads.BannerSlot(c, activity.ads))
+        frame.reserveBanner(banner)
         val left = Ui.column(c)
 
         val names = Ui.row(c)
@@ -61,7 +63,8 @@ class GarageScreen(activity: MainActivity) : Screen(activity, FrameLayout(activi
             alpha = 0.88f
             maxWidth = Ui.dp(c, 360f)
         }
-        left.add(blurb, top = 2f, wide = false)
+        // On a short screen the banner has the room of the car's one-line description.
+        if (!compact) left.add(blurb, top = 2f, wide = false)
 
         val stats = Ui.column(c)
         bars += Bar(R.string.garage_power, { it.power }, { c.getString(R.string.garage_kw, (it.power / 1000f).roundToInt()) })
@@ -69,9 +72,9 @@ class GarageScreen(activity: MainActivity) : Screen(activity, FrameLayout(activi
         bars += Bar(R.string.garage_agility, { 1f / it.yawInertia }, { "" })
         bars += Bar(R.string.garage_stability, { it.catchAssist }, { "" })
         for ((i, b) in bars.withIndex()) stats.add(b.view, top = if (i == 0) 0f else 2f, wide = false)
-        left.add(stats, top = 8f, wide = false)
+        left.add(stats, top = if (compact) 4f else 8f, wide = false)
         drive = Ui.shadowed(Ui.text(c, R.style.Text_Status))
-        left.add(drive, top = 6f, wide = false)
+        left.add(drive, top = if (compact) 2f else 6f, wide = false)
         frame.body.addView(left, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START))
 
         val bottom = Ui.row(c)
@@ -165,7 +168,7 @@ class GarageScreen(activity: MainActivity) : Screen(activity, FrameLayout(activi
                 setTextColor(activity.getColor(R.color.headlamp))
                 alpha = 0.85f
             }
-            view.addView(name, LinearLayout.LayoutParams(Ui.dp(activity, 82f), Ui.dp(activity, 26f)))
+            view.addView(name, LinearLayout.LayoutParams(Ui.dp(activity, 82f), Ui.dp(activity, if (compact) 22f else 26f)))
             holder.background = GradientDrawable().apply { setColor(0x40F3EBDD) }
             holder.addView(fill, FrameLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT))
             for (m in marks) holder.addView(m, FrameLayout.LayoutParams(Ui.dp(activity, 2f), ViewGroup.LayoutParams.MATCH_PARENT))

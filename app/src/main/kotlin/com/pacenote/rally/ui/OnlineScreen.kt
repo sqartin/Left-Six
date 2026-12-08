@@ -22,6 +22,7 @@ import com.pacenote.rally.ui.Ui.add
  */
 class OnlineScreen(activity: MainActivity, message: String? = null) : Screen(activity, FrameLayout(activity)) {
     private val frame = Ui.Scaffold(activity, activity.getString(R.string.online_title), { activity.showMenu() })
+    override val banner = com.pacenote.rally.ads.BannerSlot(activity, activity.ads)
     private val name: EditText
     private val code: EditText
     private val status: TextView
@@ -30,7 +31,7 @@ class OnlineScreen(activity: MainActivity, message: String? = null) : Screen(act
         val c = activity
         val p = activity.prefs
         (view as FrameLayout).addView(frame.root, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        frame.reserveBanner(com.pacenote.rally.ads.BannerSlot(c, activity.ads))
+        frame.reserveBanner(banner)
 
         val top = Ui.column(c)
         top.add(Ui.shadowed(Ui.text(c, R.style.Text_Body, c.getString(R.string.online_blurb))).apply {

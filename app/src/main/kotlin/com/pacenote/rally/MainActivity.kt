@@ -269,11 +269,13 @@ class MainActivity : Activity(), Choreographer.FrameCallback {
 
     private fun show(next: Screen) {
         screen?.onLeave()
+        screen?.banner?.let { ads.removeBanner(it) }
         currentFocus?.let { getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(it.windowToken, 0) }
         for (i in root.childCount - 1 downTo 0) if (root.getChildAt(i) !== backdrop.view) root.removeViewAt(i)
         screen = next
         if (next.usesBackdrop) backdrop.attach(root) else backdrop.detach()
         root.addView(next.view)
+        next.banner?.let { ads.showBanner(it) }
         next.setInsets(insets[0], insets[1], insets[2], insets[3])
         enter(next.view)
     }
@@ -384,6 +386,7 @@ class MainActivity : Activity(), Choreographer.FrameCallback {
     override fun onDestroy() {
         background.removeCallbacks(keepAlive)
         screen?.onLeave()
+        screen?.banner?.let { ads.removeBanner(it) }
         backdrop.detach()
         endSession()
         sound?.release()

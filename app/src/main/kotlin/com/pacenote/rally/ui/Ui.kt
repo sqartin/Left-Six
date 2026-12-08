@@ -43,6 +43,14 @@ import com.pacenote.rally.R
 object Ui {
     fun dp(c: Context, value: Float): Int = (value * c.resources.displayMetrics.density + 0.5f).toInt()
 
+    /**
+     * A short screen (a phone held sideways) where a banner takes part of the foot: the screens
+     * with one leave out a line or two of description so every control still has its room.
+     */
+    fun compact(c: Context): Boolean = c.resources.configuration.screenHeightDp < COMPACT_BELOW_DP
+
+    private const val COMPACT_BELOW_DP = 480
+
     fun text(c: Context, style: Int, value: CharSequence = ""): TextView =
         TextView(c, null, 0, style).apply { text = value }
 

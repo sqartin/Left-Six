@@ -20,8 +20,10 @@ import com.pacenote.rally.ui.Ui.spring
  */
 class SoloScreen(activity: MainActivity) : Screen(activity, FrameLayout(activity)) {
     private val frame = Ui.Scaffold(activity, "", { activity.showMenu() })
+    override val banner = com.pacenote.rally.ads.BannerSlot(activity, activity.ads)
     private val about: TextView
-    private val picker = StagePicker(activity) { activity.session }
+    private val compact = Ui.compact(activity)
+    private val picker = StagePicker(activity, slim = compact) { activity.session }
     private val navigator: Ui.Chooser
     private val car: Ui.Chooser
     private val start: TextView
@@ -30,7 +32,7 @@ class SoloScreen(activity: MainActivity) : Screen(activity, FrameLayout(activity
     init {
         val c = activity
         (view as FrameLayout).addView(frame.root, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        frame.reserveBanner(com.pacenote.rally.ads.BannerSlot(c, activity.ads))
+        frame.reserveBanner(banner)
         val body = frame.body
 
         about = Ui.shadowed(Ui.text(c, R.style.Text_Body)).apply {
@@ -101,7 +103,8 @@ class SoloScreen(activity: MainActivity) : Screen(activity, FrameLayout(activity
         if (frame.title.text.toString() != stage.name) frame.title.text = stage.name
         if (about.text.toString() != stage.summary) about.text = stage.summary
         val p = activity.prefs.personality
-        navigator.show(p.label, p.blurb)
+        // On a short screen the banner has the room the navigator's description had.
+        navigator.show(p.label, if (compact) null else p.blurb)
         car.show(Garage.car(s.setup.car).name)
         picker.refresh(accent)
         activity.backdrop.show(stage.index, s.setup.car, activity.prefs.paintColor, s.setup.time, s.setup.weather)

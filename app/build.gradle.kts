@@ -1,7 +1,8 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.util.Properties
 
-// Google's published AdMob test IDs: safe to ship in a test build, they never pay out.
+// Google's published AdMob test IDs: they serve labelled test ads that never pay out.
+// The same IDs are in ads/AdUnits.kt.
 val TEST_APP_ID = "ca-app-pub-3940256099942544~3347511713"
 val TEST_BANNER = "ca-app-pub-3940256099942544/9214589741"
 val TEST_INTERSTITIAL = "ca-app-pub-3940256099942544/1033173712"
@@ -32,12 +33,8 @@ android {
         targetSdk = 36
         versionCode = 2
         versionName = "0.2.0"
-
-        // AdMob. Google's own test IDs unless the owner passes real ones as Gradle properties
-        // (-PadmobAppId=... or the same keys in gradle.properties / local.properties); see README, "Ads".
-        manifestPlaceholders["admobAppId"] = adProperty("admobAppId", TEST_APP_ID)
-        buildConfigField("String", "AD_BANNER", "\"${adProperty("admobBanner", TEST_BANNER)}\"")
-        buildConfigField("String", "AD_INTERSTITIAL", "\"${adProperty("admobInterstitial", TEST_INTERSTITIAL)}\"")
+        // AdMob IDs are set per build type below: debug always on Google's test IDs, release on the
+        // owner's (gradle.properties, -P or local.properties: admobAppId, admobBanner, admobInterstitial).
     }
 
     buildFeatures {
@@ -45,7 +42,19 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Debug builds and every test stay on Google's test IDs, whatever the properties say,
+            // so testing never requests a real ad.
+            manifestPlaceholders["admobAppId"] = TEST_APP_ID
+            buildConfigField("String", "AD_BANNER", "\"$TEST_BANNER\"")
+            buildConfigField("String", "AD_INTERSTITIAL", "\"$TEST_INTERSTITIAL\"")
+        }
         release {
+            // The owner's IDs; each falls back to Google's test ID when not given. A release build
+            // left on the test interstitial requests no interstitials at all (ads/AdUnits.kt).
+            manifestPlaceholders["admobAppId"] = adProperty("admobAppId", TEST_APP_ID)
+            buildConfigField("String", "AD_BANNER", "\"${adProperty("admobBanner", TEST_BANNER)}\"")
+            buildConfigField("String", "AD_INTERSTITIAL", "\"${adProperty("admobInterstitial", TEST_INTERSTITIAL)}\"")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))

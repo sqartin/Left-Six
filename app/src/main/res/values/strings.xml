@@ -286,6 +286,8 @@
     <string name="section_sound">Sound</string>
     <string name="section_you">You</string>
     <string name="section_picture">Picture</string>
+    <string name="privacy_options">Privacy options</string>
+    <string name="privacy_options_about">Change what you agreed to about ads and your data.</string>
     <string name="steering_buttons_short">Buttons</string>
     <string name="steering_slide_short">Slide</string>
     <string name="hud_minimal_short">Minimal</string>

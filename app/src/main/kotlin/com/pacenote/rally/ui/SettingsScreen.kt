@@ -33,6 +33,8 @@ class SettingsScreen(activity: MainActivity) : Screen(activity, FrameLayout(acti
     private val haptics: Ui.Toggle
     private val graphics: Ui.Segmented
     private val graphicsNote: TextView
+    /** Only where the consent rules ask for a way back to the ad choice (UMP says so). */
+    private val privacy: LinearLayout
 
     init {
         val c = activity
@@ -81,6 +83,12 @@ class SettingsScreen(activity: MainActivity) : Screen(activity, FrameLayout(acti
         driving.add(heading(R.string.section_you), top = 18f, wide = false)
         driving.add(Ui.label(c, c.getString(R.string.label_name)), top = 4f)
         driving.add(name, top = 4f)
+        privacy = Ui.column(c)
+        privacy.add(Ui.label(c, c.getString(R.string.privacy_options_about)))
+        privacy.add(Ui.button(c, false, R.string.privacy_options) {
+            activity.ads.showPrivacyOptions(activity) { refreshPrivacy() }
+        }, top = 6f, wide = false)
+        driving.add(privacy, top = 14f)
 
         val sound = Ui.column(c)
         sound.add(heading(R.string.section_sound), wide = false)
@@ -114,7 +122,13 @@ class SettingsScreen(activity: MainActivity) : Screen(activity, FrameLayout(acti
         }
         frame.body.addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         refresh()
+        refreshPrivacy()
     }
+
+    // The answer about consent can come in after the screen opens.
+    override fun frame(dt: Float) = refreshPrivacy()
+
+    private fun refreshPrivacy() = privacy.showIf(activity.ads.privacyOptionsRequired)
 
     private fun heading(words: Int) = Ui.shadowed(Ui.text(activity, R.style.Text_Heading, activity.getString(words))).apply {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)

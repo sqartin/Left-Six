@@ -58,6 +58,8 @@ class PlaytestFlowTest {
         ShadowChoreographer.setPaused(true)
         MainActivity.worldFactory = null
         MainActivity.soundFactory = null
+        // No ad SDK in the tests: a fake that only counts.
+        MainActivity.adsFactory = { FakeAds() }
         MainActivity.transitions = false
         controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         activity = controller.get().also { opened += it; settle(it) }

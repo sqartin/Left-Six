@@ -44,6 +44,8 @@ class VoiceChatTest {
         ShadowChoreographer.setPaused(true)
         MainActivity.worldFactory = null
         MainActivity.soundFactory = null
+        // No ad SDK in the tests: a fake that only counts.
+        MainActivity.adsFactory = { FakeAds() }
         activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         voice = activity.voice
     }

@@ -39,6 +39,9 @@ class AdMobAds(context: Context) : Ads {
     private var interstitial: InterstitialAd? = null
     private var loading = false
 
+    /** Off in a release build still on the test interstitial unit: no request is made at all. */
+    private val interstitialsOn = AdUnits.interstitialsOn(release = !BuildConfig.DEBUG, unitId = BuildConfig.AD_INTERSTITIAL)
+
     override fun start(activity: Activity) {
         val params = ConsentRequestParameters.Builder().build()
         consent.requestConsentInfoUpdate(
@@ -120,7 +123,7 @@ class AdMobAds(context: Context) : Ads {
     // --- between stages -----------------------------------------------------------------------
 
     private fun loadInterstitial() {
-        if (!ready || interstitial != null || loading) return
+        if (!interstitialsOn || !ready || interstitial != null || loading) return
         loading = true
         InterstitialAd.load(app, BuildConfig.AD_INTERSTITIAL, AdRequest.Builder().build(), object : InterstitialAdLoadCallback() {
             override fun onAdLoaded(ad: InterstitialAd) {

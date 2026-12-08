@@ -28,6 +28,11 @@
         android:theme="@style/Theme.Pacenote"
         tools:targetApi="tiramisu">
 
+        <!-- AdMob app ID: Google's test app in debug builds, the owner's in release (app/build.gradle.kts). -->
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="${admobAppId}" />
+
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"

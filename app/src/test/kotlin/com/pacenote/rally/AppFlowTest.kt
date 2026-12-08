@@ -61,6 +61,8 @@ class AppFlowTest {
         // No GL surface and no audio device here: the flat screens are what these tests cover.
         MainActivity.worldFactory = null
         MainActivity.soundFactory = null
+        // No ad SDK in the tests: a fake that only counts.
+        MainActivity.adsFactory = { FakeAds() }
         // The frame clock is held, so a screen's fade-in would never finish.
         MainActivity.transitions = false
         activity = launch()

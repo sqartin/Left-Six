@@ -1,4 +1,21 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.Properties
+
+// Google's published AdMob test IDs: safe to ship in a test build, they never pay out.
+val TEST_APP_ID = "ca-app-pub-3940256099942544~3347511713"
+val TEST_BANNER = "ca-app-pub-3940256099942544/9214589741"
+val TEST_INTERSTITIAL = "ca-app-pub-3940256099942544/1033173712"
+
+val localProperties = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+
+/** A Gradle property (-P or gradle.properties), then local.properties, then the test ID. */
+fun adProperty(key: String, fallback: String): String {
+    val value = (findProperty(key) as String?) ?: localProperties.getProperty(key)
+    return value?.trim()?.takeIf { it.isNotEmpty() } ?: fallback
+}
 
 plugins {
     alias(libs.plugins.android.application)
@@ -15,6 +32,16 @@ android {
         targetSdk = 36
         versionCode = 2
         versionName = "0.2.0"
+
+        // AdMob. Google's own test IDs unless the owner passes real ones as Gradle properties
+        // (-PadmobAppId=... or the same keys in gradle.properties / local.properties); see README, "Ads".
+        manifestPlaceholders["admobAppId"] = adProperty("admobAppId", TEST_APP_ID)
+        buildConfigField("String", "AD_BANNER", "\"${adProperty("admobBanner", TEST_BANNER)}\"")
+        buildConfigField("String", "AD_INTERSTITIAL", "\"${adProperty("admobInterstitial", TEST_INTERSTITIAL)}\"")
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     buildTypes {
@@ -60,6 +87,9 @@ dependencies {
     implementation(project(":online"))
     implementation(project(":audio"))
     implementation(project(":render"))
+
+    implementation(libs.play.services.ads)
+    implementation(libs.ump)
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)

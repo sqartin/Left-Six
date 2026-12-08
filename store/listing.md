@@ -2,9 +2,9 @@
 
 Each block below fits Play's character limits. Copy each one into the field named in its heading.
 
-Gizlilik politikası adresi: https://claude.ai/artifact/EiShjYFrew8DZ7yehUMwP6
-Hizmet şartları adresi: https://claude.ai/artifact/L1GifBa7YJwrE8X8rrL9j1
-(Paylaş menüsünden **herkese açık bağlantı** yapılmalı, yoksa Play erişemez.)
+Gizlilik politikası adresi: https://github.com/sqartin/RightRightRight/blob/ccr-a8c90ff0-6esj93/store/PRIVACY.md
+Hizmet şartları adresi: https://github.com/sqartin/RightRightRight/blob/ccr-a8c90ff0-6esj93/store/TERMS.md
+
 
 ---
 
@@ -115,7 +115,7 @@ Tablet ekran görüntüleri isteğe bağlı; aynı dosyaları kullanabilirsin.
 ## Uygulama içeriği formları (hazır cevaplar)
 
 ### Gizlilik politikası
-`https://claude.ai/artifact/EiShjYFrew8DZ7yehUMwP6` (herkese açık yapıldıktan sonra)
+`https://github.com/sqartin/RightRightRight/blob/ccr-a8c90ff0-6esj93/store/PRIVACY.md
 
 ### Uygulama erişimi
 **Tüm işlevler özel erişim olmadan kullanılabilir.**

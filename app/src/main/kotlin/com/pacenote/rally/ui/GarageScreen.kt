@@ -61,10 +61,10 @@ class GarageScreen(activity: MainActivity) : Screen(activity, FrameLayout(activi
         blurb = Ui.shadowed(Ui.text(c, R.style.Text_Body)).apply {
             setTextColor(c.getColor(R.color.headlamp))
             alpha = 0.88f
-            maxWidth = Ui.dp(c, 360f)
+            // One line, where it fits, on a short screen that also holds a banner.
+            maxWidth = Ui.dp(c, if (compact) 520f else 360f)
         }
-        // On a short screen the banner has the room of the car's one-line description.
-        if (!compact) left.add(blurb, top = 2f, wide = false)
+        left.add(blurb, top = 2f, wide = false)
 
         val stats = Ui.column(c)
         bars += Bar(R.string.garage_power, { it.power }, { c.getString(R.string.garage_kw, (it.power / 1000f).roundToInt()) })
@@ -74,7 +74,14 @@ class GarageScreen(activity: MainActivity) : Screen(activity, FrameLayout(activi
         for ((i, b) in bars.withIndex()) stats.add(b.view, top = if (i == 0) 0f else 2f, wide = false)
         left.add(stats, top = if (compact) 4f else 8f, wide = false)
         drive = Ui.shadowed(Ui.text(c, R.style.Text_Status))
-        left.add(drive, top = if (compact) 2f else 6f, wide = false)
+        if (compact) {
+            // A short screen with a banner: the drive goes beside the car names, not on a line of its own.
+            names.addView(drive, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                marginStart = Ui.dp(c, 28f)
+            })
+        } else {
+            left.add(drive, top = 6f, wide = false)
+        }
         frame.body.addView(left, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START))
 
         val bottom = Ui.row(c)

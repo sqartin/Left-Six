@@ -193,6 +193,67 @@ Needs JDK 17 and the Android SDK (platform 36).
 The app's broker list is `MqttLink.BROKERS`; its order is part of the protocol (a code's first
 letter points at a position), so new brokers go at the end.
 
+## Ads
+
+The app carries Google AdMob ads (`app/.../ads/`), and never while anyone is driving.
+
+- **Banner** (adaptive, anchored): at the foot of the stage select (Solo), the garage, the online
+  screen and the room. Never on the main menu, in a stage, on the pause card or on the result.
+  Those four screens keep the banner's height free whether or not an ad has come, so nothing sits
+  under it; on a short phone held sideways (under 480 dp tall) they drop a line of description to
+  make the room (the navigator's note and the cards' length line on Solo and in the room, where the
+  stage cards also go above the light and weather; the garage puts the drive beside the car names). With the keyboard up
+  on the online screen the banner steps aside.
+- **Full-screen (interstitial):** only as a finished stage's result comes up, solo or online, on
+  each phone by itself (`AdPacing`): never on the first finish after the app starts, at most once
+  every three finished stages, and at least three minutes after the last one. A stage that ends
+  out of time or wrecked does not count. If no ad is loaded it is skipped without a word, and the
+  next one is loaded after each is shown. The game's sound is held while it shows. Online, the
+  phone keeps answering the other one from the background meanwhile, as when it is put away for a
+  moment; the stage is already over.
+- **Consent:** at launch the app asks Google's User Messaging Platform whether consent is needed
+  (EU, UK and wherever else the rules say) and shows its form if so; only after that does the ad
+  SDK start (on a background thread) and load anything. **Settings → Privacy options** appears
+  when the rules ask for a way to change that choice.
+
+**IDs.** Debug builds and every test use Google's test IDs (app
+`ca-app-pub-3940256099942544~3347511713`, banner `…/9214589741`, interstitial `…/1033173712`),
+whatever is configured, so testing never asks for a real ad. Release builds use the owner's IDs,
+which are in `gradle.properties` (they are not secret; they are inside every APK):
+
+```properties
+admobAppId=ca-app-pub-9973251724023580~9314018585
+admobBanner=ca-app-pub-9973251724023580/4950946791
+admobInterstitial=ca-app-pub-9973251724023580/4759375102
+```
+
+The same keys can be given as `-PadmobAppId=… -PadmobBanner=… -PadmobInterstitial=…` or in
+`local.properties`. The app ID goes into the manifest's `com.google.android.gms.ads.APPLICATION_ID`
+(a manifest placeholder), the unit IDs into `BuildConfig`. A key left out falls back to Google's
+test ID; a release build whose interstitial is missing or is the test unit requests no
+interstitials at all (`AdUnits.interstitialsOn`), so a store build never shows test ads between
+stages. The APK in `dist/` is built from whatever was configured when it was made: an older one, or
+one built without these properties, is on test IDs.
+
+**Before publishing on Google Play:**
+
+- Put an `app-ads.txt` on the developer website listed in the Play Console, with the line AdMob
+  gives for this publisher ID (AdMob → Apps → app-ads.txt), and wait for AdMob to verify it.
+- Fill in the Play Console **Data safety** form: the app collects and shares the device's
+  **advertising ID** (and the other data the Google Mobile Ads SDK lists) for advertising, and
+  answer the **Advertising ID** declaration (App content) with "yes, for advertising". Mark the app
+  as containing ads.
+- The `com.google.android.gms.permission.AD_ID` permission is merged into the manifest by the ads
+  SDK; nothing needs adding by hand. Keep it: without it the advertising ID reads as zeros.
+- Link the app to its store listing in AdMob once it is published, and set up the consent message
+  (GDPR, and US states if wanted) under AdMob → Privacy & messaging, or the UMP form has nothing
+  to show.
+
+Not checked here: real ads have never been served from this build machine (no device, and the
+build is tested with a fake ad network). Consent forms, banner fill, interstitial show and dismiss,
+and how an ad over one phone feels to the other player online are only known once it runs on a
+real phone.
+
 ## Test
 
 ```bash
@@ -225,8 +286,8 @@ write listenable WAVs to `audio/build/demo/`.
 
 ## What has and has not been checked
 
-Checked here, on the build machine: 876 automated tests pass (core 537, online 142, audio 60,
-render 59, app 78) and the old relay's own 54; a bot playtest of every stage, car, time of day and
+Checked here, on the build machine: 898 automated tests pass (core 537, online 142, audio 60,
+render 59, app 100) and the old relay's own 54; a bot playtest of every stage, car, time of day and
 weather is written up in `docs/playtest.md`; Android lint reports no errors; the release APK builds.
 On the Android 9 emulator (software GL) the new main menu shows the live 3D car at dusk
 (`docs/screens/emulator-menu.png`) and **Drive now** starts the stage with the new lighting

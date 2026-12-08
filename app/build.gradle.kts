@@ -32,7 +32,8 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.pacenote.rally"
+        // The Play Store listing's package name; the code keeps its own namespace.
+        applicationId = "com.rapstargaming.leftsix"
         minSdk = 26
         targetSdk = 36
         // Google Play needs a higher versionCode for every upload: -PversionCode=… overrides it.

@@ -2,8 +2,8 @@
 
 Each block below fits Play's character limits. Copy each one into the field named in its heading.
 
-Gizlilik politikası adresi: https://github.com/sqartin/RightRightRight/blob/ccr-a8c90ff0-6esj93/store/PRIVACY.md
-Hizmet şartları adresi: https://github.com/sqartin/RightRightRight/blob/ccr-a8c90ff0-6esj93/store/TERMS.md
+Gizlilik politikası adresi: https://github.com/sqartin/Left-Six/blob/HEAD/store/PRIVACY.md
+Hizmet şartları adresi: https://github.com/sqartin/Left-Six/blob/HEAD/store/TERMS.md
 
 
 ---
@@ -115,7 +115,7 @@ Tablet ekran görüntüleri isteğe bağlı; aynı dosyaları kullanabilirsin.
 ## Uygulama içeriği formları (hazır cevaplar)
 
 ### Gizlilik politikası
-`https://github.com/sqartin/RightRightRight/blob/ccr-a8c90ff0-6esj93/store/PRIVACY.md`
+`https://github.com/sqartin/Left-Six/blob/HEAD/store/PRIVACY.md`
 
 ### Uygulama erişimi
 **Tüm işlevler özel erişim olmadan kullanılabilir.**

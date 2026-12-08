@@ -59,8 +59,8 @@ TEXT = {
         "co_say": "Yardımcı pilot:",
     },
     "en": {
-        "hook1": "When your mate calls", "hook2": "THE CORNER TOO LATE…",
-        "you": "YOU DRIVE.", "mate": "YOUR MATE CALLS THE CORNERS.",
+        "hook1": "When your mate calls", "hook2": "THE CORNER\nTOO LATE…",
+        "you": "YOU DRIVE.", "mate": "YOUR MATE\nCALLS THE CORNERS.",
         "driver": "DRIVER", "codriver": "CO-DRIVER", "night": "NIGHT",
         "stages": "9 STAGES · 3 CARS",
         "cuts": ["NIGHT", "SNOW AND ICE", "RAIN", "CANYON", "COAST"],
@@ -253,9 +253,9 @@ def build_video(lang, clips, out_path):
     # Captions made once.
     L = {
         "hook1": text_layer([(T["hook1"], CREAM)], 104, stroke=3),
-        "hook2": text_layer([(T["hook2"], AMBER)], 150, stroke=4),
+        "hook2": text_layer([(x, AMBER) for x in T["hook2"].split("\n")], 150, stroke=4),
         "you": text_layer([(T["you"], CREAM)], 150, stroke=4),
-        "mate": text_layer([(T["mate"], CREAM)], 92, stroke=3),
+        "mate": text_layer([(x, CREAM) for x in T["mate"].split("\n")], 92, stroke=3),
         "driver": tag(T["driver"]), "codriver": tag(T["codriver"]),
         "stages": text_layer([(T["stages"], CREAM)], 96, stroke=3),
         "online1": pill(T["online1"], 84), "online2": text_layer([(T["online2"], CREAM)], 84, stroke=3),
@@ -347,7 +347,7 @@ def build_video(lang, clips, out_path):
             frame.alpha_composite(top_shade)
             place(frame, L["hook1"], TEXT_CX, 360, scale=1.12 - 0.12 * ease_out(lt / 0.2))
             b = ease_back((lt - 0.3) / 0.3)
-            place(frame, L["hook2"], TEXT_CX, 500, scale=b, alpha=min(1, b * 2))
+            place(frame, L["hook2"], TEXT_CX, 500 + (L["hook2"].height - 276) // 2, scale=b, alpha=min(1, b * 2))
         if kind == "split":
             # Which seat is which; out of the way while a call or a caption sits on the seam.
             busy = any(-0.15 <= t - c[0] < 1.6 for c in calls) or clip == "split_jump"
@@ -359,7 +359,7 @@ def build_video(lang, clips, out_path):
             fade = 1 - ease_out((lt - 1.1) / 0.25)
             place(frame, L["you"], TEXT_CX, 400, scale=a, alpha=min(1, a) * fade)
             b = ease_back((lt - 0.35) / 0.3)
-            place(frame, L["mate"], TEXT_CX, HALF + 190, scale=b, alpha=min(1, b) * fade)
+            place(frame, L["mate"], TEXT_CX, HALF + 190 + (L["mate"].height - 169) // 2, scale=b, alpha=min(1, b) * fade)
         if clip == "split_night":
             a = ease_out(lt / 0.2) * (1 - ease_out((lt - 0.9) / 0.2))
             place(frame, text_layer([(T["night"], CREAM)], 130, stroke=4), TEXT_CX, 400, alpha=a)
@@ -434,11 +434,11 @@ def make_cover(clips, lang, path):
     bottom.alpha_composite(Image.open(f"{clips}/split_farm_tablet/{int(round(t * FPS)):04d}.png").convert("RGBA"))
     img.paste(bottom, (0, HALF))
     grad = Image.new("L", (1, 760))
-    for y in range(760): grad.putpixel((0, y), int(225 * (1 - y / 760) ** 1.2))
+    for y in range(760): grad.putpixel((0, y), int(240 * min(1.0, 1.5 * (1 - y / 760)) ** 1.1))
     shade = Image.new("RGBA", (W, 760), INK + (255,)); shade.putalpha(grad.resize((W, 760)))
     img.alpha_composite(shade, (0, 0))
     img.alpha_composite(Image.new("RGBA", (W, 10), AMBER + (255,)), (0, HALF - 5))
-    place(img, logo_image(600), W // 2, 470)
+    place(img, logo_image(560), W // 2, 420)
     place(img, pill("SOL 1!" if lang == "tr" else "LEFT 1!", 190), W // 2, HALF)
     place(img, text_layer([(T["tag"], CREAM)], 100, stroke=3), W // 2, HALF + 190)
     img.convert("RGB").save(path)
@@ -507,12 +507,12 @@ def build_audio(clips, starts, impact_at, finish_at, total, path):
     while b * beat < total:
         t = b * beat; bar = b // 4; pos = b % 4
         full = t >= starts[1]
-        if t < end or t < end + 0.01:
+        if t < total - 0.6:
             add(music, K, t, 1.0 if full else 0.8)
             if full:
                 if pos in (1, 3): add(music, C, t)
                 add(music, Hh, t + beat / 2)
-                if pos == 0 and t < end: add(music, bass_note(bass[bar % 4], beat * 3.6), t)
+                if pos == 0: add(music, bass_note(bass[bar % 4], beat * 3.6), t)
                 add(music, bass_note(bass[bar % 4] * 2, beat * 0.45), t + beat * 0.5, 0.5)
             else:
                 add(music, Hh, t + beat / 2, 0.6)
@@ -537,6 +537,9 @@ def build_audio(clips, starts, impact_at, finish_at, total, path):
     car_tail = np.ones(n); car_tail[e0:e0 + fade] = np.linspace(1, 0, fade); car_tail[e0 + fade:] = 0
     mix = car * 0.95 * car_tail + music * 0.55 * duck + sfx * 0.8
     mix = mix[: int(total * SR)]
+    def rms(x): return 20 * np.log10(np.sqrt(np.mean(x[: int(end * SR)] ** 2)) + 1e-9)
+    print(f"stems before the card: car {rms(car * 0.95):.1f} dB, music {rms(music * 0.55 * duck):.1f} dB, effects {rms(sfx * 0.8):.1f} dB")
+    tail = int(0.4 * SR); mix[-tail:] *= np.linspace(1, 0, tail)
     mix = np.tanh(mix * 1.2) / np.tanh(1.2)
     mix *= 0.89 / (np.abs(mix).max() + 1e-9)
     pcm = (mix * 32767).astype(np.int16)

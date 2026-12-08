@@ -48,6 +48,8 @@ tasks.test {
         val reel = project.property("reel").toString()
         systemProperty("reel.dir", if (reel.isBlank() || reel == "true") layout.buildDirectory.dir("reel").get().asFile.path else reel)
         systemProperty("reel.only", (findProperty("reel.only") as String?) ?: "")
+        systemProperty("reel.set", (findProperty("reel.set") as String?) ?: "")
+        systemProperty("reel.scout", (findProperty("reel.scout") as String?) ?: "")
         maxHeapSize = "3g"
     }
     outputs.upToDateWhen { false }

@@ -12,6 +12,7 @@ import com.pacenote.core.game.TimeOfDay
 import com.pacenote.core.game.Weather
 import com.pacenote.core.nav.AiNavigator
 import com.pacenote.core.nav.Personality
+import com.pacenote.rally.game.DriverHud
 import com.pacenote.rally.game.NavigatorRenderer
 import com.pacenote.rally.game.Type
 import com.pacenote.rally.game.Words
@@ -49,6 +50,9 @@ class ReelTabletTest {
             val name = file.name.removeSuffix(".replay")
             // Only the clips filmed from the passenger seat get a tablet.
             if (!File(clips, "${name}_passenger.mp4").isFile) continue
+            // Already drawn for this very run: nothing to do.
+            val done = File(clips, "${name}_tablet/0000.png")
+            if (done.isFile && done.lastModified() > file.lastModified()) continue
             replay(file, File(clips, "$name.csv"), File(clips, "${name}_tablet"))
         }
     }
@@ -73,12 +77,24 @@ class ReelTabletTest {
         val nav = NavigatorRenderer(Type(context), Words(context))
         nav.seat = true
         nav.worldBehind = true
-        val area = RectF(0f, 0f, WIDE.toFloat(), HEIGHT.toFloat())
+        // Footage filmed for a whole phone held sideways ("view 1080x486" in the replay) gets the
+        // whole screen, uncropped; the square-ish half of a split screen gets the middle of it.
+        val view = head.indexOf("view").takeIf { it >= 0 }?.let { head[it + 1].split('x').map { n -> n.toInt() } }
+        val whole = view != null && view[0].toFloat() / view[1] > 1.5f
+        val height = if (whole) PHONE_HEIGHT else HEIGHT
+        val area = RectF(0f, 0f, WIDE.toFloat(), height.toFloat())
         nav.layout(area)
-        val bitmap = Bitmap.createBitmap(WIDE, HEIGHT, Bitmap.Config.ARGB_8888)
+        val bitmap = Bitmap.createBitmap(WIDE, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         out.mkdirs()
         out.listFiles()?.forEach { it.delete() }
+        // A whole phone also gets the other phone: the driver's clock, pedals and steering buttons,
+        // to lay over the footage from the driver's seat (`<clip>_hud/`).
+        val hud = if (whole) DriverHud(Type(context), Words(context)).also { it.layout(area); it.newRun() } else null
+        val hudOut = File(out.parentFile, out.name.removeSuffix("_tablet") + "_hud")
+        val hudBitmap = if (whole) Bitmap.createBitmap(WIDE, height, Bitmap.Config.ARGB_8888) else null
+        val hudCanvas = hudBitmap?.let { Canvas(it) }
+        if (whole) { hudOut.mkdirs(); hudOut.listFiles()?.forEach { it.delete() } }
 
         val input = DriverInput()
         var frame = 0
@@ -91,13 +107,22 @@ class ReelTabletTest {
             input.throttle = p[2][0] == '1'; input.brake = p[2][1] == '1'; input.handbrake = p[2][2] == '1'
             run.step(input)
             navigator.update(run, StageRun.TICK)
+            if (hud != null) for (e in run.events) hud.onEvent(e)
             run.events.clear()
+            if (hud != null && tick >= clipTick - 60 * perFrame && (tick - clipTick + 1) % perFrame == 0) {
+                hudBitmap!!.eraseColor(0)
+                hud.draw(hudCanvas!!, area, run, 1f / 30f, showPause = true)
+                if (tick >= clipTick) {
+                    val small = Bitmap.createScaledBitmap(hudBitmap, view!![0], view[1], true)
+                    File(hudOut, "%04d.png".format(frame)).outputStream().use { small.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                }
+            }
             if (tick >= clipTick && (tick - clipTick + 1) % perFrame == 0) {
                 // Before the clip the tablet is drawn too (unsaved), so its own motion has settled.
                 bitmap.eraseColor(0)
                 nav.draw(canvas, area, run, 1f / 30f, showPause = false)
                 if (frame < expected.size) worst = maxOf(worst, abs(expected[frame] - run.carS))
-                val crop = Bitmap.createBitmap(bitmap, (WIDE - CROP) / 2, 0, CROP, HEIGHT)
+                val crop = if (whole) Bitmap.createScaledBitmap(bitmap, view!![0], view[1], true) else Bitmap.createBitmap(bitmap, (WIDE - CROP) / 2, 0, CROP, HEIGHT)
                 File(out, "%04d.png".format(frame)).outputStream().use { crop.compress(Bitmap.CompressFormat.PNG, 100, it) }
                 frame++
             } else if (tick >= clipTick - 60 * perFrame && (tick + 1) % perFrame == 0) {
@@ -113,5 +138,7 @@ class ReelTabletTest {
         const val WIDE = 2400
         const val HEIGHT = 960
         const val CROP = 1080
+        /** A 20:9 phone, for the clips that show the whole screen. */
+        const val PHONE_HEIGHT = 1080
     }
 }

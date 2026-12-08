@@ -43,6 +43,7 @@ class LobbyScreen(activity: MainActivity) : Screen(activity, FrameLayout(activit
         val c = activity
         (view as FrameLayout).addView(frame.root, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         (frame.header.getChildAt(0)).contentDescription = c.getString(R.string.lobby_leave)
+        frame.reserveBanner(com.pacenote.rally.ads.BannerSlot(c, activity.ads))
 
         // --- the room, on the left
         val room = Ui.column(c)

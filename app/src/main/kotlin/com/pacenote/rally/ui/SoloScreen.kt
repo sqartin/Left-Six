@@ -30,6 +30,7 @@ class SoloScreen(activity: MainActivity) : Screen(activity, FrameLayout(activity
     init {
         val c = activity
         (view as FrameLayout).addView(frame.root, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        frame.reserveBanner(com.pacenote.rally.ads.BannerSlot(c, activity.ads))
         val body = frame.body
 
         about = Ui.shadowed(Ui.text(c, R.style.Text_Body)).apply {

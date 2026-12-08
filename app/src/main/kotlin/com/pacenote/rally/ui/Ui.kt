@@ -287,6 +287,7 @@ object Ui {
         private val pad = c.resources.getDimensionPixelSize(R.dimen.screen_pad)
         private val top = dp(c, 12f)
         private val bottom = dp(c, 12f)
+        private var banner: View? = null
 
         init {
             val match = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -305,10 +306,46 @@ object Ui {
 
         fun inset(left: Int, top: Int, right: Int, bottom: Int) {
             content.setPadding(pad + left, this.top + top, pad + right, this.bottom + bottom)
+            val slot = banner ?: return
+            // The keyboard is up (typing a code): the banner steps aside until it goes.
+            slot.visibility = if (bottom > dp(slot.context, KEYBOARD_DP)) View.GONE else View.VISIBLE
+            (slot.layoutParams as FrameLayout.LayoutParams).apply {
+                leftMargin = left
+                rightMargin = right
+                bottomMargin = bottom
+            }
+            slot.requestLayout()
+            keepClearOf(slot)
+        }
+
+        /**
+         * A banner across the foot of the screen, under the screen's own content: the body stops
+         * a small gap above the banner's full height, whether or not an ad has arrived yet.
+         */
+        fun reserveBanner(slot: View) {
+            banner = slot
+            root.addView(slot, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
+            slot.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> keepClearOf(v) }
+            keepClearOf(slot)
+        }
+
+        private fun keepClearOf(slot: View) {
+            val height = if (slot.visibility == View.VISIBLE) maxOf(slot.height, slot.minimumHeight) else 0
+            // The content's own bottom padding already lies over the banner's lower part.
+            val clear = if (height > 0) (height + dp(slot.context, BANNER_GAP_DP) - this.bottom).coerceAtLeast(0) else 0
+            val params = body.layoutParams as FrameLayout.LayoutParams
+            if (params.bottomMargin != clear) {
+                params.bottomMargin = clear
+                body.layoutParams = params
+            }
         }
 
         companion object {
             const val HEADER_DP = 58f
+            /** Between the lowest button and the top of the banner. */
+            const val BANNER_GAP_DP = 10f
+            /** A bottom inset this tall is the keyboard, not a navigation bar. */
+            const val KEYBOARD_DP = 120f
         }
     }
 

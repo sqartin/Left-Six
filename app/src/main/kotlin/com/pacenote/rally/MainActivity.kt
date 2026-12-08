@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.Choreographer
 import android.view.View
 import android.view.WindowInsets
@@ -23,6 +24,9 @@ import android.net.ConnectivityManager
 import com.pacenote.online.MqttLink
 import com.pacenote.online.MqttOptions
 import com.pacenote.online.RoomLink
+import com.pacenote.rally.ads.AdMobAds
+import com.pacenote.rally.ads.AdPacing
+import com.pacenote.rally.ads.Ads
 import com.pacenote.rally.audio.GameAudio
 import com.pacenote.rally.data.BestTimes
 import com.pacenote.rally.data.Prefs
@@ -73,6 +77,10 @@ class MainActivity : Activity(), Choreographer.FrameCallback {
 
     val idleInput = DriverInput()
 
+    /** Ads: banners on a few menu screens, a full-screen one now and then between stages (see ads/). */
+    val ads: Ads by lazy { adsFactory(this) }
+    private val adPacing = AdPacing()
+
     // [voice] Voice chat with the other phone, for the life of an online room (see voice/VoiceChat.kt).
     val voice: VoiceChat by lazy { VoiceChat(this) }
 
@@ -108,6 +116,26 @@ class MainActivity : Activity(), Choreographer.FrameCallback {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { goBack() }
         }
         showMenu()
+        // Consent first, over the menu where the law asks for it; ads load only after that.
+        ads.start(this)
+    }
+
+    /**
+     * A stage's result has just come up on this phone. After a finished stage, now and then (see
+     * [AdPacing]), a full-screen ad, with the game's sound held while it shows. Each phone keeps
+     * its own count; the stage is over, and the other phone is still answered from the background
+     * the way it is when this one is put away for a moment.
+     */
+    fun stageSummaryShown(finished: Boolean) {
+        if (!finished || !adPacing.stageFinished(adClock())) return
+        ads.showInterstitial(
+            this,
+            onOpen = {
+                adPacing.shown(adClock())
+                sound?.pause()
+            },
+            onClosed = { if (looping) sound?.resume() },
+        )
     }
 
     /** Volumes and the buzz, as set in Settings. */
@@ -329,6 +357,7 @@ class MainActivity : Activity(), Choreographer.FrameCallback {
         sound?.resume()
         voice.resumeFromBackground() // [voice]
         backdrop.resume()
+        ads.resume()
         screen?.onHostResume()
     }
 
@@ -338,6 +367,7 @@ class MainActivity : Activity(), Choreographer.FrameCallback {
         Choreographer.getInstance().removeFrameCallback(this)
         screen?.onHostPause()
         backdrop.pause()
+        ads.pause()
         sound?.pause()
         voice.pauseForBackground() // [voice] the mic and the speaker are let go while in the background
         val current = session
@@ -428,6 +458,12 @@ class MainActivity : Activity(), Choreographer.FrameCallback {
 
         private const val NAVIGATOR_QUALITY = 0.85f
         var soundFactory: ((MainActivity) -> GameSound)? = { GameAudio(it) }
+
+        /** The ad network. Tests put a fake in, so the ad SDK never starts in them. */
+        var adsFactory: (MainActivity) -> Ads = { AdMobAds(it) }
+
+        /** The clock ads are paced by; a test can hold it. */
+        var adClock: () -> Long = { SystemClock.elapsedRealtime() }
 
         /** Where online rooms are made: the public brokers. Tests point it at a local one. */
         var roomOptions = MqttOptions()

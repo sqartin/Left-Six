@@ -479,6 +479,8 @@ class GameScreen(activity: MainActivity, private val world: WorldLayer? = null) 
         next.showIf(finished && activity.session?.inCharge == true)
         game.visibility = View.INVISIBLE
         summaryPanel.showIf(true)
+        // The only place a full-screen ad may come: the stage is over and its result is up.
+        activity.stageSummaryShown(finished)
         if (Backdrop.animationsOn(c) && MainActivity.transitions) {
             board.alpha = 0f
             board.translationY = Ui.dp(c, 10f).toFloat()

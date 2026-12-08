@@ -30,6 +30,7 @@ class OnlineScreen(activity: MainActivity, message: String? = null) : Screen(act
         val c = activity
         val p = activity.prefs
         (view as FrameLayout).addView(frame.root, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        frame.reserveBanner(com.pacenote.rally.ads.BannerSlot(c, activity.ads))
 
         val top = Ui.column(c)
         top.add(Ui.shadowed(Ui.text(c, R.style.Text_Body, c.getString(R.string.online_blurb))).apply {

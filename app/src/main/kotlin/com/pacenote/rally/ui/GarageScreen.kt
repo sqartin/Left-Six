@@ -37,6 +37,7 @@ class GarageScreen(activity: MainActivity) : Screen(activity, FrameLayout(activi
     init {
         val c = activity
         (view as FrameLayout).addView(frame.root, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        frame.reserveBanner(com.pacenote.rally.ads.BannerSlot(c, activity.ads))
         val left = Ui.column(c)
 
         val names = Ui.row(c)

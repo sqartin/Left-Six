@@ -11,9 +11,13 @@ object AdUnits {
     const val TEST_BANNER = "ca-app-pub-3940256099942544/9214589741"
     const val TEST_INTERSTITIAL = "ca-app-pub-3940256099942544/1033173712"
 
-    /** Whether interstitials are requested at all in a build that is [release] with unit [unitId]. */
-    fun interstitialsOn(release: Boolean, unitId: String?): Boolean {
-        if (!release) return true
+    /**
+     * Whether interstitials are requested at all in a build that is [release] with unit [unitId].
+     * [testAds] marks a release build made on purpose with Google's test units (-PadmobTestAds=true),
+     * for a testing track, where test interstitials are wanted.
+     */
+    fun interstitialsOn(release: Boolean, unitId: String?, testAds: Boolean = false): Boolean {
+        if (!release || testAds) return true
         val id = unitId?.trim().orEmpty()
         return id.isNotEmpty() && id != TEST_INTERSTITIAL
     }

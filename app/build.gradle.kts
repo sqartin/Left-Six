@@ -13,10 +13,14 @@ val localProperties = Properties().apply {
 }
 
 /** A Gradle property (-P or gradle.properties), then local.properties, then the test ID. */
-fun adProperty(key: String, fallback: String): String {
-    val value = (findProperty(key) as String?) ?: localProperties.getProperty(key)
-    return value?.trim()?.takeIf { it.isNotEmpty() } ?: fallback
-}
+fun prop(key: String): String? =
+    ((findProperty(key) as String?) ?: localProperties.getProperty(key))?.trim()?.takeIf { it.isNotEmpty() }
+
+/** -PadmobTestAds=true: a release build (APK or AAB) on Google's test units, interstitials included. */
+val testAdsRelease = prop("admobTestAds")?.toBoolean() == true
+
+fun adProperty(key: String, fallback: String): String =
+    if (testAdsRelease) fallback else prop(key) ?: fallback
 
 plugins {
     alias(libs.plugins.android.application)
@@ -31,8 +35,9 @@ android {
         applicationId = "com.pacenote.rally"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2.0"
+        // Google Play needs a higher versionCode for every upload: -PversionCode=… overrides it.
+        versionCode = prop("versionCode")?.toInt() ?: 2
+        versionName = prop("versionName") ?: "0.2.0"
         // AdMob IDs are set per build type below: debug always on Google's test IDs, release on the
         // owner's (gradle.properties, -P or local.properties: admobAppId, admobBanner, admobInterstitial).
     }
@@ -41,8 +46,21 @@ android {
         buildConfig = true
     }
 
+    signingConfigs {
+        // Play upload key, from local.properties or -P (never committed): uploadStoreFile,
+        // uploadStorePassword, uploadKeyAlias, uploadKeyPassword. Without it, release is debug-signed.
+        val store = prop("uploadStoreFile")
+        if (store != null) create("upload") {
+            storeFile = file(store)
+            storePassword = prop("uploadStorePassword")
+            keyAlias = prop("uploadKeyAlias")
+            keyPassword = prop("uploadKeyPassword")
+        }
+    }
+
     buildTypes {
         debug {
+            buildConfigField("boolean", "TEST_ADS", "false")
             // Debug builds and every test stay on Google's test IDs, whatever the properties say,
             // so testing never requests a real ad.
             manifestPlaceholders["admobAppId"] = TEST_APP_ID
@@ -53,13 +71,15 @@ android {
             // The owner's IDs; each falls back to Google's test ID when not given. A release build
             // left on the test interstitial requests no interstitials at all (ads/AdUnits.kt).
             manifestPlaceholders["admobAppId"] = adProperty("admobAppId", TEST_APP_ID)
+            buildConfigField("boolean", "TEST_ADS", testAdsRelease.toString())
             buildConfigField("String", "AD_BANNER", "\"${adProperty("admobBanner", TEST_BANNER)}\"")
             buildConfigField("String", "AD_INTERSTITIAL", "\"${adProperty("admobInterstitial", TEST_INTERSTITIAL)}\"")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-            // Signed with the debug key so it installs from a download; a store build would use its own key.
-            signingConfig = signingConfigs.getByName("debug")
+            // The Play upload key when one is given (see signingConfigs), else the debug key so it
+            // installs from a download.
+            signingConfig = signingConfigs.findByName("upload") ?: signingConfigs.getByName("debug")
         }
     }
 

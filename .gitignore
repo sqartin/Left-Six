@@ -9,3 +9,5 @@ captures/
 *.aab
 .DS_Store
 !dist/*.apk
+*.jks
+*.keystore

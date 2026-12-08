@@ -367,3 +367,18 @@ Type is Barlow and Barlow Condensed by Jeremy Tribby, under the SIL Open Font Li
 (`licenses/Barlow-OFL.txt`). 3D models are by Kenney (www.kenney.nl), released under CC0
 (`third_party/kenney/LICENSE.txt`). The game, its stages, characters and sounds are original;
 nothing is taken from any other game.
+
+### Play Store bundles (AAB)
+
+`dist/` holds two bundles signed with the Play **upload key** (kept outside the repository):
+
+- `left-six-test-ads.aab`: versionCode 3, Google's test ad units, interstitials included. For an internal testing track.
+- `left-six-real-ads.aab`: versionCode 4, the owner's real ad units. For production.
+
+Build them again with the upload key in `local.properties` (or as `-P` flags):
+`uploadStoreFile`, `uploadStorePassword`, `uploadKeyAlias`, `uploadKeyPassword`. Then run:
+
+    ./gradlew :app:bundleRelease -PadmobTestAds=true -PversionCode=<n>   # test ads
+    ./gradlew :app:bundleRelease -PversionCode=<n+1>                     # real ads
+
+Every upload to Play needs a higher versionCode than the last one.

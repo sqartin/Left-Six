@@ -23,6 +23,16 @@ class AdUnitsTest {
     }
 
     @Test
+    fun `a release build made on purpose with test ads requests interstitials on the test unit`() {
+        assertTrue(AdUnits.interstitialsOn(release = true, unitId = AdUnits.TEST_INTERSTITIAL, testAds = true))
+    }
+
+    @Test
+    fun `this debug build is not marked as a test-ads store build`() {
+        assertFalse(BuildConfig.TEST_ADS)
+    }
+
+    @Test
     fun `debug builds request interstitials on the test unit`() {
         assertTrue(AdUnits.interstitialsOn(release = false, unitId = AdUnits.TEST_INTERSTITIAL))
     }

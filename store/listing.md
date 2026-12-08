@@ -115,7 +115,7 @@ Tablet ekran görüntüleri isteğe bağlı; aynı dosyaları kullanabilirsin.
 ## Uygulama içeriği formları (hazır cevaplar)
 
 ### Gizlilik politikası
-`https://github.com/sqartin/RightRightRight/blob/ccr-a8c90ff0-6esj93/store/PRIVACY.md
+`https://github.com/sqartin/RightRightRight/blob/ccr-a8c90ff0-6esj93/store/PRIVACY.md`
 
 ### Uygulama erişimi
 **Tüm işlevler özel erişim olmadan kullanılabilir.**

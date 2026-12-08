@@ -3,6 +3,7 @@
 Each block below fits Play's character limits. Copy each one into the field named in its heading.
 
 Gizlilik politikası adresi: https://claude.ai/artifact/EiShjYFrew8DZ7yehUMwP6
+Hizmet şartları adresi: https://claude.ai/artifact/L1GifBa7YJwrE8X8rrL9j1
 (Paylaş menüsünden **herkese açık bağlantı** yapılmalı, yoksa Play erişemez.)
 
 ---

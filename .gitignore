@@ -11,3 +11,4 @@ captures/
 !dist/*.apk
 *.jks
 *.keystore
+__pycache__/

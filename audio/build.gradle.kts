@@ -21,4 +21,9 @@ dependencies {
 
 tasks.test {
     useJUnit()
+    // The promo reel's engine sound (ReelSoundTest) only renders when asked: -Preel=<dir>.
+    if (project.hasProperty("reel")) {
+        systemProperty("reel.dir", project.property("reel").toString())
+        outputs.upToDateWhen { false }
+    }
 }

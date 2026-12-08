@@ -95,6 +95,8 @@ android {
                 // Robolectric draws with real Skia so the screen tests can save what they render.
                 it.systemProperty("robolectric.graphicsMode", "NATIVE")
                 it.systemProperty("screens.dir", layout.buildDirectory.dir("screens").get().asFile.path)
+                // The promo reel's navigator tablet (ReelTabletTest) only renders when asked: -Preel=<dir>.
+                if (project.hasProperty("reel")) it.systemProperty("reel.dir", project.property("reel").toString())
             }
         }
     }

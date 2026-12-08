@@ -43,6 +43,13 @@ tasks.test {
     // -Pshots=night,fork renders only the shots whose name contains one of these.
     systemProperty("models.dir", rootProject.file("app/src/main/assets/models").path)
     systemProperty("shots.only", (findProperty("shots") as String?) ?: "")
+    // The promo reel's footage (ReelTest) only renders when asked: -Preel=<dir> [-Preel.only=split,night].
+    if (project.hasProperty("reel")) {
+        val reel = project.property("reel").toString()
+        systemProperty("reel.dir", if (reel.isBlank() || reel == "true") layout.buildDirectory.dir("reel").get().asFile.path else reel)
+        systemProperty("reel.only", (findProperty("reel.only") as String?) ?: "")
+        maxHeapSize = "3g"
+    }
     outputs.upToDateWhen { false }
     testLogging { showStandardStreams = true }
 
